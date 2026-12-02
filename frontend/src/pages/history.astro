@@ -1,6 +1,7 @@
 ---
 import Base from "../layouts/Base.astro";
 import HistoryCard from "../components/HistoryCard.astro";
+import HistorySidebar from "../components/HistorySidebar.astro";
 import HistoryShowGroup from "../components/HistoryShowGroup.astro";
 import Pagination from "../components/Pagination.astro";
 import { api, type WatchEvent } from "../lib/api";
@@ -170,6 +171,7 @@ const baseUrl = historyUrl();
       </form>
     </div>
 
+    <div class="glenn-history-layout">
     <div id="history-results">
     {dates.length === 0 ? (
       <div class="bg-zinc-900/50 rounded-2xl p-12 text-center">
@@ -202,6 +204,8 @@ const baseUrl = historyUrl();
     )}
 
     <Pagination currentPage={page} totalPages={history.total_pages} baseUrl={baseUrl} />
+    </div>
+    <HistorySidebar />
     </div>
   </div>
 

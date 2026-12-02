@@ -1,0 +1,70 @@
+---
+// glenn fork: side panel on /history – this month's numbers and the shows to
+// continue (Next Up). Both calls are best-effort; a failure hides that panel.
+import { api, tmdbImageUrl, type MediaItem, type UserStats } from "../lib/api";
+import { episodeCode } from "../lib/media-format";
+import { episodeHref } from "../lib/episodeHref";
+import { m } from "../paraglide/messages.js";
+
+const { token, user } = Astro.locals;
+
+let month: { movies: number; episodes: number } | null = null;
+let totalMinutes: number | null = null;
+let nextUp: MediaItem[] = [];
+
+if (token && user) {
+  const [stats, next] = await Promise.all([
+    api.profile.getStats(user.id, token).catch(() => null as UserStats | null),
+    api.history.nextUp(token, 4).catch(() => ({ next_up: [] as MediaItem[] })),
+  ]);
+  if (stats) {
+    const thisMonth = new Date().toISOString().slice(0, 7);
+    const row = stats.watch_activity?.find((a) => a.month === thisMonth);
+    month = { movies: row?.movies ?? 0, episodes: row?.episodes ?? 0 };
+    totalMinutes = stats.total_watch_minutes ?? null;
+  }
+  nextUp = (next?.next_up ?? []).slice(0, 4);
+}
+
+const monthName = new Date().toLocaleDateString(undefined, { month: "long" });
+---
+{(month || nextUp.length > 0) && (
+  <aside class="glenn-history-aside">
+    {month && (
+      <section class="glenn-panel">
+        <h2 class="glenn-panel-title">{monthName.charAt(0).toUpperCase() + monthName.slice(1)}</h2>
+        <div class="grid grid-cols-3 gap-2">
+          <div><div class="glenn-stat">{month.episodes}</div><div class="glenn-stat-label">Episodes</div></div>
+          <div><div class="glenn-stat">{month.movies}</div><div class="glenn-stat-label">{m.common_movies()}</div></div>
+          {totalMinutes != null && <div><div class="glenn-stat">{Math.round(totalMinutes / 60).toLocaleString()} h</div><div class="glenn-stat-label">All time</div></div>}
+        </div>
+      </section>
+    )}
+    {nextUp.length > 0 && (
+      <section class="glenn-panel">
+        <div class="flex items-baseline justify-between">
+          <h2 class="glenn-panel-title">{m.section_next_up()}</h2>
+          <a href="/next-up" class="text-xs font-semibold text-blue-400 hover:text-blue-300">{m.stats_view_all()}</a>
+        </div>
+        <ul class="flex flex-col gap-3">
+          {nextUp.map((it) => {
+            const poster = tmdbImageUrl(it.show_poster_path ?? it.poster_path, "w185");
+            return (
+              <li>
+                <a href={episodeHref(it) ?? "#"} class="flex items-center gap-3 group">
+                  <span class="w-8 shrink-0 aspect-[2/3] rounded-md overflow-hidden bg-zinc-800">
+                    {poster && <img src={poster} alt="" class="w-full h-full object-cover" loading="lazy" decoding="async" />}
+                  </span>
+                  <span class="min-w-0 flex-1">
+                    <span class="block text-sm font-semibold text-zinc-100 truncate group-hover:text-blue-400">{it.show_title ?? it.title}</span>
+                    <span class="block text-xs text-zinc-500 truncate"><span class="text-blue-400 font-semibold">{episodeCode(it)}</span> {it.title}</span>
+                  </span>
+                </a>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+    )}
+  </aside>
+)}
