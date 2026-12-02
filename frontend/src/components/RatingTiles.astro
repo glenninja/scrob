@@ -1,0 +1,159 @@
+---
+// glenn fork: Floppy-style score tiles on title pages — TMDB, IMDb, Rotten
+// Tomatoes critics and audience (via MDBList) plus the user's own rating.
+// Icons live in /public/rating-icons (see NOTICE.md there).
+import { api } from "../lib/api";
+import { formatNumber, formatRating } from "../lib/format";
+
+interface Props {
+  kind: "movie" | "show";
+  tmdbId: number | null | undefined;
+  tmdbRating: string | null;
+  userRating?: number | null;
+}
+const { kind, tmdbId, tmdbRating, userRating = null } = Astro.props;
+const { token } = Astro.locals;
+
+type Entry = { value: number; votes: number | null; url: string | null };
+let ext: Record<string, Entry> = {};
+let hasKey = false;
+if (token && tmdbId) {
+  try {
+    const r = await api.externalRatings.get(kind, tmdbId, token);
+    ext = r.ratings ?? {};
+    hasKey = r.has_api_key;
+  } catch {}
+}
+
+type Tile = {
+  key: string;
+  name: string;
+  icon: string | null;
+  value: string | null;
+  sub: string;
+  url: string | null;
+};
+
+const count = (n: number | null | undefined, one: string, many: string) =>
+  n == null ? null : `${formatNumber(n)} ${n === 1 ? one : many}`;
+
+const tiles: Tile[] = [];
+if (tmdbRating) {
+  tiles.push({
+    key: "tmdb", name: "TMDB", icon: "/rating-icons/tmdb-logo.png", value: tmdbRating, sub: "TMDB",
+    url: tmdbId ? `https://www.themoviedb.org/${kind === "movie" ? "movie" : "tv"}/${tmdbId}` : null,
+  });
+}
+if (hasKey) {
+  const imdb = ext.imdb;
+  tiles.push({
+    key: "imdb", name: "IMDb", icon: "/rating-icons/imdb-logo.png",
+    value: imdb ? imdb.value.toFixed(1) : null,
+    sub: (imdb && count(imdb.votes, "vote", "votes")) ?? "IMDb", url: imdb?.url ?? null,
+  });
+  const critics = ext.tomatometer;
+  tiles.push({
+    key: "rt-critics", name: "Rotten Tomatoes critics",
+    icon: critics ? (critics.value >= 60 ? "/rating-icons/rt-tomato-fresh.svg" : "/rating-icons/rt-splat-rotten.svg") : "/rating-icons/rt-tomato-fresh.svg",
+    value: critics ? `${Math.round(critics.value)}%` : null,
+    sub: critics ? (count(critics.votes, "review", "reviews") ?? "Critics") : "No critics score", url: critics?.url ?? null,
+  });
+  const audience = ext.popcornmeter;
+  tiles.push({
+    key: "rt-audience", name: "Rotten Tomatoes audience",
+    icon: audience ? (audience.value >= 60 ? "/rating-icons/rt-popcorn-hot.svg" : "/rating-icons/rt-popcorn-spilled.svg") : "/rating-icons/rt-popcorn-hot.svg",
+    value: audience ? `${Math.round(audience.value)}%` : null,
+    sub: audience ? (count(audience.votes, "rating", "ratings") ?? "Audience") : "No audience score", url: audience?.url ?? null,
+  });
+}
+const showUser = Astro.locals.user != null;
+---
+{(tiles.length > 0 || showUser) && (
+  <div class="rating-tiles flex gap-2 overflow-x-auto pb-1 mb-6 -mx-1 px-1" style="scrollbar-width: none">
+    {tiles.map(t => {
+      const Tag = t.url ? "a" : "div";
+      return (
+        <Tag
+          href={t.url ?? undefined}
+          target={t.url ? "_blank" : undefined}
+          rel={t.url ? "noopener noreferrer" : undefined}
+          class={`rating-tile rating-tile--${t.key} ${t.value == null ? "rating-tile--empty" : ""}`}
+          title={t.name}
+        >
+          <span class="sr-only">{t.name}: </span>
+          <span class="rating-tile__icon" aria-hidden="true">
+            {t.icon && <img src={t.icon} alt="" width="22" height="22" loading="lazy" decoding="async" />}
+          </span>
+          <span class="flex flex-col min-w-0">
+            <span class="rating-tile__value">{t.value ?? "–"}</span>
+            <span class="rating-tile__sub">{t.sub}</span>
+          </span>
+        </Tag>
+      );
+    })}
+    {showUser && (
+      <button type="button" class={`rating-tile rating-tile--user ${userRating == null ? "rating-tile--empty" : ""}`} data-rating-tile-rate title="Your rating">
+        <span class="rating-tile__icon" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+        </span>
+        <span class="flex flex-col min-w-0 text-left">
+          <span class="rating-tile__value">{userRating != null ? formatRating(userRating) : "–"}</span>
+          <span class="rating-tile__sub">{userRating != null ? "Your rating" : "Rate it"}</span>
+        </span>
+      </button>
+    )}
+  </div>
+)}
+
+<script>
+  // The "your rating" tile opens the existing rating dialog from the ActionBar.
+  document.addEventListener("click", (e) => {
+    const tile = (e.target as HTMLElement | null)?.closest?.("[data-rating-tile-rate]");
+    if (!tile) return;
+    const btn = document.querySelector<HTMLElement>('[data-action="rate"]');
+    btn?.click();
+  });
+</script>
+
+<style>
+  .rating-tile {
+    --tile-bg: rgb(24 24 27 / 0.6);
+    --tile-border: rgb(63 63 70 / 0.8);
+    --tile-icon-bg: rgb(39 39 42);
+    display: flex; align-items: center; gap: 0.75rem; flex-shrink: 0;
+    min-width: 9.5rem; height: 4.25rem; padding: 0 1rem 0 0.75rem;
+    border-radius: 0.875rem; border: 1px solid var(--tile-border); background: var(--tile-bg);
+    color: rgb(244 244 245); text-decoration: none; cursor: pointer;
+    transition: filter 150ms, transform 150ms; backdrop-filter: blur(4px);
+  }
+  a.rating-tile:hover, button.rating-tile:hover { filter: brightness(1.2); }
+  .rating-tile__icon {
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    width: 2.5rem; height: 2.5rem; border-radius: 9999px;
+    background: var(--tile-icon-bg); border: 1px solid var(--tile-border);
+  }
+  .rating-tile__icon img { width: 1.375rem; height: 1.375rem; object-fit: contain; }
+  .rating-tile__value { font-size: 1.125rem; font-weight: 700; line-height: 1.1; }
+  .rating-tile__sub { font-size: 0.6875rem; color: rgb(161 161 170); white-space: nowrap; }
+
+  .rating-tile--tmdb        { --tile-bg: rgb(8 51 68 / 0.55);  --tile-border: rgb(14 116 144 / 0.6); --tile-icon-bg: rgb(8 51 68); }
+  .rating-tile--imdb        { --tile-bg: rgb(66 50 10 / 0.5);  --tile-border: rgb(161 98 7 / 0.55);  --tile-icon-bg: rgb(59 47 12); }
+  .rating-tile--rt-critics  { --tile-bg: rgb(69 10 10 / 0.5);  --tile-border: rgb(185 28 28 / 0.55); --tile-icon-bg: rgb(69 26 26); }
+  .rating-tile--rt-audience { --tile-bg: rgb(67 20 7 / 0.5);   --tile-border: rgb(194 65 12 / 0.55); --tile-icon-bg: rgb(67 38 15); }
+  .rating-tile--user        { --tile-bg: rgb(46 16 101 / 0.45); --tile-border: rgb(109 40 217 / 0.6); --tile-icon-bg: rgb(76 29 149); color: rgb(244 244 245); }
+  .rating-tile--user .rating-tile__icon { color: rgb(250 204 21); }
+  .rating-tile--empty { --tile-bg: rgb(24 24 27 / 0.4); --tile-border: rgb(82 82 91 / 0.7); border-style: dashed; }
+  .rating-tile--empty .rating-tile__value { color: rgb(113 113 122); }
+  .rating-tile--empty .rating-tile__icon img { opacity: 0.35; filter: grayscale(1); }
+  .rating-tile--user.rating-tile--empty .rating-tile__icon { color: rgb(113 113 122); }
+
+  :global(html.light) .rating-tile { color: rgb(24 24 27); --tile-bg: rgb(255 255 255 / 0.85); --tile-icon-bg: rgb(244 244 245); }
+  :global(html.light) .rating-tile--tmdb        { --tile-bg: rgb(236 254 255); --tile-border: rgb(103 232 249); }
+  :global(html.light) .rating-tile--imdb        { --tile-bg: rgb(254 252 232); --tile-border: rgb(253 224 71); }
+  :global(html.light) .rating-tile--rt-critics  { --tile-bg: rgb(254 242 242); --tile-border: rgb(252 165 165); }
+  :global(html.light) .rating-tile--rt-audience { --tile-bg: rgb(255 247 237); --tile-border: rgb(253 186 116); }
+  :global(html.light) .rating-tile--user        { --tile-bg: rgb(245 243 255); --tile-border: rgb(196 181 253); --tile-icon-bg: rgb(237 233 254); color: rgb(24 24 27); }
+  :global(html.light) .rating-tile--user .rating-tile__icon { color: rgb(202 138 4); }
+  :global(html.light) .rating-tile--empty { --tile-bg: rgb(250 250 250); --tile-border: rgb(212 212 216); }
+  :global(html.light) .rating-tile__sub { color: rgb(82 82 91); }
+</style>

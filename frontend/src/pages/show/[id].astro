@@ -2,6 +2,7 @@
 import { getViewerTimeZone } from "../../lib/viewerTimeZone";
 import Base from "../../layouts/Base.astro";
 import ExternalRating from "../../components/ExternalRating.astro";
+import RatingTiles from "../../components/RatingTiles.astro";
 import { languageName, showStatusLabel } from "../../lib/labels";
 import { m } from "../../paraglide/messages.js";
 import MediaRow from "../../components/MediaRow.astro";
@@ -150,7 +151,6 @@ const posterPath = show
             <div class="flex flex-wrap items-center gap-3 mb-10">
               <div class="flex flex-wrap items-center gap-4 text-zinc-300 text-sm bg-zinc-900/40 p-3 rounded-xl border border-zinc-800/50 backdrop-blur-sm">
                 {year && <span class="font-bold">{year}</span>}
-                <ExternalRating kind="show" tmdbId={Number(id)} tmdbRating={rating} />
                 <span class="font-medium text-zinc-400">{m.show_season_count({ count: seasonCount })}</span>
                 {show.age_rating && (
                   <span class="px-2 py-0.5 border border-zinc-600 rounded text-[10px] font-black text-zinc-400 tracking-widest">
@@ -210,6 +210,8 @@ const posterPath = show
                 ) : null;
               })()}
             </div>
+
+            <RatingTiles kind="show" tmdbId={Number(id)} tmdbRating={rating} userRating={show.user_rating ?? null} />
 
             {user && (
               <div class="mb-6">
