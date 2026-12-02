@@ -6,6 +6,13 @@
    Design reference: the "Scrob" design system + canvas "Helhetsöversyn", board A.
    ───────────────────────────────────────────────────────────────────────────── */
 
+/* ── 0. Motion tokens ─────────────────────────────────────────────────────────
+   Enter/exit: a strong ease-out. Sheets: an iOS-like drawer curve. */
+:root {
+  --glenn-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --glenn-ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
 /* ── 1. Type scale ─────────────────────────────────────────────────────────────
    Sizes in use: 44/28/20/15/13/11. Nothing below 10px. */
 
@@ -118,11 +125,14 @@ h3.text-xs.uppercase {
   border-radius: 0.75rem;
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
 }
-:is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])):hover > a > .aspect-\[2\/3\] {
-  box-shadow: 0 0 0 2px var(--accent-500), 0 12px 24px rgb(0 0 0 / 0.35);
+:is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])) img.object-cover { transition: transform 300ms var(--glenn-ease-out); }
+/* Hover effects only on devices that really hover (mouse/trackpad). */
+@media (hover: hover) and (pointer: fine) {
+  :is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])):hover > a > .aspect-\[2\/3\] {
+    box-shadow: 0 0 0 2px var(--accent-500), 0 12px 24px rgb(0 0 0 / 0.35);
+  }
+  :is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])):hover img.object-cover { transform: scale(1.04); }
 }
-:is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])) img.object-cover { transition: transform 300ms; }
-:is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])):hover img.object-cover { transform: scale(1.04); }
 
 /* Info under the poster: plain text, no panel. */
 :is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])) > a.p-3,
@@ -167,7 +177,8 @@ h3.text-xs.uppercase {
   box-shadow: 0 2px 6px rgb(0 0 0 / 0.35);
   opacity: 0;
   transform: translateY(4px);
-  transition: opacity 150ms, transform 150ms, background 150ms;
+  transition: opacity 150ms var(--glenn-ease-out), transform 150ms var(--glenn-ease-out), background 150ms var(--glenn-ease-out),
+              display 150ms allow-discrete;
 }
 :is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])) > .grid.grid-cols-3 > button svg { width: 15px; height: 15px; }
 :is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])) > .grid.grid-cols-3 > button > span { display: none; }
@@ -193,6 +204,12 @@ h3.text-xs.uppercase {
 /* Hover / keyboard: show the rest. */
 :is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])):hover > .grid.grid-cols-3 > button,
 :is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])):focus-within > .grid.grid-cols-3 > button { display: flex; opacity: 1; transform: none; }
+/* Buttons come from display:none, so tell the browser where the fade starts
+   (otherwise they just pop in). */
+@starting-style {
+  :is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])):hover > .grid.grid-cols-3 > button[data-state="inactive"],
+  :is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])):focus-within > .grid.grid-cols-3 > button[data-state="inactive"] { opacity: 0; transform: translateY(4px); }
+}
 :is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])) > .grid.grid-cols-3 > button[data-state="inactive"]:hover { background: rgb(39 39 42 / 0.95); }
 
 /* Touch screens have no hover: keep all three, a size smaller. */
@@ -258,7 +275,7 @@ div.w-fit:has(> a[href="/collection/shows"]) > a.bg-blue-600 {
   font-size: 0.8125rem;
   font-weight: 600;
   text-decoration: none;
-  transition: background 150ms;
+  transition: background 150ms var(--glenn-ease-out);
 }
 .glenn-chip:hover { background: color-mix(in srgb, var(--accent-500) 30%, transparent); }
 html.light .glenn-chip { color: var(--accent-700, var(--accent-600)); }
@@ -590,7 +607,7 @@ div.group\/card[data-event-id] span.text-xs.font-bold.rounded-lg.uppercase,
 /* Delete: only on hover (always on touch). */
 @media (hover: hover) {
   div.group\/card[data-event-id] .delete-history-event,
-  .history-group-list .delete-history-event { opacity: 0; transition: opacity 150ms; }
+  .history-group-list .delete-history-event { opacity: 0; transition: opacity 150ms var(--glenn-ease-out); }
   div.group\/card[data-event-id]:hover .delete-history-event,
   .history-group-list > div:hover .delete-history-event,
   .delete-history-event:focus-visible { opacity: 1; }
@@ -723,4 +740,29 @@ html.light .glenn-foot__mine { color: #2563eb; }
     overflow: hidden;
     line-height: 1.25;
   }
+}
+
+/* ═════════════════════════════════════════════════════════════════════════════
+   glenn fork – motion pass (Emil Kowalski's rules).
+   ═════════════════════════════════════════════════════════════════════════════ */
+
+/* Sort / filter / save sheets (upstream: transition-all duration-300, ease):
+   only transform + opacity, on a drawer curve. */
+:is([data-sort-panel-root], [data-filter-panel-root]) :is([data-role="panel"], [data-role="save-panel"]) {
+  transition-property: transform, opacity;
+  transition-timing-function: var(--glenn-ease-drawer);
+}
+
+/* "Reduce motion" on: no zoom, no slide, keep the quick fades. */
+@media (prefers-reduced-motion: reduce) {
+  [data-card] img.object-cover { transition: none; transform: none !important; }
+  [data-card] .grid.grid-cols-3 > button { transform: none !important; }
+  @starting-style {
+    [data-card] .grid.grid-cols-3 > button { transform: none !important; }
+  }
+  :is([data-sort-panel-root], [data-filter-panel-root]) :is([data-role="panel"], [data-role="save-panel"]) {
+    transition-property: opacity;
+    transition-duration: 150ms;
+  }
+  .rating-tile:active { transform: none !important; }
 }

@@ -128,9 +128,13 @@ const showUser = Astro.locals.user != null;
     min-width: 9.5rem; height: 4.25rem; padding: 0 1rem 0 0.75rem;
     border-radius: 0.875rem; border: 1px solid var(--tile-border); background: var(--tile-bg);
     color: rgb(244 244 245); text-decoration: none; cursor: pointer;
-    transition: filter 150ms, transform 150ms; backdrop-filter: blur(4px);
+    transition: filter 150ms var(--glenn-ease-out), transform 160ms var(--glenn-ease-out); backdrop-filter: blur(4px);
   }
-  a.rating-tile:hover, button.rating-tile:hover { filter: brightness(1.2); }
+  @media (hover: hover) and (pointer: fine) {
+    a.rating-tile:hover, button.rating-tile:hover { filter: brightness(1.2); }
+  }
+  /* Pressed: a small squeeze so a tap feels like a button. */
+  a.rating-tile:active, button.rating-tile:active { transform: scale(0.97); }
   .rating-tile__icon {
     display: flex; align-items: center; justify-content: center; flex-shrink: 0;
     width: 2.5rem; height: 2.5rem; border-radius: 9999px;
