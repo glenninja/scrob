@@ -618,12 +618,11 @@ div.group\/card[data-event-id] span.text-xs.font-bold.rounded-lg.uppercase,
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
-  height: 1.875rem;
-  padding: 0 0.625rem;
-  background: var(--color-bg-card);
-  border: 1px solid var(--color-border-base);
-  border-top: 0;
-  border-radius: 0 0 0.75rem 0.75rem;
+  height: 1.25rem;
+  margin-top: 0.5rem;
+  padding: 0 0.25rem;
+  background: none;
+  border: 0;
   font-size: 11px;
   font-weight: 700;
   line-height: 1;
@@ -644,18 +643,15 @@ html.light .glenn-foot__item.is-sorted { color: var(--accent-600); }
 html.light .glenn-foot__mine { color: #2563eb; }
 
 /* The poster joins the foot: square bottom corners, no rating badges on it. */
-[data-card]:has(> .glenn-foot) > a > .aspect-\[2\/3\],
-[data-card]:has(> .glenn-foot) > div > .aspect-\[2\/3\] { border-radius: 0.75rem 0.75rem 0 0; }
 [data-card]:has(> .glenn-foot) .ext-rate,
 [data-card]:has(> .glenn-foot) div.absolute.left-2.bg-black\/80,
 [data-card]:has(> .glenn-foot) div.absolute.left-2.bg-blue-600\/90 { display: none; }
-[data-card]:has(> .glenn-foot):hover > .glenn-foot { border-color: var(--accent-500); }
 /* Sorted by TMDB: TMDB joins the foot, so RT audience steps out to keep it on one line. */
 .glenn-foot:has(.glenn-foot__item--tmdb.is-sorted) .glenn-foot__item--audience { display: none; }
 
 /* Phones: IMDb + RT critics (or IMDb + yours when you rated it), numbers stay 11px. */
 @media (max-width: 639px) {
-  .glenn-foot { height: 1.625rem; padding: 0 0.4375rem; border-radius: 0 0 0.625rem 0.625rem; }
+  .glenn-foot { height: 1.125rem; margin-top: 0.375rem; padding: 0 0.125rem; }
   .glenn-foot__scores { gap: 0.5rem; }
   .glenn-foot__item img { width: 12px; height: 12px; }
   .glenn-foot__item--audience { display: none; }
@@ -663,7 +659,6 @@ html.light .glenn-foot__mine { color: #2563eb; }
   .glenn-foot:has(.glenn-foot__mine) .glenn-foot__item--critics,
   .glenn-foot:has(.glenn-foot__item--tmdb.is-sorted) .glenn-foot__item--critics { display: none; }
   .glenn-foot:has(.glenn-foot__mine):has(.glenn-foot__item--tmdb.is-sorted) .glenn-foot__item--imdb { display: none; }
-  [data-card]:has(> .glenn-foot) > a > .aspect-\[2\/3\] { border-radius: 0.625rem 0.625rem 0 0; }
 }
 
 /* ═════════════════════════════════════════════════════════════════════════════
@@ -674,7 +669,6 @@ html.light .glenn-foot__mine { color: #2563eb; }
 @media (hover: none) {
   [data-card]:hover > a > .aspect-\[2\/3\] { box-shadow: 0 1px 2px rgb(0 0 0 / 0.25) !important; }
   [data-card]:hover img.object-cover { transform: none !important; }
-  [data-card]:hover > .glenn-foot { border-color: var(--color-border-base) !important; }
   [data-card]:hover h3.group-hover\:text-blue-400 { color: inherit !important; }
   [data-card] { -webkit-tap-highlight-color: transparent; }
   /* Pressed feedback instead. */
