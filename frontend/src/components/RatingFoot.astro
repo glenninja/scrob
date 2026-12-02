@@ -6,7 +6,7 @@
 //   rating / Top rated, yours when sorted by your rating)
 // - phones show IMDb + RT critics + yours (glenn.css)
 // Renders nothing without an MDBList key, so the card keeps upstream's badges.
-import { footContext, footSortKey, type FootValues } from "../lib/glennRatings";
+import { footContext, footSortKey, footOff, type FootItem, type FootValues } from "../lib/glennRatings";
 import { cardTarget, shortKey } from "../lib/externalRatings";
 import { formatNumber } from "../lib/format";
 
@@ -33,16 +33,22 @@ const icon = {
   hot: "/rating-icons/rt-popcorn-hot.svg",
   spilled: "/rating-icons/rt-popcorn-spilled.svg",
 };
-type Part = { k: string; name: string; icon: string; text: string };
+type Part = { k: FootItem; name: string; icon: string; text: string; fb?: boolean };
 const parts: Part[] = [];
-if (sortKey === "tmdb" && tmdb) parts.push({ k: "tmdb", name: "TMDB", icon: icon.tmdb, text: tmdb });
+const show = ctx?.show;
+const wantsTmdb = sortKey === "tmdb" || !!show?.desktop.includes("tmdb") || !!show?.mobile.includes("tmdb");
+if (wantsTmdb && tmdb) parts.push({ k: "tmdb", name: "TMDB", icon: icon.tmdb, text: tmdb });
 if (known?.imdb != null) parts.push({ k: "imdb", name: "IMDb", icon: icon.imdb, text: known.imdb.toFixed(1) });
 if (known?.tomatometer != null)
   parts.push({ k: "critics", name: "Rotten Tomatoes critics", icon: known.tomatometer >= 60 ? icon.fresh : icon.rotten, text: `${Math.round(known.tomatometer)}%` });
 if (known?.popcornmeter != null)
   parts.push({ k: "audience", name: "Rotten Tomatoes audience", icon: known.popcornmeter >= 60 ? icon.hot : icon.spilled, text: `${Math.round(known.popcornmeter)}%` });
 // Nothing from MDBList (fetched, but no scores): fall back to TMDB so the foot isn't empty.
-if (!pending && parts.length === 0 && tmdb) parts.push({ k: "tmdb", name: "TMDB", icon: icon.tmdb, text: tmdb });
+// (shown only when none of the chosen sources has a value - glenn.css)
+if (!pending && tmdb && !parts.some((p) => p.k === "tmdb")) parts.push({ k: "tmdb", name: "TMDB", icon: icon.tmdb, text: tmdb, fb: true });
+// TMDB carries .fb: on a device where it is turned off it still steps in when
+// nothing else would show there (glenn.css).
+const cls = (p: Part) => (p.k === "tmdb" ? "fb " : "") + (p.fb ? "off-d off-m" : show ? footOff(p.k, show, sortKey === p.k) : "");
 ---
 {key && ctx && (
   <div
@@ -52,6 +58,8 @@ if (!pending && parts.length === 0 && tmdb) parts.push({ k: "tmdb", name: "TMDB"
     data-stale={stale ? "1" : undefined}
     data-tmdb={tmdb ?? ""}
     data-sort={sortKey ?? ""}
+    data-show-d={show?.desktop.join(",")}
+    data-show-m={show?.mobile.join(",")}
   >
     <span class="glenn-foot__scores">
       {pending ? (
@@ -59,14 +67,14 @@ if (!pending && parts.length === 0 && tmdb) parts.push({ k: "tmdb", name: "TMDB"
       ) : parts.length === 0 ? (
         <span class="glenn-foot__empty">No ratings yet</span>
       ) : parts.map((p) => (
-        <span class={`glenn-foot__item glenn-foot__item--${p.k} ${sortKey === p.k ? "is-sorted" : ""}`} title={p.name}>
+        <span class={`glenn-foot__item glenn-foot__item--${p.k} ${sortKey === p.k && !p.fb ? "is-sorted" : ""} ${cls(p)}`} title={p.name}>
           <img src={p.icon} alt="" width="13" height="13" decoding="async" />
           <span class="sr-only">{p.name} </span>{p.text}
         </span>
       ))}
     </span>
     {mine && (
-      <span class={`glenn-foot__mine ${sortKey === "user" ? "is-sorted" : ""}`} title="Your rating">
+      <span class={`glenn-foot__mine ${sortKey === "user" ? "is-sorted" : ""} ${show ? footOff("mine", show, sortKey === "user") : ""}`} title="Your rating">
         <span aria-hidden="true">★</span><span class="sr-only">Your rating </span>{mine}
       </span>
     )}
@@ -101,9 +109,15 @@ if (!pending && parts.length === 0 && tmdb) parts.push({ k: "tmdb", name: "TMDB"
     return done.get(key)!;
   }
 
-  function item(k: string, name: string, icon: string, text: string, sorted: boolean) {
+  function off(foot: HTMLElement, k: string, sorted: boolean) {
+    if (sorted) return "";
+    const has = (list: string | undefined) => (list ?? "").split(",").includes(k);
+    return (has(foot.dataset.showD) ? "" : " off-d") + (has(foot.dataset.showM) ? "" : " off-m");
+  }
+
+  function item(foot: HTMLElement, k: string, name: string, icon: string, text: string, sorted: boolean, fb = false) {
     const s = document.createElement("span");
-    s.className = `glenn-foot__item glenn-foot__item--${k}${sorted ? " is-sorted" : ""}`;
+    s.className = `glenn-foot__item glenn-foot__item--${k}${sorted ? " is-sorted" : ""}` + (k === "tmdb" ? " fb" : "") + (fb ? " off-d off-m" : off(foot, k, sorted));
     s.title = name;
     const img = document.createElement("img");
     img.src = icon; img.alt = ""; img.width = 13; img.height = 13;
@@ -120,12 +134,13 @@ if (!pending && parts.length === 0 && tmdb) parts.push({ k: "tmdb", name: "TMDB"
     const tmdb = foot.dataset.tmdb || "";
     const v = (s: string) => (r && r[s] && r[s].value != null ? Number(r[s].value) : null);
     const out: HTMLElement[] = [];
-    if (sort === "tmdb" && tmdb) out.push(item("tmdb", "TMDB", ICON.tmdb, tmdb, true));
+    const wantsTmdb = sort === "tmdb" || (foot.dataset.showD ?? "").split(",").includes("tmdb") || (foot.dataset.showM ?? "").split(",").includes("tmdb");
+    if (wantsTmdb && tmdb) out.push(item(foot, "tmdb", "TMDB", ICON.tmdb, tmdb, sort === "tmdb"));
     const imdb = v("imdb"), crit = v("tomatometer"), aud = v("popcornmeter");
-    if (imdb != null) out.push(item("imdb", "IMDb", ICON.imdb, imdb.toFixed(1), false));
-    if (crit != null) out.push(item("critics", "Rotten Tomatoes critics", crit >= 60 ? ICON.fresh : ICON.rotten, Math.round(crit) + "%", false));
-    if (aud != null) out.push(item("audience", "Rotten Tomatoes audience", aud >= 60 ? ICON.hot : ICON.spilled, Math.round(aud) + "%", false));
-    if (out.length === 0 && tmdb) out.push(item("tmdb", "TMDB", ICON.tmdb, tmdb, false));
+    if (imdb != null) out.push(item(foot, "imdb", "IMDb", ICON.imdb, imdb.toFixed(1), false));
+    if (crit != null) out.push(item(foot, "critics", "Rotten Tomatoes critics", crit >= 60 ? ICON.fresh : ICON.rotten, Math.round(crit) + "%", false));
+    if (aud != null) out.push(item(foot, "audience", "Rotten Tomatoes audience", aud >= 60 ? ICON.hot : ICON.spilled, Math.round(aud) + "%", false));
+    if (tmdb && !(wantsTmdb && tmdb)) out.push(item(foot, "tmdb", "TMDB", ICON.tmdb, tmdb, false, true));
     if (out.length === 0) {
       const e = document.createElement("span");
       e.className = "glenn-foot__empty";

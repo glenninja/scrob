@@ -1,0 +1,68 @@
+---
+// glenn fork: choose which ratings the foot under posters shows, separately
+// for phones and larger screens. Saved to /glenn-ratings/foot (per account).
+import { FOOT_DEFAULT, type FootItem, type FootShow } from "../lib/glennRatings";
+
+const BACKEND_PORT = (import.meta.env.BACKEND_PORT as string | undefined) ?? "7331";
+const token: string | undefined = Astro.locals.token;
+let show: FootShow = FOOT_DEFAULT;
+try {
+  const r = await fetch(`http://localhost:${BACKEND_PORT}/glenn-ratings/foot`, { headers: { Authorization: `Bearer ${token}` } });
+  if (r.ok) show = await r.json();
+} catch {}
+
+const ITEMS: { k: FootItem; label: string; icon?: string; glyph?: string }[] = [
+  { k: "tmdb", label: "TMDB", icon: "/rating-icons/tmdb-logo.png" },
+  { k: "imdb", label: "IMDb", icon: "/rating-icons/imdb-logo.png" },
+  { k: "critics", label: "RT critics", icon: "/rating-icons/rt-tomato-fresh.svg" },
+  { k: "audience", label: "RT audience", icon: "/rating-icons/rt-popcorn-hot.svg" },
+  { k: "mine", label: "Your rating", glyph: "★" },
+];
+const ROWS: { device: keyof FootShow; label: string; hint: string }[] = [
+  { device: "mobile", label: "Phone", hint: "Narrow cards: two or three fit on one line." },
+  { device: "desktop", label: "Tablet & computer", hint: "" },
+];
+---
+<div class="p-4 bg-zinc-900/60 rounded-xl border border-zinc-800 space-y-4" id="glenn-foot-settings">
+  <div>
+    <p class="text-sm font-semibold text-zinc-100 mb-1">Ratings under posters</p>
+    <p class="text-xs text-zinc-400">Pick which ratings show below each poster. The rating a list is sorted by is always shown.</p>
+  </div>
+  {ROWS.map((row) => (
+    <div class="space-y-2" data-device={row.device}>
+      <p class="text-xs font-semibold text-zinc-300">{row.label}{row.hint && <span class="font-normal text-zinc-500"> · {row.hint}</span>}</p>
+      <div class="glenn-foot-pick">
+        {ITEMS.map((it) => (
+          <label>
+            <input type="checkbox" value={it.k} checked={show[row.device].includes(it.k)} />
+            <span>
+              {it.icon ? <img src={it.icon} alt="" /> : <span aria-hidden="true" style="color:#60a5fa">{it.glyph}</span>}
+              {it.label}
+            </span>
+          </label>
+        ))}
+      </div>
+    </div>
+  ))}
+  <p class="text-xs text-zinc-500 h-4" id="glenn-foot-status" aria-live="polite"></p>
+</div>
+
+<script>
+  const box = document.getElementById("glenn-foot-settings");
+  const status = document.getElementById("glenn-foot-status");
+  box?.addEventListener("change", async (e) => {
+    const row = (e.target as HTMLElement).closest<HTMLElement>("[data-device]");
+    if (!row) return;
+    const picked = [...row.querySelectorAll<HTMLInputElement>("input:checked")].map((i) => i.value);
+    const tok = (document.getElementById("app-data") as HTMLElement | null)?.dataset.token ?? "";
+    const r = await fetch("/api/proxy/glenn-ratings/foot", {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${tok}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ [row.dataset.device!]: picked }),
+    }).catch(() => null);
+    if (status) {
+      status.textContent = r && r.ok ? "Saved" : "Could not save";
+      setTimeout(() => { if (status) status.textContent = ""; }, 1500);
+    }
+  });
+</script>
