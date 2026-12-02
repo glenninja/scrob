@@ -1,0 +1,92 @@
+/* ─────────────────────────────────────────────────────────────────────────────
+   glenn fork – design pass A: foundations.
+   Loaded right after global.css (Base.astro). Plain, unlayered CSS, so it wins
+   over Tailwind's utility layer without touching upstream markup. Keep every
+   change here so syncing with ellite/scrob stays conflict-free.
+   Design reference: the "Scrob" design system + canvas "Helhetsöversyn", board A.
+   ───────────────────────────────────────────────────────────────────────────── */
+
+/* ── 1. Type scale ─────────────────────────────────────────────────────────────
+   Sizes in use: 44/28/20/15/13/11. Nothing below 10px. */
+
+.page-title {
+  font-size: 1.75rem;          /* 28px (was 30) */
+  line-height: 2.25rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+/* Hero titles on film/series pages keep their size, one step lighter. */
+h1.font-black { font-weight: 800; }
+
+/* Black (900) everywhere else reads as shouting at this density. */
+.font-black { font-weight: 700; }
+
+/* 8–9px labels (card action bars, tiny badges) → 10px, mixed case so the
+   wider size still fits the same columns. */
+.text-\[8px\],
+.text-\[9px\] {
+  font-size: 10px;
+  line-height: 1.1;
+  letter-spacing: 0.01em;
+  text-transform: none;
+  font-weight: 600;
+}
+
+/* 10px versal labels → 11px, mixed case. */
+.text-\[10px\].uppercase {
+  font-size: 11px;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+  text-transform: none;
+  font-weight: 600;
+}
+
+/* ── 2. Section headings: one style ────────────────────────────────────────────
+   20px / 700, sentence case, no accent bar or dot. Covers .section-headline and
+   the ad-hoc versal h2s (Top cast, Comments, Collection, Where to watch …). */
+
+.section-headline {
+  font-size: 1.25rem;
+  line-height: 1.75rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  text-transform: none;
+}
+.section-headline::before { display: none; }
+
+h2.uppercase,
+h2.font-black {
+  text-transform: none;
+  letter-spacing: -0.01em;
+  font-weight: 700;
+}
+h2.text-3xl.font-black,
+h2.text-2xl.font-black,
+h2.text-xl.font-black {
+  font-size: 1.25rem;
+  line-height: 1.75rem;
+}
+
+/* Small eyebrow headings (WHERE TO WATCH, GENRES …) → quiet 13px labels. */
+h2.text-sm.uppercase,
+h2.text-xs.uppercase,
+h3.text-xs.uppercase {
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  letter-spacing: 0;
+  font-weight: 600;
+}
+
+/* ── 3. Radii: four steps (8 / 12 / 16 / pill) ───────────────────────────────── */
+
+.rounded-md { border-radius: 0.5rem; }    /* 6 → 8  */
+.rounded-3xl { border-radius: 1rem; }     /* 24 → 16 */
+
+/* ── 4. Spacing between sections ───────────────────────────────────────────────
+   Title pages stacked 96–128px between sections; 48px keeps the rhythm. */
+
+.mt-20,
+.mt-24,
+.mt-32 { margin-top: 3rem; }
+.mb-10 { margin-bottom: 1.5rem; }
