@@ -93,7 +93,7 @@ h3.text-xs.uppercase {
 
 /* ═════════════════════════════════════════════════════════════════════════════
    glenn fork – design pass B/C: calmer media cards (all card grids).
-   CSS only, keyed on MediaCard's [data-card] and CardActionBar's data-action /
+   CSS only, keyed on MediaCard's [data-card] (with a 2:3 poster) and CardActionBar's data-action /
    data-state attributes, so the markup stays upstream's.
    - The card is the poster: no box, no lift, rounded poster.
    - The 3-button bar becomes round icon buttons ON the poster, bottom right.
@@ -103,7 +103,7 @@ h3.text-xs.uppercase {
    - Partial series progress keeps its "45 %" text as a pill.
    ═════════════════════════════════════════════════════════════════════════════ */
 
-[data-card] {
+:is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])) {
   background: transparent;
   border: 0;
   border-radius: 0;
@@ -113,25 +113,25 @@ h3.text-xs.uppercase {
   translate: none !important;
   scale: none !important;
 }
-[data-card] > a > .aspect-\[2\/3\],
-[data-card] > div > .aspect-\[2\/3\] {
+:is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])) > a > .aspect-\[2\/3\],
+:is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])) > div > .aspect-\[2\/3\] {
   border-radius: 0.75rem;
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
 }
-[data-card]:hover > a > .aspect-\[2\/3\] {
+:is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])):hover > a > .aspect-\[2\/3\] {
   box-shadow: 0 0 0 2px var(--accent-500), 0 12px 24px rgb(0 0 0 / 0.35);
 }
-[data-card] img.object-cover { transition: transform 300ms; }
-[data-card]:hover img.object-cover { transform: scale(1.04); }
+:is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])) img.object-cover { transition: transform 300ms; }
+:is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])):hover img.object-cover { transform: scale(1.04); }
 
 /* Info under the poster: plain text, no panel. */
-[data-card] > a.p-3,
-[data-card] > div.p-3 {
+:is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])) > a.p-3,
+:is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])) > div.p-3 {
   background: none;
   padding: 0.5rem 0.125rem 0;
 }
-[data-card] > a.p-3 h3.text-sm { font-size: 0.875rem; font-weight: 600; }
-[data-card] > a.p-3 .text-\[9px\] {
+:is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])) > a.p-3 h3.text-sm { font-size: 0.875rem; font-weight: 600; }
+:is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])) > a.p-3 .text-\[9px\] {
   border: 0;
   background: none;
   padding: 0;
@@ -140,7 +140,7 @@ h3.text-xs.uppercase {
 }
 
 /* Action bar → overlay layer exactly over the 2:3 poster. */
-[data-card] > .grid.grid-cols-3 {
+:is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])) > .grid.grid-cols-3 {
   position: absolute;
   inset: 0 0 auto 0;
   aspect-ratio: 2 / 3;
@@ -152,7 +152,7 @@ h3.text-xs.uppercase {
   pointer-events: none;
   z-index: 2;
 }
-[data-card] > .grid.grid-cols-3 > button {
+:is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])) > .grid.grid-cols-3 > button {
   pointer-events: auto;
   flex-direction: row;
   gap: 0.25rem;
@@ -169,18 +169,18 @@ h3.text-xs.uppercase {
   transform: translateY(4px);
   transition: opacity 150ms, transform 150ms, background 150ms;
 }
-[data-card] > .grid.grid-cols-3 > button svg { width: 15px; height: 15px; }
-[data-card] > .grid.grid-cols-3 > button > span { display: none; }
+:is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])) > .grid.grid-cols-3 > button svg { width: 15px; height: 15px; }
+:is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])) > .grid.grid-cols-3 > button > span { display: none; }
 
 /* Active = coloured badge, always visible. */
-[data-card] > .grid.grid-cols-3 > button[data-state="active"] { opacity: 1; transform: none; color: #fff; }
-[data-card] > .grid.grid-cols-3 > button[data-action="watched"][data-state="active"]   { background: rgb(22 163 74 / 0.95); }
-[data-card] > .grid.grid-cols-3 > button[data-action="list"][data-state="active"]      { background: rgb(2 132 199 / 0.95); }
-[data-card] > .grid.grid-cols-3 > button[data-action="collected"][data-state="active"] { background: rgb(147 51 234 / 0.95); }
+:is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])) > .grid.grid-cols-3 > button[data-state="active"] { opacity: 1; transform: none; color: #fff; }
+:is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])) > .grid.grid-cols-3 > button[data-action="watched"][data-state="active"]   { background: rgb(22 163 74 / 0.95); }
+:is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])) > .grid.grid-cols-3 > button[data-action="list"][data-state="active"]      { background: rgb(2 132 199 / 0.95); }
+:is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])) > .grid.grid-cols-3 > button[data-action="collected"][data-state="active"] { background: rgb(147 51 234 / 0.95); }
 
 /* Partial series progress (e.g. 45 %): keep the number. */
-[data-card] > .grid.grid-cols-3 > button[data-action="watched"][data-state="active"]:not([data-watch-pct="100"]) > span,
-[data-card] > .grid.grid-cols-3 > button[data-action="collected"][data-state="active"]:not([data-collection-pct="100"]) > span {
+:is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])) > .grid.grid-cols-3 > button[data-action="watched"][data-state="active"]:not([data-watch-pct="100"]) > span,
+:is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])) > .grid.grid-cols-3 > button[data-action="collected"][data-state="active"]:not([data-collection-pct="100"]) > span {
   display: inline;
   font-size: 11px;
   font-weight: 700;
@@ -188,19 +188,19 @@ h3.text-xs.uppercase {
 
 /* Inactive buttons take no room until the card is hovered or focused, so the
    active badges sit flush in the corner. */
-[data-card] > .grid.grid-cols-3 > button[data-state="inactive"] { display: none; }
+:is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])) > .grid.grid-cols-3 > button[data-state="inactive"] { display: none; }
 
 /* Hover / keyboard: show the rest. */
-[data-card]:hover > .grid.grid-cols-3 > button,
-[data-card]:focus-within > .grid.grid-cols-3 > button { display: flex; opacity: 1; transform: none; }
-[data-card] > .grid.grid-cols-3 > button[data-state="inactive"]:hover { background: rgb(39 39 42 / 0.95); }
+:is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])):hover > .grid.grid-cols-3 > button,
+:is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])):focus-within > .grid.grid-cols-3 > button { display: flex; opacity: 1; transform: none; }
+:is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])) > .grid.grid-cols-3 > button[data-state="inactive"]:hover { background: rgb(39 39 42 / 0.95); }
 
 /* Touch screens have no hover: keep all three, a size smaller. */
 @media (hover: none) {
-  [data-card] > .grid.grid-cols-3 { gap: 0.25rem; padding: 0.375rem; }
-  [data-card] > .grid.grid-cols-3 > button { display: flex; opacity: 1; transform: none; min-width: 1.875rem; height: 1.875rem; padding: 0 0.4375rem; }
-  [data-card] > .grid.grid-cols-3 > button svg { width: 13px; height: 13px; }
-  [data-card] > .grid.grid-cols-3 > button[data-state="inactive"] { background: rgb(9 9 11 / 0.55); color: rgb(228 228 231); }
+  :is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])) > .grid.grid-cols-3 { gap: 0.25rem; padding: 0.375rem; }
+  :is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])) > .grid.grid-cols-3 > button { display: flex; opacity: 1; transform: none; min-width: 1.875rem; height: 1.875rem; padding: 0 0.4375rem; }
+  :is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])) > .grid.grid-cols-3 > button svg { width: 13px; height: 13px; }
+  :is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])) > .grid.grid-cols-3 > button[data-state="inactive"] { background: rgb(9 9 11 / 0.55); color: rgb(228 228 231); }
 }
 
 /* Light theme: the poster stays dark, so badges keep their dark-theme look;
@@ -208,13 +208,13 @@ h3.text-xs.uppercase {
 
 /* Phones: three posters per row in card grids. */
 @media (max-width: 639px) {
-  .grid.grid-cols-2:has(> [data-card]) {
+  .grid.grid-cols-2:has(> [data-card] > a > .aspect-\[2\/3\]) {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 1rem 0.625rem;
   }
-  [data-card] > a.p-3 h3.text-sm { font-size: 0.75rem; }
-  [data-card] > a.p-3 .text-\[9px\] { display: none; }
-  [data-card] > .grid.grid-cols-3 > button[data-state="inactive"] { display: none; }
+  :is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])) > a.p-3 h3.text-sm { font-size: 0.75rem; }
+  :is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])) > a.p-3 .text-\[9px\] { display: none; }
+  :is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])) > .grid.grid-cols-3 > button[data-state="inactive"] { display: none; }
 }
 
 /* ── Explore header (Movies / Shows) ─────────────────────────────────────────
@@ -270,3 +270,208 @@ html.light .glenn-chip { color: var(--accent-700, var(--accent-600)); }
   padding: 0 0.25rem;
 }
 .glenn-chip-clear:hover { color: var(--color-text-base); }
+
+/* ═════════════════════════════════════════════════════════════════════════════
+   glenn fork – design pass D/E: film and series pages (desktop + phone).
+   CSS only, keyed on the pages' existing markup.
+   ═════════════════════════════════════════════════════════════════════════════ */
+
+/* Title and tagline: one step smaller, closer together. */
+h1.text-4xl.md\:text-6xl {
+  font-size: 2.25rem;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  margin-bottom: 0.5rem;
+}
+@media (min-width: 768px) { h1.text-4xl.md\:text-6xl { font-size: 2.75rem; } }
+p.text-xl.italic {
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  margin-bottom: 1rem;
+}
+
+/* Info row: plain metadata line instead of a boxed panel. */
+.rounded-xl.border:has(> a[href^="https://www.imdb.com/title/"]),
+.rounded-xl.border:has(> a[href^="https://www.themoviedb.org/"]) {
+  background: none;
+  border: 0;
+  padding: 0;
+  backdrop-filter: none;
+  gap: 0.375rem 0.875rem;
+  font-size: 0.8125rem;
+}
+/* IMDb / TMDB / TVDB: quiet links instead of coloured brand badges. */
+a.rounded[href^="https://www.imdb.com/title/"],
+a.rounded[href^="https://www.themoviedb.org/"],
+a.rounded[href^="https://www.thetvdb.com/"] {
+  background: none;
+  padding: 0;
+  color: var(--accent-400);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+a.rounded[href^="https://www.imdb.com/title/"]::after,
+a.rounded[href^="https://www.themoviedb.org/"]::after,
+a.rounded[href^="https://www.thetvdb.com/"]::after { content: " ↗"; }
+a.rounded[href^="https://www.imdb.com/title/"]:hover,
+a.rounded[href^="https://www.themoviedb.org/"]:hover,
+a.rounded[href^="https://www.thetvdb.com/"]:hover { background: none; color: var(--accent-500); }
+html.light a.rounded[href^="https://www.imdb.com/title/"],
+html.light a.rounded[href^="https://www.themoviedb.org/"],
+html.light a.rounded[href^="https://www.thetvdb.com/"] { color: var(--accent-600); }
+/* Status ("Returning Series") as a soft pill, age rating as a small outline. */
+span.capitalize.rounded.text-\[10px\] {
+  border: 0;
+  border-radius: 9999px;
+  padding: 0.125rem 0.625rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--color-text-secondary);
+}
+span.border-zinc-600.rounded.text-\[10px\] {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+/* Network logos: smaller tiles. */
+.logo-swatch { padding: 0.375rem 0.625rem; border-radius: 0.5rem; }
+.logo-swatch img { height: 1rem; }
+
+/* Action bar: separate pill buttons with the label beside the icon. */
+[data-card].w-fit > .flex-row.rounded-2xl {
+  gap: 0.375rem;
+  border: 0;
+  border-radius: 0;
+  overflow: visible;
+  box-shadow: none;
+  min-height: 0;
+  flex-wrap: wrap;
+}
+[data-card].w-fit > .flex-row.rounded-2xl > button {
+  border-radius: 0.75rem;
+  border: 0;
+}
+[data-card].w-fit > .flex-row.rounded-2xl > button > span {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  line-height: 1;
+}
+@media (min-width: 768px) {
+  [data-card].w-fit > .flex-row.rounded-2xl > button {
+    flex-direction: row;
+    gap: 0.5rem;
+    width: auto;
+    min-width: 0;
+    height: 2.75rem;
+    padding: 0 1rem;
+  }
+}
+/* Phones: five equal buttons across the width, small label under the icon. */
+@media (max-width: 767px) {
+  [data-card].w-fit:has(> .flex-row.rounded-2xl) { width: 100%; }
+  [data-card].w-fit > .flex-row.rounded-2xl { width: 100%; flex-wrap: nowrap; }
+  [data-card].w-fit > .flex-row.rounded-2xl > button {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+    padding: 0.5rem 0.25rem;
+    gap: 0.25rem;
+  }
+  /* Show the full label under every icon; drop the phone-only duplicates. */
+  [data-card].w-fit > .flex-row.rounded-2xl > button > span.hidden { display: block; font-size: 0.6875rem; }
+  [data-card].w-fit > .flex-row.rounded-2xl > button > span.md\:hidden { display: none; }
+
+  /* Hero: a smaller poster, left-aligned, so the title and scores come sooner. */
+  .flex.flex-col.md\:flex-row > .w-64.shrink-0.mx-auto { width: 8.5rem; margin-left: 0; }
+  .flex.flex-col.md\:flex-row:has(> .w-64.shrink-0.mx-auto) { gap: 1.25rem; }
+}
+
+/* Watch stats: one muted text line instead of three chips. */
+div[role="group"].mb-6:has(> span.inline-flex.rounded-lg) { gap: 0; margin-bottom: 1rem; }
+div[role="group"].mb-6 > span.inline-flex.rounded-lg {
+  background: none;
+  border: 0;
+  padding: 0;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--color-text-muted);
+}
+div[role="group"].mb-6 > span.inline-flex.rounded-lg + span.inline-flex.rounded-lg::before {
+  content: "·";
+  margin: 0 0.5rem;
+}
+
+/* Refresh metadata / Trailer: small ghost pills. */
+div.mb-8.flex.flex-wrap.gap-3.items-start { gap: 0.5rem; margin-bottom: 1.5rem; }
+div.mb-8.flex.flex-wrap.gap-3.items-start > :is(button, a),
+div.mb-8.flex.flex-wrap.gap-3.items-start > * > :is(button, a) {
+  height: 2.25rem;
+  padding: 0 0.875rem;
+  border-radius: 9999px;
+  background: transparent;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+/* Overview: no dot, readable body text. */
+h2 > span.w-2.h-2.rounded-full.bg-blue-500 { display: none; }
+p.text-lg.font-medium.opacity-90 {
+  font-size: 0.9375rem;
+  line-height: 1.65;
+  font-weight: 400;
+  opacity: 1;
+}
+/* Genre chips in normal case. */
+span.rounded-full.uppercase.tracking-widest.text-xs {
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 600;
+  padding: 0.25rem 0.75rem;
+}
+
+/* Seasons: compact rows instead of big cards. */
+.grid.grid-cols-\[repeat\(auto-fit\2c minmax\(380px\2c 1fr\)\)\] {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+}
+.group\/season {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+  padding: 0.75rem 1rem;
+  border-radius: 1rem;
+  box-shadow: none !important;
+}
+.group\/season > a {
+  flex: 1 1 18rem;
+  min-width: 0;
+  margin: 0;
+  gap: 1rem;
+  align-items: center;
+}
+.group\/season .w-28 { width: 3rem; }
+.group\/season .w-28 .rounded-2xl { border-radius: 0.5rem; }
+.group\/season .w-28 span { display: none; }
+.group\/season img { transform: none !important; }
+.group\/season .py-2 { padding-block: 0; }
+.group\/season h3.text-xl { font-size: 1rem; line-height: 1.4; font-weight: 600; }
+.group\/season .mb-3 { margin-bottom: 0.25rem; }
+.group\/season span.text-\[10px\].uppercase {
+  background: none;
+  border: 0;
+  padding: 0;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--color-text-muted);
+}
+.group\/season p.line-clamp-3 { -webkit-line-clamp: 1; line-clamp: 1; }
+.group\/season [data-card].w-fit > .flex-row.rounded-2xl > button { height: 2.5rem; }
+@media (max-width: 767px) {
+  .group\/season p.line-clamp-3 { display: none; }
+  .group\/season { padding: 0.625rem 0.75rem; }
+}
