@@ -90,3 +90,183 @@ h3.text-xs.uppercase {
 .mt-24,
 .mt-32 { margin-top: 3rem; }
 .mb-10 { margin-bottom: 1.5rem; }
+
+/* ═════════════════════════════════════════════════════════════════════════════
+   glenn fork – design pass B/C: calmer media cards (all card grids).
+   CSS only, keyed on MediaCard's [data-card] and CardActionBar's data-action /
+   data-state attributes, so the markup stays upstream's.
+   - The card is the poster: no box, no lift, rounded poster.
+   - The 3-button bar becomes round icon buttons ON the poster, bottom right.
+     Active states (watched / in a list / collected) always show as coloured
+     badges; the rest appear on hover/focus. Tablets (touch, wider than a
+     phone) keep all three, small; phones show only the active badges.
+   - Partial series progress keeps its "45 %" text as a pill.
+   ═════════════════════════════════════════════════════════════════════════════ */
+
+[data-card] {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  overflow: visible;
+  box-shadow: none !important;
+  transform: none !important;
+  translate: none !important;
+  scale: none !important;
+}
+[data-card] > a > .aspect-\[2\/3\],
+[data-card] > div > .aspect-\[2\/3\] {
+  border-radius: 0.75rem;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
+}
+[data-card]:hover > a > .aspect-\[2\/3\] {
+  box-shadow: 0 0 0 2px var(--accent-500), 0 12px 24px rgb(0 0 0 / 0.35);
+}
+[data-card] img.object-cover { transition: transform 300ms; }
+[data-card]:hover img.object-cover { transform: scale(1.04); }
+
+/* Info under the poster: plain text, no panel. */
+[data-card] > a.p-3,
+[data-card] > div.p-3 {
+  background: none;
+  padding: 0.5rem 0.125rem 0;
+}
+[data-card] > a.p-3 h3.text-sm { font-size: 0.875rem; font-weight: 600; }
+[data-card] > a.p-3 .text-\[9px\] {
+  border: 0;
+  background: none;
+  padding: 0;
+  font-weight: 500;
+  color: var(--color-text-muted);
+}
+
+/* Action bar → overlay layer exactly over the 2:3 poster. */
+[data-card] > .grid.grid-cols-3 {
+  position: absolute;
+  inset: 0 0 auto 0;
+  aspect-ratio: 2 / 3;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  gap: 0.375rem;
+  padding: 0.5rem;
+  pointer-events: none;
+  z-index: 2;
+}
+[data-card] > .grid.grid-cols-3 > button {
+  pointer-events: auto;
+  flex-direction: row;
+  gap: 0.25rem;
+  min-width: 2.25rem;
+  height: 2.25rem;
+  padding: 0 0.625rem;
+  border: 0;
+  border-radius: 9999px;
+  background: rgb(9 9 11 / 0.72);
+  color: rgb(244 244 245);
+  backdrop-filter: blur(6px);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.35);
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity 150ms, transform 150ms, background 150ms;
+}
+[data-card] > .grid.grid-cols-3 > button svg { width: 15px; height: 15px; }
+[data-card] > .grid.grid-cols-3 > button > span { display: none; }
+
+/* Active = coloured badge, always visible. */
+[data-card] > .grid.grid-cols-3 > button[data-state="active"] { opacity: 1; transform: none; color: #fff; }
+[data-card] > .grid.grid-cols-3 > button[data-action="watched"][data-state="active"]   { background: rgb(22 163 74 / 0.95); }
+[data-card] > .grid.grid-cols-3 > button[data-action="list"][data-state="active"]      { background: rgb(2 132 199 / 0.95); }
+[data-card] > .grid.grid-cols-3 > button[data-action="collected"][data-state="active"] { background: rgb(147 51 234 / 0.95); }
+
+/* Partial series progress (e.g. 45 %): keep the number. */
+[data-card] > .grid.grid-cols-3 > button[data-action="watched"][data-state="active"]:not([data-watch-pct="100"]) > span,
+[data-card] > .grid.grid-cols-3 > button[data-action="collected"][data-state="active"]:not([data-collection-pct="100"]) > span {
+  display: inline;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* Inactive buttons take no room until the card is hovered or focused, so the
+   active badges sit flush in the corner. */
+[data-card] > .grid.grid-cols-3 > button[data-state="inactive"] { display: none; }
+
+/* Hover / keyboard: show the rest. */
+[data-card]:hover > .grid.grid-cols-3 > button,
+[data-card]:focus-within > .grid.grid-cols-3 > button { display: flex; opacity: 1; transform: none; }
+[data-card] > .grid.grid-cols-3 > button[data-state="inactive"]:hover { background: rgb(39 39 42 / 0.95); }
+
+/* Touch screens have no hover: keep all three, a size smaller. */
+@media (hover: none) {
+  [data-card] > .grid.grid-cols-3 { gap: 0.25rem; padding: 0.375rem; }
+  [data-card] > .grid.grid-cols-3 > button { display: flex; opacity: 1; transform: none; min-width: 1.875rem; height: 1.875rem; padding: 0 0.4375rem; }
+  [data-card] > .grid.grid-cols-3 > button svg { width: 13px; height: 13px; }
+  [data-card] > .grid.grid-cols-3 > button[data-state="inactive"] { background: rgb(9 9 11 / 0.55); color: rgb(228 228 231); }
+}
+
+/* Light theme: the poster stays dark, so badges keep their dark-theme look;
+   only the info text follows the theme (via the zinc remap). */
+
+/* Phones: three posters per row in card grids. */
+@media (max-width: 639px) {
+  .grid.grid-cols-2:has(> [data-card]) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1rem 0.625rem;
+  }
+  [data-card] > a.p-3 h3.text-sm { font-size: 0.75rem; }
+  [data-card] > a.p-3 .text-\[9px\] { display: none; }
+  [data-card] > .grid.grid-cols-3 > button[data-state="inactive"] { display: none; }
+}
+
+/* ── Explore header (Movies / Shows) ─────────────────────────────────────────
+   Explore / My collection as a segmented pill, sort + filter as pills, and the
+   active-filter chips from ActiveFilterChips.astro. */
+
+div.w-fit:has(> a[href="/collection/movies"]),
+div.w-fit:has(> a[href="/collection/shows"]) {
+  border-radius: 9999px;
+  padding: 3px;
+  gap: 2px;
+}
+div.w-fit:has(> a[href="/collection/movies"]) > a,
+div.w-fit:has(> a[href="/collection/shows"]) > a {
+  border-radius: 9999px;
+  padding: 0.375rem 0.875rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+div.w-fit:has(> a[href="/collection/movies"]) > a.bg-blue-600,
+div.w-fit:has(> a[href="/collection/shows"]) > a.bg-blue-600 {
+  background: var(--color-border-base);
+  color: var(--color-text-base);
+}
+
+[data-sort-panel-root] > button,
+[data-filter-panel-root] {
+  border-radius: 9999px;
+}
+[data-sort-panel-root] > button { padding-inline: 0.875rem; }
+
+.glenn-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  height: 2rem;
+  padding: 0 0.75rem;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--accent-500) 18%, transparent);
+  color: var(--accent-400);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background 150ms;
+}
+.glenn-chip:hover { background: color-mix(in srgb, var(--accent-500) 30%, transparent); }
+html.light .glenn-chip { color: var(--accent-700, var(--accent-600)); }
+.glenn-chip-clear {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+  text-decoration: none;
+  padding: 0 0.25rem;
+}
+.glenn-chip-clear:hover { color: var(--color-text-base); }

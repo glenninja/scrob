@@ -1,0 +1,61 @@
+---
+// glenn fork: removable chips for the filters active on an explore page
+// (/movies, /shows). Reads the URL only, so it works with FilterPanel as-is.
+import { genreLabel, languageName } from "../lib/labels";
+import { m } from "../paraglide/messages.js";
+
+const url = Astro.url;
+const params = url.searchParams;
+
+// Params that are not filters and survive "clear all".
+const KEEP = new Set(["category", "sort"]);
+
+const label = (key: string, value: string): string => {
+  switch (key) {
+    case "genre": return genreLabel(value);
+    case "exclude_genre": return `− ${genreLabel(value)}`;
+    case "year": return value;
+    case "min_rating": return m.filter_rating_min_stars({ rating: Number(value) });
+    case "my_rating": return `${m.filter_my_rating()}: ${value}`;
+    case "collection": return value === "in" ? m.filter_in_my_collection() : m.filter_not_in_my_collection();
+    case "watch": return value === "watched" ? m.filter_watched_option() : m.filter_unwatched_option();
+    case "in_list": return value === "in" ? m.filter_in_a_list() : m.filter_not_in_a_list();
+    case "arr": {
+      const sonarr = url.pathname.startsWith("/shows");
+      if (value === "added") return sonarr ? m.filter_in_sonarr() : m.filter_in_radarr();
+      return sonarr ? m.filter_not_in_sonarr() : m.filter_not_in_radarr();
+    }
+    case "lang": return languageName(value);
+    case "exclude_lang": return `− ${languageName(value)}`;
+    default: return value;
+  }
+};
+
+const chips: { label: string; href: string }[] = [];
+for (const [key, value] of params) {
+  if (KEEP.has(key) || key === "page" || !value) continue;
+  const next = new URLSearchParams();
+  let removed = false;
+  for (const [k, v] of params) {
+    if (k === "page") continue;
+    if (!removed && k === key && v === value) { removed = true; continue; }
+    next.append(k, v);
+  }
+  chips.push({ label: label(key, value), href: `${url.pathname}?${next.toString()}` });
+}
+
+const clear = new URLSearchParams();
+for (const [k, v] of params) if (KEEP.has(k)) clear.append(k, v);
+const clearHref = `${url.pathname}${clear.toString() ? `?${clear}` : ""}`;
+---
+{chips.length > 0 && (
+  <div class="glenn-filter-chips flex flex-wrap items-center gap-2 -mt-2 mb-6">
+    {chips.map((c) => (
+      <a href={c.href} class="glenn-chip" aria-label={`${c.label} – ${m.common_clear()}`}>
+        <span>{c.label}</span>
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </a>
+    ))}
+    {chips.length > 1 && <a href={clearHref} class="glenn-chip-clear">{m.filters_clear_all()}</a>}
+  </div>
+)}

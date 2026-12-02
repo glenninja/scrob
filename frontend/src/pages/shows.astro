@@ -4,6 +4,7 @@ import MediaCard from "../components/MediaCard.astro";
 import Pagination from "../components/Pagination.astro";
 import FilterPanel from "../components/FilterPanel.astro";
 import SortButton from "../components/SortButton.astro";
+import ActiveFilterChips from "../components/ActiveFilterChips.astro";
 import { api, type MediaItem } from "../lib/api";
 import { MY_RATING_OPTIONS, parseMyRating } from "../lib/my-rating";
 import { genreLabel, languageName, showStatusLabel, sortByLabel } from "../lib/labels";
@@ -146,6 +147,7 @@ const baseUrl = `/shows?${baseParams.toString()}`;
       </div>
     )}
   </div>
+  <ActiveFilterChips />
 
   {!hasTmdbKey ? (
     <div class="p-12 bg-zinc-900/50 border border-zinc-800 rounded-2xl text-center">
