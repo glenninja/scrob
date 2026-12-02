@@ -665,3 +665,45 @@ html.light .glenn-foot__mine { color: #2563eb; }
   .glenn-foot:has(.glenn-foot__mine):has(.glenn-foot__item--tmdb.is-sorted) .glenn-foot__item--imdb { display: none; }
   [data-card]:has(> .glenn-foot) > a > .aspect-\[2\/3\] { border-radius: 0.625rem 0.625rem 0 0; }
 }
+
+/* ═════════════════════════════════════════════════════════════════════════════
+   glenn fork – Safari on iPhone (primary use).
+   ═════════════════════════════════════════════════════════════════════════════ */
+
+/* Touch: no sticky hover after a tap (accent ring, zoomed poster, blue title). */
+@media (hover: none) {
+  [data-card]:hover > a > .aspect-\[2\/3\] { box-shadow: 0 1px 2px rgb(0 0 0 / 0.25) !important; }
+  [data-card]:hover img.object-cover { transform: none !important; }
+  [data-card]:hover > .glenn-foot { border-color: var(--color-border-base) !important; }
+  [data-card]:hover h3.group-hover\:text-blue-400 { color: inherit !important; }
+  [data-card] { -webkit-tap-highlight-color: transparent; }
+  /* Pressed feedback instead. */
+  [data-card]:active > a > .aspect-\[2\/3\] { filter: brightness(0.85); }
+}
+
+@media (max-width: 639px) {
+  /* Safari zooms the whole page when a field under 16px gets focus. */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,
+  textarea { font-size: 16px !important; }
+
+  /* Explore / collection pages: the big title repeats the tabs and the bottom
+     nav, and pushed the first posters below the fold. */
+  main:has(div.w-fit > a[href^="/collection/"]) h1.page-title,
+  main:has(div.w-fit > a[href="/movies"]) h1.page-title,
+  main:has(div.w-fit > a[href="/shows"]) h1.page-title { display: none; }
+  div.w-fit:has(> a[href^="/collection/"]),
+  div.w-fit:has(> a[href="/movies"]),
+  div.w-fit:has(> a[href="/shows"]) { margin-bottom: 0.75rem; }
+  main:has(div.w-fit > a[href^="/collection/"]) .mb-10 { margin-bottom: 1rem; }
+
+  /* Card titles: two lines instead of "Watch What Ha…". */
+  [data-card] h3.text-sm.truncate {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    line-height: 1.25;
+  }
+}
