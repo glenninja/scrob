@@ -56,9 +56,11 @@ if (!pending && parts.length === 0 && tmdb) parts.push({ k: "tmdb", name: "TMDB"
     <span class="glenn-foot__scores">
       {pending ? (
         <span class="glenn-foot__loading" aria-label="Loading ratings">…</span>
+      ) : parts.length === 0 ? (
+        <span class="glenn-foot__empty">No ratings yet</span>
       ) : parts.map((p) => (
         <span class={`glenn-foot__item glenn-foot__item--${p.k} ${sortKey === p.k ? "is-sorted" : ""}`} title={p.name}>
-          <img src={p.icon} alt="" width="13" height="13" loading="lazy" decoding="async" />
+          <img src={p.icon} alt="" width="13" height="13" decoding="async" />
           <span class="sr-only">{p.name} </span>{p.text}
         </span>
       ))}
@@ -124,6 +126,12 @@ if (!pending && parts.length === 0 && tmdb) parts.push({ k: "tmdb", name: "TMDB"
     if (crit != null) out.push(item("critics", "Rotten Tomatoes critics", crit >= 60 ? ICON.fresh : ICON.rotten, Math.round(crit) + "%", false));
     if (aud != null) out.push(item("audience", "Rotten Tomatoes audience", aud >= 60 ? ICON.hot : ICON.spilled, Math.round(aud) + "%", false));
     if (out.length === 0 && tmdb) out.push(item("tmdb", "TMDB", ICON.tmdb, tmdb, false));
+    if (out.length === 0) {
+      const e = document.createElement("span");
+      e.className = "glenn-foot__empty";
+      e.textContent = "No ratings yet";
+      out.push(e);
+    }
     box.replaceChildren(...out);
     delete foot.dataset.pending;
   }

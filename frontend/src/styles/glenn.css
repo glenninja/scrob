@@ -638,7 +638,8 @@ div.group\/card[data-event-id] span.text-xs.font-bold.rounded-lg.uppercase,
 .glenn-foot__item.is-sorted { color: var(--accent-400); }
 .glenn-foot__mine { margin-left: auto; flex: none; display: inline-flex; align-items: center; gap: 0.125rem; color: #60a5fa; }
 .glenn-foot__mine.is-sorted { text-decoration: underline; text-underline-offset: 3px; }
-.glenn-foot__loading { color: var(--color-text-muted); font-weight: 600; }
+.glenn-foot__loading,
+.glenn-foot__empty { color: var(--color-text-muted); font-weight: 500; }
 html.light .glenn-foot__item.is-sorted { color: var(--accent-600); }
 html.light .glenn-foot__mine { color: #2563eb; }
 
