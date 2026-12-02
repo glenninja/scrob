@@ -607,3 +607,60 @@ div.group\/card[data-event-id] span.text-xs.font-bold.rounded-lg.uppercase,
   div.group\/card[data-event-id] > .flex-col.min-w-0.flex-1 { gap: 0.5rem; }
   div.group\/card[data-event-id] .delete-history-event { width: 1.75rem; height: 1.75rem; }
 }
+
+/* ═════════════════════════════════════════════════════════════════════════════
+   glenn fork – rating foot under posters (canvas board M, style E1).
+   RatingFoot.astro renders it; the poster then drops its own rating badges.
+   ═════════════════════════════════════════════════════════════════════════════ */
+
+.glenn-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  height: 1.875rem;
+  padding: 0 0.625rem;
+  background: var(--color-bg-card);
+  border: 1px solid var(--color-border-base);
+  border-top: 0;
+  border-radius: 0 0 0.75rem 0.75rem;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--color-text-base);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.glenn-foot__scores { display: flex; align-items: center; gap: 0.625rem; min-width: 0; }
+.glenn-foot__item { display: inline-flex; align-items: center; gap: 0.1875rem; }
+.glenn-foot__item img { width: 13px; height: 13px; object-fit: contain; flex: none; }
+.glenn-foot__item.is-sorted { color: var(--accent-400); }
+.glenn-foot__mine { margin-left: auto; flex: none; display: inline-flex; align-items: center; gap: 0.125rem; color: #60a5fa; }
+.glenn-foot__mine.is-sorted { text-decoration: underline; text-underline-offset: 3px; }
+.glenn-foot__loading { color: var(--color-text-muted); font-weight: 600; }
+html.light .glenn-foot__item.is-sorted { color: var(--accent-600); }
+html.light .glenn-foot__mine { color: #2563eb; }
+
+/* The poster joins the foot: square bottom corners, no rating badges on it. */
+[data-card]:has(> .glenn-foot) > a > .aspect-\[2\/3\],
+[data-card]:has(> .glenn-foot) > div > .aspect-\[2\/3\] { border-radius: 0.75rem 0.75rem 0 0; }
+[data-card]:has(> .glenn-foot) .ext-rate,
+[data-card]:has(> .glenn-foot) div.absolute.left-2.bg-black\/80,
+[data-card]:has(> .glenn-foot) div.absolute.left-2.bg-blue-600\/90 { display: none; }
+[data-card]:has(> .glenn-foot):hover > .glenn-foot { border-color: var(--accent-500); }
+/* Sorted by TMDB: TMDB joins the foot, so RT audience steps out to keep it on one line. */
+.glenn-foot:has(.glenn-foot__item--tmdb.is-sorted) .glenn-foot__item--audience { display: none; }
+
+/* Phones: IMDb + RT critics (or IMDb + yours when you rated it), numbers stay 11px. */
+@media (max-width: 639px) {
+  .glenn-foot { height: 1.625rem; padding: 0 0.4375rem; border-radius: 0 0 0.625rem 0.625rem; }
+  .glenn-foot__scores { gap: 0.5rem; }
+  .glenn-foot__item img { width: 12px; height: 12px; }
+  .glenn-foot__item--audience { display: none; }
+  /* Rated by you (or sorted by TMDB): one fewer RT score so nothing overlaps. */
+  .glenn-foot:has(.glenn-foot__mine) .glenn-foot__item--critics,
+  .glenn-foot:has(.glenn-foot__item--tmdb.is-sorted) .glenn-foot__item--critics { display: none; }
+  .glenn-foot:has(.glenn-foot__mine):has(.glenn-foot__item--tmdb.is-sorted) .glenn-foot__item--imdb { display: none; }
+  [data-card]:has(> .glenn-foot) > a > .aspect-\[2\/3\] { border-radius: 0.625rem 0.625rem 0 0; }
+}

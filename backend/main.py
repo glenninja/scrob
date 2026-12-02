@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from db import engine, Base
 import models # noqa: F401
 from routers import webhooks, media, history, ratings, sync, shows, auth, lists, oidc, profile, trakt, simkl, wetrakr, mdblist, bingebase, comments, admin, compat, export, yamtrack, calendar, saved_filters, external_ratings
+from routers import glenn_ratings  # glenn fork
 
 from core.access_log import install as install_access_log_redaction
 install_access_log_redaction()
@@ -896,6 +897,7 @@ app.include_router(export.router, prefix="/export", tags=["export"])
 app.include_router(yamtrack.router, prefix="/yamtrack", tags=["yamtrack"])
 app.include_router(calendar.router, prefix="/calendar", tags=["calendar"])
 app.include_router(external_ratings.router, prefix="/external-ratings", tags=["external-ratings"])
+app.include_router(glenn_ratings.router, prefix="/glenn-ratings", tags=["glenn"])  # glenn fork
 app.include_router(saved_filters.router, prefix="/saved-filters", tags=["saved-filters"])
 app.include_router(compat.router, tags=["compat"])
 

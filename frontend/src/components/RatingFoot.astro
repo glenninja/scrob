@@ -1,0 +1,148 @@
+---
+// glenn fork: the rating foot under a poster (canvas board M, style E1).
+// IMDb · RT critics · RT audience, then your own rating in blue.
+// - sources MDBList has no score for are left out (no "–")
+// - the value the list is sorted by is highlighted (TMDB when sorted by
+//   rating / Top rated, yours when sorted by your rating)
+// - phones show IMDb + RT critics + yours (glenn.css)
+// Renders nothing without an MDBList key, so the card keeps upstream's badges.
+import { footContext, footSortKey, type FootValues } from "../lib/glennRatings";
+import { cardTarget, shortKey } from "../lib/externalRatings";
+import { formatNumber } from "../lib/format";
+
+interface Props {
+  item: { type?: string; tmdb_id?: number | null; show_tmdb_id?: number | null; tmdb_rating?: number | null; user_rating?: number | null };
+}
+const { item } = Astro.props;
+
+const ctx = await footContext(Astro.locals);
+const target = ctx ? cardTarget(item) : null;
+const key = target ? shortKey(target.kind, target.id) : null;
+const known: FootValues | undefined = key && ctx ? ctx.values[key] : undefined;
+const pending = !!key && known === undefined;
+const stale = !!key && !!ctx?.stale.has(key);
+const sortKey = footSortKey(Astro.url);
+const tmdb = item.tmdb_rating ? item.tmdb_rating.toFixed(1) : null;
+const mine = item.user_rating ? formatNumber(item.user_rating, { maximumFractionDigits: 1 }) : null;
+
+const icon = {
+  tmdb: "/rating-icons/tmdb-logo.png",
+  imdb: "/rating-icons/imdb-logo.png",
+  fresh: "/rating-icons/rt-tomato-fresh.svg",
+  rotten: "/rating-icons/rt-splat-rotten.svg",
+  hot: "/rating-icons/rt-popcorn-hot.svg",
+  spilled: "/rating-icons/rt-popcorn-spilled.svg",
+};
+type Part = { k: string; name: string; icon: string; text: string };
+const parts: Part[] = [];
+if (sortKey === "tmdb" && tmdb) parts.push({ k: "tmdb", name: "TMDB", icon: icon.tmdb, text: tmdb });
+if (known?.imdb != null) parts.push({ k: "imdb", name: "IMDb", icon: icon.imdb, text: known.imdb.toFixed(1) });
+if (known?.tomatometer != null)
+  parts.push({ k: "critics", name: "Rotten Tomatoes critics", icon: known.tomatometer >= 60 ? icon.fresh : icon.rotten, text: `${Math.round(known.tomatometer)}%` });
+if (known?.popcornmeter != null)
+  parts.push({ k: "audience", name: "Rotten Tomatoes audience", icon: known.popcornmeter >= 60 ? icon.hot : icon.spilled, text: `${Math.round(known.popcornmeter)}%` });
+// Nothing from MDBList (fetched, but no scores): fall back to TMDB so the foot isn't empty.
+if (!pending && parts.length === 0 && tmdb) parts.push({ k: "tmdb", name: "TMDB", icon: icon.tmdb, text: tmdb });
+---
+{key && ctx && (
+  <div
+    class="glenn-foot"
+    data-glenn-foot={key}
+    data-pending={pending ? "1" : undefined}
+    data-stale={stale ? "1" : undefined}
+    data-tmdb={tmdb ?? ""}
+    data-sort={sortKey ?? ""}
+  >
+    <span class="glenn-foot__scores">
+      {pending ? (
+        <span class="glenn-foot__loading" aria-label="Loading ratings">…</span>
+      ) : parts.map((p) => (
+        <span class={`glenn-foot__item glenn-foot__item--${p.k} ${sortKey === p.k ? "is-sorted" : ""}`} title={p.name}>
+          <img src={p.icon} alt="" width="13" height="13" loading="lazy" decoding="async" />
+          <span class="sr-only">{p.name} </span>{p.text}
+        </span>
+      ))}
+    </span>
+    {mine && (
+      <span class={`glenn-foot__mine ${sortKey === "user" ? "is-sorted" : ""}`} title="Your rating">
+        <span aria-hidden="true">★</span><span class="sr-only">Your rating </span>{mine}
+      </span>
+    )}
+  </div>
+)}
+
+<script>
+  // Titles not in the cache yet (or older than a day): fetch all sources when
+  // the poster comes into view, at most four at a time, then redraw the foot.
+  const ICON: Record<string, string> = {
+    tmdb: "/rating-icons/tmdb-logo.png", imdb: "/rating-icons/imdb-logo.png",
+    fresh: "/rating-icons/rt-tomato-fresh.svg", rotten: "/rating-icons/rt-splat-rotten.svg",
+    hot: "/rating-icons/rt-popcorn-hot.svg", spilled: "/rating-icons/rt-popcorn-spilled.svg",
+  };
+  const valid = (k: string | undefined): k is string => !!k && /^[ms]\d{1,12}$/.test(k);
+  const done = new Map<string, Promise<Record<string, { value: number | null }> | null>>();
+  let active = 0;
+  const queue: (() => void)[] = [];
+  const slot = () => (active < 4 ? (active++, Promise.resolve()) : new Promise<void>((r) => queue.push(() => { active++; r(); })));
+  const release = () => { active--; queue.shift()?.(); };
+
+  function load(key: string) {
+    if (!done.has(key)) {
+      const path = (key[0] === "m" ? "movie/" : "show/") + key.slice(1);
+      done.set(key, slot().then(() =>
+        fetch("/api/proxy/external-ratings/" + path, { credentials: "same-origin" })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d) => (d && d.ratings) || null)
+          .catch(() => null)
+          .finally(release)));
+    }
+    return done.get(key)!;
+  }
+
+  function item(k: string, name: string, icon: string, text: string, sorted: boolean) {
+    const s = document.createElement("span");
+    s.className = `glenn-foot__item glenn-foot__item--${k}${sorted ? " is-sorted" : ""}`;
+    s.title = name;
+    const img = document.createElement("img");
+    img.src = icon; img.alt = ""; img.width = 13; img.height = 13;
+    const sr = document.createElement("span");
+    sr.className = "sr-only"; sr.textContent = name + " ";
+    s.append(img, sr, document.createTextNode(text));
+    return s;
+  }
+
+  function draw(foot: HTMLElement, r: Record<string, { value: number | null }> | null) {
+    const box = foot.querySelector(".glenn-foot__scores");
+    if (!box) return;
+    const sort = foot.dataset.sort || "";
+    const tmdb = foot.dataset.tmdb || "";
+    const v = (s: string) => (r && r[s] && r[s].value != null ? Number(r[s].value) : null);
+    const out: HTMLElement[] = [];
+    if (sort === "tmdb" && tmdb) out.push(item("tmdb", "TMDB", ICON.tmdb, tmdb, true));
+    const imdb = v("imdb"), crit = v("tomatometer"), aud = v("popcornmeter");
+    if (imdb != null) out.push(item("imdb", "IMDb", ICON.imdb, imdb.toFixed(1), false));
+    if (crit != null) out.push(item("critics", "Rotten Tomatoes critics", crit >= 60 ? ICON.fresh : ICON.rotten, Math.round(crit) + "%", false));
+    if (aud != null) out.push(item("audience", "Rotten Tomatoes audience", aud >= 60 ? ICON.hot : ICON.spilled, Math.round(aud) + "%", false));
+    if (out.length === 0 && tmdb) out.push(item("tmdb", "TMDB", ICON.tmdb, tmdb, false));
+    box.replaceChildren(...out);
+    delete foot.dataset.pending;
+  }
+
+  const io = new IntersectionObserver((entries) => {
+    for (const e of entries) {
+      if (!e.isIntersecting) continue;
+      const foot = e.target as HTMLElement;
+      io.unobserve(foot);
+      const key = foot.dataset.glennFoot;
+      if (!valid(key)) continue;
+      load(key).then((r) => { if (r || foot.dataset.pending) draw(foot, r); });
+    }
+  }, { rootMargin: "400px" });
+
+  const scan = () => document.querySelectorAll<HTMLElement>(".glenn-foot[data-pending]:not([data-seen]), .glenn-foot[data-stale]:not([data-seen])").forEach((f) => {
+    f.dataset.seen = "1";
+    io.observe(f);
+  });
+  new MutationObserver(scan).observe(document.documentElement, { childList: true, subtree: true });
+  scan();
+</script>

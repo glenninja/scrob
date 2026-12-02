@@ -3,6 +3,7 @@ import type { MediaItem } from "../lib/api";
 import { tmdbImageUrl } from "../lib/api";
 import { ratingPosterUrl } from "../lib/posters";
 import CardActionBar from "./CardActionBar.astro";
+import RatingFoot from "./RatingFoot.astro";
 import PosterFallback from "./PosterFallback.astro";
 import { episodeHref } from "../lib/episodeHref";
 import { episodeCode } from "../lib/media-format";
@@ -158,6 +159,8 @@ const inLibrary = item.in_library ?? false;
       </div>
     </div>
   )}
+
+  <RatingFoot item={item} />
 
   <!-- Action bar (below poster, above info) -->
   {showActionBar && (
