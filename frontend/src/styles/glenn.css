@@ -212,6 +212,10 @@ h3.text-xs.uppercase {
 }
 :is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])) > .grid.grid-cols-3 > button[data-state="inactive"]:hover { background: rgb(39 39 42 / 0.95); }
 
+/* My Collection: everything here is collected, so the purple badge is noise.
+   Hidden until hover/focus; a partly collected show (e.g. 45 %) keeps it. */
+main:has(a[href^="/collection/"].bg-blue-600) :is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])):not(:hover):not(:focus-within) > .grid.grid-cols-3 > button[data-action="collected"][data-state="active"]:is([data-collection-pct="100"], [data-collection-pct="0"]) { display: none !important; }
+
 /* Touch screens have no hover: keep all three, a size smaller. */
 @media (hover: none) {
   :is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])) > .grid.grid-cols-3 { gap: 0.25rem; padding: 0.375rem; }
