@@ -750,6 +750,20 @@ html.light .glenn-foot__mine { color: #2563eb; }
     -webkit-user-select: none;
     user-select: none;
   }
+
+  /* App feel: a long press never selects text anywhere (iOS starts selecting
+     at ~500 ms, just after the card sheet opens under the finger). Form
+     fields stay selectable; Safari needs an explicit "text" there, or typing
+     can break under a user-select:none ancestor. */
+  html {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  input, textarea, [contenteditable]:not([contenteditable="false"]) {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+  dialog.glenn-sheet { -webkit-touch-callout: none; }
 }
 
 /* The whole card opens the title, also the rating line and the gaps

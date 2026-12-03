@@ -54,6 +54,7 @@ glenn.css depends on upstream markup. **Check these selectors after every upstre
 - **Ratings under the poster sit on a plain line with no card or frame** (based on board M, style E1). Missing sources are hidden, your rating shows on the right (★, blue), and the sort source is highlighted. The user picks which sources show in Settings. TMDB fills in when none of the chosen sources has a value.
 - **No `:hover` rule may show or hide anything outside `@media (hover: hover) and (pointer: fine)`.** On iOS it turns the first tap into a hover, so a title needs two taps.
 - One tap anywhere on a card opens the title. A long press opens a sheet with Watched / Lists / Collection / Open (it clicks the card's own buttons). Badges on the poster stay as status.
+- **No text selection on touch** (app feel): `user-select: none` on `html` under `(hover: none)`, form fields re-enabled with `text`. Long press is for the card sheet.
 - Touch targets at least 44 px tall (invisible ring around the poster buttons on touch tablets).
 - Phones get three columns in card grids. The large page title is hidden on Explore and Collection. Titles wrap to two lines. Form fields are 16px so Safari does not zoom. There is no sticky hover on touch.
 - Rating tiles on title pages are inspired by Floppy (dannyvfilms/Floppy) and use its icons.

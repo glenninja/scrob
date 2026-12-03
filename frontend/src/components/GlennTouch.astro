@@ -150,6 +150,14 @@ import { m } from "../paraglide/messages.js";
     }
   }, true);
 
+  // No text selection while a finger is held on a card or the sheet is open
+  // (backs up the user-select rule in glenn.css).
+  document.addEventListener("selectstart", (e) => {
+    const t = e.target instanceof Element ? e.target : (e.target as Node | null)?.parentElement;
+    if (t?.closest("input, textarea, [contenteditable]")) return;
+    if (pressCard || dlg?.open || Date.now() < suppressClickUntil) e.preventDefault();
+  });
+
   // Android & co. open a context menu on long press.
   document.addEventListener("contextmenu", (e) => {
     if (matchMedia("(hover: none)").matches && actionCard(e.target)) e.preventDefault();
@@ -231,6 +239,7 @@ import { m } from "../paraglide/messages.js";
 
     dlg.querySelector<HTMLButtonElement>("[data-sheet-cancel]")!.textContent = dlg.dataset.cancelLabel || "Cancel";
     dlg.showModal();
+    window.getSelection()?.removeAllRanges();
     // Don't put a focus ring on the first row just because the sheet opened.
     (document.activeElement as HTMLElement | null)?.blur();
   }
