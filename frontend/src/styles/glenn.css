@@ -869,3 +869,57 @@ html.light .glenn-sheet-row + .glenn-sheet-row { border-top-color: rgb(0 0 0 / 0
   }
   .rating-tile:active { transform: none !important; }
 }
+
+/* ═════════════════════════════════════════════════════════════════════════════
+   glenn fork – phone badges (A + D): small status icons, top right, not tappable.
+   Actions live in the long-press sheet (GlennTouch.astro), so on a phone the
+   badges only show status and a tap on them opens the title like the rest of
+   the poster. Partly watched shows get a progress bar along the poster's
+   bottom edge instead of a "45 %" pill (--glenn-watch, set by GlennTouch.astro).
+   Tablets and desktop keep the round buttons.
+   ═════════════════════════════════════════════════════════════════════════════ */
+@media (max-width: 639px) {
+  :is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])) > .grid.grid-cols-3 {
+    align-items: flex-start;
+    gap: 3px;
+    padding: 5px;
+  }
+  :is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])) > .grid.grid-cols-3 > button {
+    pointer-events: none;
+    min-width: 0;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    justify-content: center;
+    backdrop-filter: none;
+    box-shadow: 0 0 0 1px rgb(0 0 0 / 0.25), 0 1px 3px rgb(0 0 0 / 0.4);
+  }
+  :is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])) > .grid.grid-cols-3 > button svg { width: 11px; height: 11px; }
+  :is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])) > .grid.grid-cols-3 > button::after { content: none; }
+  /* No percentages in the badges: the bar shows watch progress. */
+  :is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])) > .grid.grid-cols-3 > button > span { display: none !important; }
+  /* Partly watched: the bar replaces the green badge. */
+  :is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])) > .grid.grid-cols-3 > button[data-action="watched"][data-state="active"]:not([data-watch-pct="100"]):not([data-watch-pct="0"]) { display: none; }
+
+  /* D: progress bar (track + fill) on the poster's bottom edge. */
+  [data-card]:has(> .grid.grid-cols-3 > button[data-action="watched"][data-state="active"]:not([data-watch-pct="100"]):not([data-watch-pct="0"])) > a > .aspect-\[2\/3\]::before,
+  [data-card]:has(> .grid.grid-cols-3 > button[data-action="watched"][data-state="active"]:not([data-watch-pct="100"]):not([data-watch-pct="0"])) > a > .aspect-\[2\/3\]::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    height: 3px;
+    z-index: 1;
+    pointer-events: none;
+  }
+  [data-card]:has(> .grid.grid-cols-3 > button[data-action="watched"][data-state="active"]:not([data-watch-pct="100"]):not([data-watch-pct="0"])) > a > .aspect-\[2\/3\]::before {
+    right: 0;
+    background: rgb(0 0 0 / 0.55);
+  }
+  [data-card]:has(> .grid.grid-cols-3 > button[data-action="watched"][data-state="active"]:not([data-watch-pct="100"]):not([data-watch-pct="0"])) > a > .aspect-\[2\/3\]::after {
+    width: var(--glenn-watch, 0%);
+    background: rgb(34 197 94);
+    border-radius: 0 2px 2px 0;
+    transition: width 300ms var(--glenn-ease-out);
+  }
+}

@@ -48,12 +48,13 @@ glenn.css depends on upstream markup. **Check these selectors after every upstre
 
 ## Design decisions Jacob has made (follow them)
 - **Main use is Safari on iPhone.** Optimize for mobile first.
-- Cards are poster-only. Action buttons are round overlays in the bottom-right corner. Active ones always show, inactive ones only on hover (not on phones).
+- Cards are poster-only. On desktop/tablet, action buttons are round overlays in the bottom-right corner; active ones always show, inactive ones only on hover.
+- **Phones (A + D):** only small 18 px status icons in the top-right corner, not tappable (a tap opens the title; actions via the long-press sheet). A partly watched show gets a thin green progress bar on the poster's bottom edge instead of a "45 %" badge (`--glenn-watch`, set by GlennTouch.astro).
 - My Collection hides the Collected badge (revealed on hover with a mouse only; never on touch). A partly collected show keeps its percentage.
 - **Ratings under the poster sit on a plain line with no card or frame** (based on board M, style E1). Missing sources are hidden, your rating shows on the right (★, blue), and the sort source is highlighted. The user picks which sources show in Settings. TMDB fills in when none of the chosen sources has a value.
 - **No `:hover` rule may show or hide anything outside `@media (hover: hover) and (pointer: fine)`.** On iOS it turns the first tap into a hover, so a title needs two taps.
 - One tap anywhere on a card opens the title. A long press opens a sheet with Watched / Lists / Collection / Open (it clicks the card's own buttons). Badges on the poster stay as status.
-- Touch targets at least 44 px tall (invisible ring around the poster buttons).
+- Touch targets at least 44 px tall (invisible ring around the poster buttons on touch tablets).
 - Phones get three columns in card grids. The large page title is hidden on Explore and Collection. Titles wrap to two lines. Form fields are 16px so Safari does not zoom. There is no sticky hover on touch.
 - Rating tiles on title pages are inspired by Floppy (dannyvfilms/Floppy) and use its icons.
 - Motion: ease-out curves, honor reduced motion, hover only on real pointers.

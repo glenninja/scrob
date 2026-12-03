@@ -155,6 +155,23 @@ import { m } from "../paraglide/messages.js";
     if (matchMedia("(hover: none)").matches && actionCard(e.target)) e.preventDefault();
   });
 
+  // ── Watch progress bar on phones (glenn.css, "phone badges") ─────────────
+  // CSS can't turn data-watch-pct into a width in Safari, so copy it into
+  // --glenn-watch on the card; upstream rewrites data-watch-pct after a toggle.
+  const syncWatch = (btn: HTMLElement) => {
+    const card = btn.closest<HTMLElement>("[data-card]");
+    if (card) card.style.setProperty("--glenn-watch", `${Number(btn.dataset.watchPct) || 0}%`);
+  };
+  const syncAll = (root: ParentNode) =>
+    root.querySelectorAll<HTMLElement>('[data-card] > .grid.grid-cols-3 > button[data-action="watched"][data-watch-pct]').forEach(syncWatch);
+  syncAll(document);
+  new MutationObserver((records) => {
+    for (const r of records) {
+      if (r.type === "attributes") syncWatch(r.target as HTMLElement);
+      else r.addedNodes.forEach((n) => { if (n instanceof Element) syncAll(n); });
+    }
+  }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-watch-pct"] });
+
   // ── The sheet ────────────────────────────────────────────────────────────
   function row(tag: "button" | "a", label: string, icon?: Element | null): HTMLElement {
     const el = document.createElement(tag);
