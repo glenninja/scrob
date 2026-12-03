@@ -1,0 +1,251 @@
+---
+// glenn fork: touch behaviour for Safari on iPhone. Hooked into Base.astro.
+// - Long press on a card opens a sheet with its actions (watched / lists /
+//   collected / open). The rows just click the card's own CardActionBar
+//   buttons, so upstream's click handler in Base.astro does the work.
+// - A tap anywhere on a card (rating line, gaps) opens the title.
+// - A touchstart listener, without which iOS never applies :active.
+// - Back/forward: keep Safari's page cache (instant, scroll kept) unless
+//   something was changed since the page was left; then upstream reloads it
+//   and we put the scroll position back.
+import { m } from "../paraglide/messages.js";
+---
+
+<script is:inline>
+  // Must run before Base.astro's module scripts: its pageshow listener reloads
+  // every page restored from the back/forward cache, and this one can stop it.
+  (() => {
+    const K = "glenn-mut";
+    const ss = (() => { try { return window.sessionStorage; } catch { return null; } })();
+    if (!ss) return;
+    const count = () => ss.getItem(K) || "0";
+    const realFetch = window.fetch;
+    window.fetch = function (input, init) {
+      try {
+        const method = String((init && init.method) || (input instanceof Request ? input.method : "GET")).toUpperCase();
+        if (method !== "GET" && method !== "HEAD") ss.setItem(K, String(Number(count()) + 1));
+      } catch { /* never block the request */ }
+      return realFetch.apply(this, arguments);
+    };
+    let atLeave = count();
+    addEventListener("pagehide", () => {
+      atLeave = count();
+      try { ss.setItem("glenn-scroll:" + location.href, String(Math.round(scrollY))); } catch { /* full */ }
+    });
+    addEventListener("pageshow", (e) => {
+      // Nothing changed anywhere since we left: the cached page is still true.
+      if (e.persisted && count() === atLeave) e.stopImmediatePropagation();
+    });
+    // Reloaded (upstream's cache bust) or re-fetched on back: restore the scroll.
+    try {
+      const nav = performance.getEntriesByType("navigation")[0];
+      const y = Number(ss.getItem("glenn-scroll:" + location.href) || 0);
+      if (nav && (nav.type === "reload" || nav.type === "back_forward") && y > 0) {
+        addEventListener("load", () => { if (scrollY < 10) scrollTo(0, y); }, { once: true });
+      }
+    } catch { /* old browser */ }
+  })();
+</script>
+
+<dialog
+  id="glenn-card-sheet"
+  class="glenn-sheet"
+  aria-labelledby="glenn-sheet-title"
+  data-open-label={m.common_view_details()}
+  data-cancel-label={m.common_cancel()}
+>
+  <div class="glenn-sheet-body">
+    <div class="glenn-sheet-grip" aria-hidden="true"></div>
+    <div class="glenn-sheet-head">
+      <img alt="" />
+      <div>
+        <div id="glenn-sheet-title" class="glenn-sheet-title"></div>
+        <div class="glenn-sheet-sub"></div>
+      </div>
+    </div>
+    <div class="glenn-sheet-list"></div>
+    <button type="button" class="glenn-sheet-row glenn-sheet-cancel" data-sheet-cancel></button>
+  </div>
+</dialog>
+
+<script>
+  const LONG_PRESS_MS = 450;
+  const PRESSING_MS = 120; // deeper press look only once it is clearly not a tap
+  const MOVE_PX = 10;
+
+  const dlg = document.getElementById("glenn-card-sheet") as HTMLDialogElement | null;
+
+  // A poster card (MediaCard) whose poster is a link.
+  const posterLink = (card: Element) =>
+    card.querySelector<HTMLAnchorElement>(':scope > a[href]:has(> .aspect-\\[2\\/3\\])');
+  const isInteractive = (el: Element) => !!el.closest("a, button, input, select, textarea, label, dialog, [role='button']");
+
+  // ── Tap anywhere on a card opens it ──────────────────────────────────────
+  document.addEventListener("click", (e) => {
+    if (e.defaultPrevented || e.button !== 0) return;
+    const el = e.target as Element;
+    if (!(el instanceof Element) || isInteractive(el)) return;
+    const card = el.closest("[data-card]");
+    const link = card && posterLink(card);
+    if (link) link.click();
+  });
+
+  // ── Long press → sheet ───────────────────────────────────────────────────
+  let timer = 0;
+  let pressTimer = 0;
+  let pressCard: HTMLElement | null = null;
+  let startX = 0;
+  let startY = 0;
+  let suppressClickUntil = 0;
+
+  const actionCard = (t: EventTarget | null): HTMLElement | null => {
+    if (!(t instanceof Element) || t.closest("button, input, select, textarea, dialog")) return null;
+    const card = t.closest<HTMLElement>("[data-card]");
+    if (!card || !posterLink(card) || !card.querySelector(":scope > .grid.grid-cols-3 > button[data-action]")) return null;
+    return card;
+  };
+  const cancelPress = () => {
+    clearTimeout(timer);
+    clearTimeout(pressTimer);
+    pressCard?.classList.remove("glenn-pressing");
+    pressCard = null;
+  };
+
+  // Also the listener iOS needs before it applies :active at all.
+  document.addEventListener("touchstart", (e) => {
+    cancelPress();
+    if (!dlg || e.touches.length !== 1) return;
+    const card = actionCard(e.target);
+    if (!card) return;
+    pressCard = card;
+    startX = e.touches[0].clientX;
+    startY = e.touches[0].clientY;
+    pressTimer = window.setTimeout(() => card.classList.add("glenn-pressing"), PRESSING_MS);
+    timer = window.setTimeout(() => {
+      cancelPress();
+      suppressClickUntil = Date.now() + 800;
+      openSheet(card);
+    }, LONG_PRESS_MS);
+  }, { passive: true });
+
+  document.addEventListener("touchmove", (e) => {
+    if (!pressCard) return;
+    const t = e.touches[0];
+    if (Math.abs(t.clientX - startX) > MOVE_PX || Math.abs(t.clientY - startY) > MOVE_PX) cancelPress();
+  }, { passive: true });
+
+  document.addEventListener("touchend", (e) => {
+    // The finger lifts after the sheet opened: no click on the poster link.
+    if (Date.now() < suppressClickUntil && !dlg?.contains(e.target as Node)) e.preventDefault();
+    cancelPress();
+  });
+  document.addEventListener("touchcancel", cancelPress, { passive: true });
+  addEventListener("scroll", cancelPress, { passive: true, capture: true });
+
+  document.addEventListener("click", (e) => {
+    // Only the finger's own (trusted) click; the sheet's btn.click() must pass.
+    if (e.isTrusted && Date.now() < suppressClickUntil && !dlg?.contains(e.target as Node)) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
+  }, true);
+
+  // Android & co. open a context menu on long press.
+  document.addEventListener("contextmenu", (e) => {
+    if (matchMedia("(hover: none)").matches && actionCard(e.target)) e.preventDefault();
+  });
+
+  // ── The sheet ────────────────────────────────────────────────────────────
+  function row(tag: "button" | "a", label: string, icon?: Element | null): HTMLElement {
+    const el = document.createElement(tag);
+    el.className = "glenn-sheet-row";
+    if (tag === "button") (el as HTMLButtonElement).type = "button";
+    if (icon) el.append(icon);
+    const text = document.createElement("span");
+    text.textContent = label;
+    el.append(text);
+    return el;
+  }
+
+  function openSheet(card: HTMLElement) {
+    if (!dlg) return;
+    const link = posterLink(card)!;
+    const img = card.querySelector<HTMLImageElement>(":scope > a img.object-cover");
+    const headImg = dlg.querySelector<HTMLImageElement>(".glenn-sheet-head img")!;
+    headImg.hidden = !img?.src;
+    if (img?.src) headImg.src = img.src;
+    dlg.querySelector(".glenn-sheet-title")!.textContent =
+      card.querySelector("h3.text-sm")?.textContent?.trim() || img?.alt || "";
+    dlg.querySelector(".glenn-sheet-sub")!.textContent =
+      card.querySelector(":scope > a.p-3 .text-\\[11px\\]")?.textContent?.trim() || "";
+
+    const list = dlg.querySelector(".glenn-sheet-list")!;
+    list.replaceChildren();
+    for (const btn of card.querySelectorAll<HTMLButtonElement>(":scope > .grid.grid-cols-3 > button[data-action]")) {
+      const r = row("button", btn.title || btn.textContent?.trim() || "", btn.querySelector("svg")?.cloneNode(true) as Element);
+      r.dataset.action = btn.dataset.action;
+      r.dataset.state = btn.dataset.state;
+      // Series show progress ("45%"); anything else active gets a tick.
+      const pct = btn.querySelector("span")?.textContent?.trim() ?? "";
+      if (btn.dataset.state === "active") {
+        const s = document.createElement("span");
+        s.className = "glenn-sheet-state";
+        s.textContent = pct.endsWith("%") ? pct : "✓";
+        r.append(s);
+      }
+      r.addEventListener("click", () => {
+        dlg.close();
+        btn.click(); // upstream's delegated handler (Base.astro) takes it from here
+      });
+      list.append(r);
+    }
+    const openIcon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    openIcon.setAttribute("viewBox", "0 0 24 24");
+    openIcon.setAttribute("fill", "none");
+    openIcon.setAttribute("stroke", "currentColor");
+    openIcon.setAttribute("stroke-width", "2");
+    openIcon.setAttribute("stroke-linecap", "round");
+    openIcon.setAttribute("stroke-linejoin", "round");
+    openIcon.innerHTML = '<path d="M7 17 17 7"/><path d="M8 7h9v9"/>';
+    const open = row("a", dlg.dataset.openLabel || "Open", openIcon);
+    (open as HTMLAnchorElement).href = link.href;
+    open.addEventListener("click", () => dlg.close());
+    list.append(open);
+
+    dlg.querySelector<HTMLButtonElement>("[data-sheet-cancel]")!.textContent = dlg.dataset.cancelLabel || "Cancel";
+    dlg.showModal();
+    // Don't put a focus ring on the first row just because the sheet opened.
+    (document.activeElement as HTMLElement | null)?.blur();
+  }
+
+  if (dlg) {
+    dlg.querySelector("[data-sheet-cancel]")!.addEventListener("click", () => dlg.close());
+    // Tap on the dimmed backdrop closes (the backdrop's clicks target the dialog).
+    dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
+
+    // Drag the sheet down to close it.
+    let dragY = 0;
+    let dragging = false;
+    dlg.addEventListener("touchstart", (e) => {
+      if ((e.target as Element).closest(".glenn-sheet-list") && dlg.scrollTop > 0) return;
+      dragging = true;
+      dragY = e.touches[0].clientY;
+      dlg.style.transition = "none";
+    }, { passive: true });
+    dlg.addEventListener("touchmove", (e) => {
+      if (!dragging) return;
+      const dy = Math.max(0, e.touches[0].clientY - dragY);
+      dlg.style.translate = `0 ${dy}px`;
+    }, { passive: true });
+    const endDrag = (e: TouchEvent) => {
+      if (!dragging) return;
+      dragging = false;
+      const dy = Math.max(0, (e.changedTouches[0]?.clientY ?? dragY) - dragY);
+      dlg.style.transition = "";
+      dlg.style.translate = "";
+      if (dy > 80) dlg.close();
+    };
+    dlg.addEventListener("touchend", endDrag);
+    dlg.addEventListener("touchcancel", endDrag);
+  }
+</script>

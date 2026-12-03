@@ -1,6 +1,7 @@
 ---
 import "../styles/global.css";
 import "../styles/glenn.css";
+import GlennTouch from "../components/GlennTouch.astro";
 import logo from "../assets/scrob.png";
 import WatchedAtPicker from "../components/WatchedAtPicker.astro";
 import { api } from "../lib/api";
@@ -388,6 +389,7 @@ const bottomNavItem = (active: boolean) =>
     {hideNav && <div class="safe-area-top" />}
     <slot />
   </main>
+  <GlennTouch />
 
   <!-- Mobile bottom nav -->
   {!hideNav && (user || showAnonNavLinks) && (

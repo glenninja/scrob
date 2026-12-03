@@ -201,20 +201,33 @@ h3.text-xs.uppercase {
    active badges sit flush in the corner. */
 :is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])) > .grid.grid-cols-3 > button[data-state="inactive"] { display: none; }
 
-/* Hover / keyboard: show the rest. */
-:is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])):hover > .grid.grid-cols-3 > button,
+/* Keyboard: show the rest. */
 :is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])):focus-within > .grid.grid-cols-3 > button { display: flex; opacity: 1; transform: none; }
 /* Buttons come from display:none, so tell the browser where the fade starts
    (otherwise they just pop in). */
 @starting-style {
-  :is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])):hover > .grid.grid-cols-3 > button[data-state="inactive"],
   :is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])):focus-within > .grid.grid-cols-3 > button[data-state="inactive"] { opacity: 0; transform: translateY(4px); }
 }
-:is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])) > .grid.grid-cols-3 > button[data-state="inactive"]:hover { background: rgb(39 39 42 / 0.95); }
+/* Mouse / trackpad: show the rest on hover. ONLY here: on iOS a :hover that
+   shows or hides something makes the first tap a "hover" and the second the
+   real tap (the double-tap to open a title). */
+@media (hover: hover) and (pointer: fine) {
+  :is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])):hover > .grid.grid-cols-3 > button { display: flex; opacity: 1; transform: none; }
+  @starting-style {
+    :is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])):hover > .grid.grid-cols-3 > button[data-state="inactive"] { opacity: 0; transform: translateY(4px); }
+  }
+  :is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])) > .grid.grid-cols-3 > button[data-state="inactive"]:hover { background: rgb(39 39 42 / 0.95); }
+}
 
 /* My Collection: everything here is collected, so the purple badge is noise.
-   Hidden until hover/focus; a partly collected show (e.g. 45 %) keeps it. */
-main:has(a[href^="/collection/"].bg-blue-600) :is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])):not(:hover):not(:focus-within) > .grid.grid-cols-3 > button[data-action="collected"][data-state="active"]:is([data-collection-pct="100"], [data-collection-pct="0"]) { display: none !important; }
+   Hidden (until hover/focus on a real pointer); a partly collected show
+   (e.g. 45 %) keeps it. No :hover on touch, same reason as above. */
+@media (hover: hover) and (pointer: fine) {
+  main:has(a[href^="/collection/"].bg-blue-600) :is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])):not(:hover):not(:focus-within) > .grid.grid-cols-3 > button[data-action="collected"][data-state="active"]:is([data-collection-pct="100"], [data-collection-pct="0"]) { display: none !important; }
+}
+@media not all and (hover: hover) and (pointer: fine) {
+  main:has(a[href^="/collection/"].bg-blue-600) :is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])) > .grid.grid-cols-3 > button[data-action="collected"][data-state="active"]:is([data-collection-pct="100"], [data-collection-pct="0"]) { display: none !important; }
+}
 
 /* Touch screens have no hover: keep all three, a size smaller. */
 @media (hover: none) {
@@ -715,9 +728,95 @@ html.light .glenn-foot__mine { color: #2563eb; }
   [data-card]:hover img.object-cover { transform: none !important; }
   [data-card]:hover h3.group-hover\:text-blue-400 { color: inherit !important; }
   [data-card] { -webkit-tap-highlight-color: transparent; }
-  /* Pressed feedback instead. */
-  [data-card]:active > a > .aspect-\[2\/3\] { filter: brightness(0.85); }
+  /* Pressed feedback instead. iOS only runs :active when the page has a
+     touchstart listener: GlennTouch.astro adds one. */
+  [data-card] > a > .aspect-\[2\/3\] { transition: filter 120ms var(--glenn-ease-out), scale 160ms var(--glenn-ease-out); }
+  [data-card]:active:not(:has(button:active)) > a > .aspect-\[2\/3\] { filter: brightness(0.8); scale: 0.97; }
+  [data-card].glenn-pressing > a > .aspect-\[2\/3\] { filter: brightness(0.7); scale: 0.95; transition-duration: 400ms; }
+
+  /* The round buttons on the poster are 30 px; Apple's minimum is 44 px.
+     An invisible ring makes the tap area 44 px tall without a bigger look. */
+  :is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])) > .grid.grid-cols-3 > button { position: relative; }
+  :is([data-card]:has(> a > .aspect-\[2\/3\]), [data-card]:has(> div > .aspect-\[2\/3\])) > .grid.grid-cols-3 > button::after {
+    content: "";
+    position: absolute;
+    inset: -7px -2px;
+  }
+
+  /* Long press opens the card sheet (GlennTouch.astro), so no iOS link
+     preview / copy menu and no text selection on cards with actions. */
+  [data-card]:has(> .grid.grid-cols-3) {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
 }
+
+/* The whole card opens the title, also the rating line and the gaps
+   (GlennTouch.astro forwards the tap to the poster link). */
+[data-card]:has(> a > .aspect-\[2\/3\]) > .glenn-foot { cursor: pointer; }
+
+/* ── Card sheet (long press on a card, GlennTouch.astro) ──────────────────── */
+dialog.glenn-sheet {
+  position: fixed;
+  inset: auto 0 0 0;
+  width: 100%;
+  max-width: 32rem;
+  max-height: 85dvh;
+  margin: 0 auto;
+  padding: 0;
+  border: 0;
+  border-radius: 1.25rem 1.25rem 0 0;
+  background: var(--color-bg-card, #18181b);
+  color: var(--color-text-base, #f4f4f5);
+  box-shadow: 0 -8px 32px rgb(0 0 0 / 0.45);
+  translate: 0 0;
+  transition: translate 320ms var(--glenn-ease-drawer), display 320ms allow-discrete, overlay 320ms allow-discrete;
+}
+dialog.glenn-sheet:not([open]) { translate: 0 100%; }
+@starting-style { dialog.glenn-sheet[open] { translate: 0 100%; } }
+dialog.glenn-sheet::backdrop {
+  background: rgb(0 0 0 / 0.5);
+  opacity: 1;
+  transition: opacity 320ms var(--glenn-ease-out), display 320ms allow-discrete, overlay 320ms allow-discrete;
+}
+dialog.glenn-sheet:not([open])::backdrop { opacity: 0; }
+@starting-style { dialog.glenn-sheet[open]::backdrop { opacity: 0; } }
+html:has(dialog.glenn-sheet[open]) { overflow: hidden; }
+
+.glenn-sheet-body { padding: 0.5rem 1rem calc(1rem + env(safe-area-inset-bottom)); }
+.glenn-sheet-grip { width: 2.25rem; height: 0.3125rem; margin: 0 auto 0.75rem; border-radius: 9999px; background: var(--color-border-base, #3f3f46); }
+.glenn-sheet-head { display: flex; gap: 0.75rem; align-items: center; margin-bottom: 0.75rem; }
+.glenn-sheet-head img { width: 2.75rem; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 0.375rem; flex-shrink: 0; }
+.glenn-sheet-title { font-weight: 600; font-size: 1rem; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.glenn-sheet-sub { font-size: 0.8125rem; color: var(--color-text-muted, #a1a1aa); margin-top: 0.125rem; }
+.glenn-sheet-list { display: flex; flex-direction: column; border-radius: 0.875rem; overflow: hidden; background: rgb(255 255 255 / 0.04); }
+.glenn-sheet-row {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  min-height: 3.25rem;
+  padding: 0 1rem;
+  width: 100%;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: 1rem;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.glenn-sheet-row + .glenn-sheet-row { border-top: 1px solid rgb(255 255 255 / 0.06); }
+.glenn-sheet-row:active { background: rgb(255 255 255 / 0.08); }
+.glenn-sheet-row svg { width: 20px; height: 20px; flex-shrink: 0; }
+.glenn-sheet-row .glenn-sheet-state { margin-left: auto; font-size: 0.8125rem; color: var(--color-text-muted, #a1a1aa); }
+.glenn-sheet-row[data-action="watched"][data-state="active"] svg { color: rgb(74 222 128); }
+.glenn-sheet-row[data-action="list"][data-state="active"] svg { color: rgb(56 189 248); }
+.glenn-sheet-row[data-action="collected"][data-state="active"] svg { color: rgb(192 132 252); }
+.glenn-sheet-cancel { margin-top: 0.75rem; justify-content: center; font-weight: 600; border-radius: 0.875rem; background: rgb(255 255 255 / 0.04); }
+html.light .glenn-sheet-list, html.light .glenn-sheet-cancel { background: rgb(0 0 0 / 0.04); }
+html.light .glenn-sheet-row + .glenn-sheet-row { border-top-color: rgb(0 0 0 / 0.06); }
 
 @media (max-width: 639px) {
   /* Safari zooms the whole page when a field under 16px gets focus. */

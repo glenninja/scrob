@@ -26,12 +26,13 @@ Our customizations live in fork-only files. Upstream files get only one-line hoo
 | `frontend/src/components/GlennFootSettings.astro` | Settings → Display: "Ratings under posters", chosen separately for phone and desktop |
 | `frontend/src/components/ActiveFilterChips.astro` | Removable filter chips on movies/shows |
 | `frontend/src/components/HistorySidebar.astro` | Side panel on History |
+| `frontend/src/components/GlennTouch.astro` | Touch: long-press sheet on cards, tap anywhere on a card opens it, the touchstart listener iOS needs for `:active`, back/forward without needless reload (plus scroll restore) |
 | `backend/routers/glenn_ratings.py` | `GET /glenn-ratings/map` (cached MDBList values plus `show`) and `GET/PUT /glenn-ratings/foot` (`preferences["glenn_foot"]`) |
 | `frontend/public/rating-icons/` | Icons from Floppy (AGPL-3.0, see NOTICE.md) |
 | `.github/workflows/glenn-image.yml` | Push to glenn runs the tests, then builds `ghcr.io/glenninja/scrob:glenn-omnibus` (amd64) |
 
 Hooks in upstream files:
-- `Base.astro`: `import "../styles/glenn.css"`
+- `Base.astro`: `import "../styles/glenn.css"`, plus `import GlennTouch` and `<GlennTouch />` after `</main>`
 - `MediaCard.astro`: `<RatingFoot item={item} />`
 - `settings.astro`: `<GlennFootSettings />`
 - `movies.astro` and `shows.astro`: `<ActiveFilterChips />`
@@ -48,8 +49,11 @@ glenn.css depends on upstream markup. **Check these selectors after every upstre
 ## Design decisions Jacob has made (follow them)
 - **Main use is Safari on iPhone.** Optimize for mobile first.
 - Cards are poster-only. Action buttons are round overlays in the bottom-right corner. Active ones always show, inactive ones only on hover (not on phones).
-- My Collection hides the Collected badge until hover. A partly collected show keeps its percentage.
+- My Collection hides the Collected badge (revealed on hover with a mouse only; never on touch). A partly collected show keeps its percentage.
 - **Ratings under the poster sit on a plain line with no card or frame** (based on board M, style E1). Missing sources are hidden, your rating shows on the right (★, blue), and the sort source is highlighted. The user picks which sources show in Settings. TMDB fills in when none of the chosen sources has a value.
+- **No `:hover` rule may show or hide anything outside `@media (hover: hover) and (pointer: fine)`.** On iOS it turns the first tap into a hover, so a title needs two taps.
+- One tap anywhere on a card opens the title. A long press opens a sheet with Watched / Lists / Collection / Open (it clicks the card's own buttons). Badges on the poster stay as status.
+- Touch targets at least 44 px tall (invisible ring around the poster buttons).
 - Phones get three columns in card grids. The large page title is hidden on Explore and Collection. Titles wrap to two lines. Form fields are 16px so Safari does not zoom. There is no sticky hover on touch.
 - Rating tiles on title pages are inspired by Floppy (dannyvfilms/Floppy) and use its icons.
 - Motion: ease-out curves, honor reduced motion, hover only on real pointers.
@@ -78,7 +82,7 @@ glenn.css depends on upstream markup. **Check these selectors after every upstre
 ## Ideas offered but not started (ask first)
 - PWA/standalone from the home screen and safe areas (notch, home indicator)
 - Filters as a bottom sheet on mobile, and swiping between Explore and My Collection
-- "Continue S2E10" button, and quick actions or a long-press sheet on cards
+- "Continue S2E10" button
 - Rating feet on JS-rendered cards (Trending, Next Up on Home)
 - A `DESIGN.md` for the design rules, and the emilkowalski/skills skills (mobile-native, break-ui, learn-taste)
 - A weekly scheduled task that syncs from upstream
