@@ -5,6 +5,7 @@ server, så att Hem inte blir långsam när en tjänst är seg eller nere. Vid f
 returneras None, och Hem visar då det Scrob själv vet.
 """
 
+import hashlib
 import logging
 import time
 from datetime import datetime
@@ -20,6 +21,9 @@ _CACHE: dict[str, tuple[float, Any]] = {}
 
 
 async def _hamta(nyckel: str, url: str, headers: dict, params: dict | None = None) -> Optional[Any]:
+    # Nyckeln innehåller en hash av token och url, så att olika användare
+    # (med egna Sonarr/Radarr/Jellyfin-nycklar) aldrig delar svar.
+    nyckel = f"{nyckel}|{hashlib.sha256(repr(sorted(headers.items())).encode()).hexdigest()[:16]}"
     traff = _CACHE.get(nyckel)
     if traff and time.monotonic() - traff[0] < LIVSLANGD:
         return traff[1]
