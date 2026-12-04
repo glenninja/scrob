@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d0c0b">
+<title>Scrob – prototyp</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&display=swap">
+<style>
+/* VOICE: a calm, personal film diary – quiet chrome, the posters carry the colour.
+   IDEA: a projectionist's notebook: tonight's reel up front, a shelf of covers, a month of days.
+   PICTURE: the working phone app itself, full screen on a phone, framed on a computer.
+   COLOUR and TYPE: warm black, bone white, one projector-amber accent; Instrument Serif titles, Inter text.
+   LAYOUT: three tabs in a floating pill, sheets from the bottom, title pages push in from the right. */
+:root{color-scheme:dark;--bg:#0d0c0b;--card:#161412;--line:#1d1b19;--line2:#2a2724;--ink:#f3efe8;--mute:#a39d93;--dim:#8f887d;--amber:#f5b74a;--good:#1f6b3a}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#050505;color:var(--ink);font:16px/1.45 Inter,-apple-system,system-ui,sans-serif;overflow:hidden}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+.serif{font-family:'Instrument Serif',Georgia,serif;font-weight:400}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.stage{height:100%;display:flex;align-items:center;justify-content:center;gap:48px;padding:24px}
+.aside{max-width:300px;color:#cfc8bd;font-size:15px}
+.aside h1{font-size:40px;line-height:1.05;margin:0 0 12px;color:var(--ink)}
+.aside li{margin:6px 0}.aside small{color:var(--dim)}
+.phone{position:relative;width:390px;height:844px;border-radius:52px;overflow:hidden;background:var(--bg);box-shadow:0 0 0 10px #1b1a19,0 0 0 11px #333,0 40px 80px rgba(0,0,0,.6);
+  --st:54px;--sb:30px}
+@media (max-width:600px),(max-height:700px){
+  .stage{padding:0;display:block}.aside{display:none}
+  .phone{width:100%;height:100%;border-radius:0;box-shadow:none;--st:max(env(safe-area-inset-top),20px);--sb:max(env(safe-area-inset-bottom),14px)}
+}
+.screen{position:absolute;inset:0;overflow-y:auto;overscroll-behavior:contain;padding:calc(var(--st) + 4px) 20px calc(var(--sb) + 96px);scrollbar-width:none}
+.screen::-webkit-scrollbar{display:none}
+.push{background:var(--bg);transform:translateX(100%);transition:transform .32s cubic-bezier(.2,.8,.2,1);z-index:5;padding-bottom:calc(var(--sb) + 90px)}
+.push.in{transform:none}
+.kicker{font-size:12px;font-weight:600;letter-spacing:1.4px;color:var(--mute)}
+.h1{font-size:44px;line-height:1;margin:0}
+.h2{font-size:28px;margin:0}
+.head{display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:18px}
+.icon{width:44px;height:44px;border-radius:22px;border:1px solid var(--line2);background:transparent;display:inline-flex;align-items:center;justify-content:center}
+.icon.fill{border:0;background:var(--line2);font-weight:600}
+.btn{height:50px;border-radius:25px;border:0;background:var(--amber);color:#1a1208;font-weight:700;font-size:16px;padding:0 20px}
+.btn.ghost{background:transparent;border:1px solid rgba(243,239,232,.3);color:var(--ink);font-weight:600}
+.muted{color:var(--mute)}
+</style>
+<div class="stage">
+  <section class="aside" aria-label="Om prototypen">
+    <h1 class="serif">Scrob, som jag skulle göra den</h1>
+    <p>Det du ser synkas från Jellyfin/Infuse. Scrob behöver bara fråga det en människa kan svara på: <i>vad tyckte du</i> och <i>vad vill du se</i>.</p>
+    <ul>
+      <li><b>Ikväll:</b> betygsätt det du nyss sett direkt på kortet. Svep en rad i Fortsätt åt vänster för att dölja den.</li>
+      <li><b>Hyllan:</b> tryck på en affisch, håll inne för betyg och Att se.</li>
+      <li><b>Dagbok:</b> tryck på en dag i kalendern.</li>
+    </ul>
+    <p><button class="btn ghost" type="button" id="simulate" style="height:44px">Simulera synk från Jellyfin</button></p>
+    <p><small>På telefonen ligger samma knapp under J uppe till höger. Inget sparas.</small></p>
+  </section>
+  <div class="phone" id="phone">
+    <div class="screen" id="tabview"></div>
+    <div class="screen push" id="titleview" aria-hidden="true"></div>
+    <div id="overlay"></div>
+    <nav class="tabbar" id="tabbar" aria-label="Huvudmeny"></nav>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  </div>
+</div>
+
+<style>
+.tabbar{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--sb) - 2px);width:340px;max-width:calc(100% - 32px);height:58px;border-radius:29px;background:rgba(32,30,28,.86);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border:1px solid rgba(255,255,255,.07);display:grid;grid-template-columns:repeat(4,1fr);padding:5px;z-index:6;transition:transform .3s,opacity .3s}
+.tabbar button{border:0;border-radius:24px;background:transparent;color:#cfc8bd;font-weight:600;font-size:14px}
+.tabbar button[aria-current=page]{background:var(--ink);color:var(--bg)}
+.tabbar.hide{transform:translate(-50%,120px);opacity:0}
+.toast{position:absolute;left:16px;right:16px;bottom:calc(var(--sb) + 70px);background:#2a2724;border-radius:16px;padding:0 6px 0 16px;height:52px;display:flex;align-items:center;justify-content:space-between;z-index:9;transform:translateY(20px);opacity:0;pointer-events:none;transition:.25s}
+.toast.show{transform:none;opacity:1;pointer-events:auto}
+.toast button{border:0;background:transparent;color:var(--amber);font-weight:700;height:44px;padding:0 12px}
+/* Ikväll */
+.hero{position:relative;height:330px;border-radius:24px;overflow:hidden;margin-bottom:26px}
+.hero .shade{position:absolute;inset:0;padding:20px;display:flex;flex-direction:column;justify-content:flex-end;gap:10px;background:linear-gradient(180deg,rgba(13,12,11,0) 20%,rgba(13,12,11,.9))}
+.hero h2{font-size:46px;line-height:.95;margin:0;cursor:pointer}
+.bars{display:flex;gap:4px}.bars span{flex:1;height:4px;border-radius:2px;background:rgba(243,239,232,.25)}.bars span.on{background:var(--ink)}
+.hero .acts{display:flex;gap:10px;margin-top:4px}.hero .acts .btn:first-child{flex:1}
+.hero.leave{animation:leave .35s forwards}@keyframes leave{to{transform:translateX(110%) rotate(4deg);opacity:0}}
+.hero.enter{animation:enter .35s}@keyframes enter{from{transform:scale(.94);opacity:0}}
+.qhead{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px}
+.row{position:relative;height:78px;overflow:hidden;border-top:1px solid var(--line);touch-action:pan-y}
+.row .under{position:absolute;inset:0;background:var(--good);display:flex;align-items:center;padding-left:18px;gap:8px;font-weight:700;color:#e9fbe9}
+.row .over{position:absolute;inset:0;background:var(--bg);display:flex;align-items:center;gap:12px;padding:0 4px;cursor:pointer;transition:transform .25s}
+.row.drag .over{transition:none}
+.thumb{width:42px;height:62px;border-radius:6px;flex:none}
+.row .meta{flex:1;display:flex;flex-direction:column}
+.row .t{font-weight:600}.row .s{font-size:13px;color:var(--mute)}
+.tag{font-size:12px;font-weight:700;color:var(--amber)}
+.empty{padding:28px 0;color:var(--mute);text-align:center}
+</style>
+
+<style>
+/* Ikväll v2 */
+.hero .q{font-size:30px;line-height:1;margin:2px 0 0}
+.hero .rates{margin:6px 0 0}.hero .rates button{background:rgba(255,255,255,.14);color:#f3efe8;height:42px}
+.hero .src{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:#ddd6cb}
+.hero .src i{width:7px;height:7px;border-radius:4px;background:#4ade80;display:inline-block}
+.skip{border:0;background:none;color:#cfc8bd;font-size:14px;height:40px;align-self:flex-start;padding:0}
+.row .under.hide{background:#3f3f46;justify-content:flex-end;padding:0 18px 0 0}
+.prog{height:3px;border-radius:2px;background:#2a2724;margin-top:6px;overflow:hidden}.prog span{display:block;height:3px;background:var(--ink)}
+.strip{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding-inline:20px;margin:0 -20px 26px;padding:0 20px;scrollbar-width:none}
+.strip::-webkit-scrollbar{display:none}
+.chip{flex:none;scroll-snap-align:start;width:150px;border-radius:14px;background:var(--card);padding:12px;display:flex;flex-direction:column;gap:4px;border:0;text-align:left}
+.chip .when{font-size:12px;font-weight:700;color:var(--amber);letter-spacing:.6px}
+.chip .t{font-weight:600}.chip .s{font-size:13px;color:var(--mute)}
+.wl{flex:none;width:96px;scroll-snap-align:start}
+.sec{margin-top:8px}
+/* Utforska */
+.pa{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;padding:8px;background:linear-gradient(180deg,rgba(0,0,0,0) 45%,rgba(0,0,0,.55));text-align:left}
+.pa b{font-family:'Instrument Serif',serif;font-weight:400;font-size:15px;line-height:1.02;color:#fff}
+.pa i{font-style:normal;font-size:10px;font-weight:600;color:rgba(255,255,255,.75);margin-top:3px}
+.wall .pa b{font-size:12px}.wall .pa{padding:6px}
+.tposter .pa b{font-size:26px}.tposter{position:relative;overflow:hidden}
+.st{position:absolute;top:6px;left:6px;height:20px;padding:0 7px;border-radius:10px;font-size:10px;font-weight:700;display:flex;align-items:center;gap:4px;background:rgba(13,12,11,.8);color:#f3efe8}
+.st.jf::before{content:"";width:6px;height:6px;border-radius:3px;background:#4ade80}
+.st.dl{color:var(--amber)}.st.req{color:#cfc8bd}
+.sfield{display:flex;align-items:center;gap:10px;width:100%;height:48px;border-radius:24px;border:1px solid var(--line2);background:var(--card);color:var(--mute);padding:0 16px;font-size:16px;text-align:left;margin-bottom:22px}
+.recs{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding-inline:20px;margin:0 -20px 26px;padding:0 20px;scrollbar-width:none}
+.recs::-webkit-scrollbar{display:none}
+.rec{flex:none;width:300px;scroll-snap-align:start;border-radius:20px;background:var(--card);overflow:hidden;display:flex;border:0;padding:0;text-align:left;color:var(--ink)}
+.rec .poster{width:112px;flex:none;border-radius:0}
+.rec .body{padding:14px;display:flex;flex-direction:column;gap:6px}
+.rec .why{font-size:12px;font-weight:600;color:var(--amber)}
+.rec .t{font-family:'Instrument Serif',serif;font-size:24px;line-height:1}
+.rec .d{font-size:13px;color:#cfc8bd;line-height:1.35;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.rail{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding-inline:20px;margin:0 -20px 26px;padding:0 20px;scrollbar-width:none}
+.rail::-webkit-scrollbar{display:none}
+.rail .item{flex:none;width:112px;scroll-snap-align:start;display:flex;flex-direction:column;gap:6px}
+.rail .item .poster{width:112px}
+.rail .cap{font-size:12px;color:var(--mute);line-height:1.3}
+.rail .cap b{display:block;color:var(--ink);font-weight:600;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.desc{font-size:15px;line-height:1.5;color:#d6d0c6;margin:18px 0 0}
+.facts{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:14px;margin-top:16px}.facts dt{color:var(--mute)}.facts dd{margin:0}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0 18px}
+.opts button{height:52px;border-radius:14px;border:1px solid var(--line2);background:none;font-weight:600}
+.opts button[aria-pressed=true]{border-color:var(--amber);background:rgba(245,183,74,.12)}
+.dlbar{height:4px;border-radius:2px;background:#2a2724;overflow:hidden;margin-top:8px}.dlbar span{display:block;height:4px;background:var(--amber);transition:width .5s}
+/* Hyllan */
+.segs{display:flex;gap:22px;border-bottom:1px solid var(--line);margin-bottom:14px}
+.segs button{height:42px;border:0;border-bottom:2px solid transparent;background:none;color:var(--dim);font-weight:600;padding:0}
+.segs button[aria-selected=true]{color:var(--ink);border-color:var(--amber)}
+.sort{height:36px;border-radius:18px;border:1px solid var(--line2);background:none;color:#cfc8bd;font-size:13px;font-weight:600;padding:0 14px;margin-bottom:4px}
+.group{margin:16px 0 8px}
+.wall{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.poster{position:relative;aspect-ratio:2/3;border-radius:6px;border:0;padding:0;overflow:hidden;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;transition:transform .15s}
+.poster:active{transform:scale(.96)}
+.poster .logo{position:absolute;left:3px;right:3px;bottom:7px;text-align:center;font-size:8px;font-weight:900;letter-spacing:.4px;color:#fff}
+.poster .mine{position:absolute;top:4px;right:4px;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:rgba(13,12,11,.78);color:var(--amber);font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.poster .dot{position:absolute;top:5px;left:5px;width:7px;height:7px;border-radius:4px;background:var(--ink);opacity:.85}
+/* Titel */
+.back{position:absolute;top:calc(var(--st) - 2px);left:16px;z-index:2;border:0;background:rgba(13,12,11,.5);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.tglow{position:absolute;left:0;right:0;top:0;height:440px;pointer-events:none}
+.tcenter{position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;gap:12px;padding-top:12px}
+.tposter{width:148px;height:222px;border-radius:12px;box-shadow:0 20px 50px rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center;padding-bottom:14px;font-weight:900;letter-spacing:2px;font-size:14px}
+.score{display:flex;align-items:center;gap:14px;padding:10px 18px;border-radius:30px;border:1px solid var(--line2);background:var(--card);text-align:left}
+.score b{font-family:'Instrument Serif',serif;font-weight:400;font-size:34px;line-height:1;color:var(--amber)}
+.score span{font-size:12px;color:var(--mute)}
+.sources{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;width:100%}
+.sources div{background:var(--card);border-radius:12px;padding:10px 4px;display:flex;flex-direction:column;align-items:center}
+.sources b{font-size:17px}.sources span{font-size:11px;color:var(--mute)}
+.mybtn{border:0;background:none;color:var(--amber);font-weight:600;height:44px}
+.ep{display:flex;align-items:center;gap:14px;min-height:54px;border-top:1px solid var(--line);cursor:pointer}
+.ep input{width:22px;height:22px;accent-color:var(--amber);margin:0}
+.ep .n{width:30px;font-size:13px;color:var(--mute)}.ep .t{flex:1}
+.ep.seen .t{color:var(--mute)}
+.seasonsel{display:flex;gap:8px;margin:6px 0 10px}
+.seasonsel button{height:34px;border-radius:17px;border:1px solid var(--line2);background:none;padding:0 14px;font-size:14px;font-weight:600;color:#cfc8bd}
+.seasonsel button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tfoot{position:absolute;left:16px;right:16px;bottom:var(--sb);z-index:7;transform:translateY(140%);transition:transform .32s cubic-bezier(.2,.8,.2,1)}
+.tfoot.in{transform:none}.tfoot .btn{width:100%;height:56px;border-radius:28px;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+</style>
+
+<style>
+/* Dagbok */
+.lede{font-size:15px;color:#cfc8bd;margin:6px 0 16px}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
+.cal .wd{text-align:center;font-size:11px;font-weight:600;color:var(--dim)}
+.day{position:relative;aspect-ratio:2/3;border-radius:5px;border:0;padding:0;background:#161412}
+.day.future{opacity:.45}.day.blank{background:transparent;pointer-events:none}
+.day .d{position:absolute;top:3px;left:4px;font-size:10px;font-weight:700;color:#6f685e}
+.day.has .d{color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.6)}
+.day .x{position:absolute;bottom:3px;right:4px;font-size:9px;font-weight:700;color:var(--amber)}
+.day.today{outline:2px solid var(--amber);outline-offset:1px}
+.day[aria-pressed=true]{outline:2px solid var(--ink);outline-offset:1px}
+.log{margin-top:22px}
+.logrow{display:flex;align-items:center;gap:12px;min-height:58px;border-top:1px solid var(--line);cursor:pointer}
+.logrow .thumb{width:34px;height:50px}
+.logrow .when{width:44px;font-size:12px;font-weight:600;color:var(--dim)}
+.logrow .meta{flex:1;display:flex;flex-direction:column}.logrow .s{font-size:13px;color:var(--mute)}
+/* Sheet + search */
+.scrim{position:absolute;inset:0;background:rgba(0,0,0,.5);z-index:10;animation:fade .2s}
+@keyframes fade{from{opacity:0}}
+.sheet{position:absolute;left:0;right:0;bottom:0;z-index:11;background:#18181b;border-radius:28px 28px 0 0;padding:8px 20px calc(var(--sb) + 10px);animation:up .3s cubic-bezier(.2,.8,.2,1)}
+@keyframes up{from{transform:translateY(100%)}}
+.grab{display:block;width:38px;height:5px;border-radius:3px;background:#52525b;margin:0 auto 16px}
+.sh-head{display:flex;gap:14px;align-items:center;margin-bottom:18px}
+.sh-head .thumb{width:56px;height:84px}
+.rates{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:4px;margin:8px 0 18px}
+.rates button{height:44px;border:0;border-radius:9px;background:#27272a;color:#d6d3d1;font-weight:700;padding:0}
+.rates button[aria-checked=true]{background:var(--amber);color:#1a1208}
+.list{border-radius:16px;background:#232327;overflow:hidden}
+.list button{display:flex;align-items:center;gap:14px;width:100%;height:54px;padding:0 16px;border:0;border-bottom:1px solid #2e2e33;background:none;text-align:left}
+.list button span:last-child{margin-left:auto;color:var(--mute);font-size:14px}
+.search{position:absolute;inset:0;z-index:12;background:var(--bg);padding:calc(var(--st) + 4px) 20px 20px;animation:fade .2s;overflow-y:auto}
+.sbar{display:flex;gap:10px;align-items:center;margin-bottom:14px}
+.sbar input{flex:1;height:44px;border-radius:22px;border:1px solid var(--line2);background:var(--card);padding:0 16px;font-size:16px;outline:none}
+.sbar button{border:0;background:none;color:var(--amber);font-weight:600;height:44px}
+</style>
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const MON = ['januari','februari','mars','april','maj','juni','juli','augusti','september','oktober','november','december'];
+const WD = ['SÖNDAG','MÅNDAG','TISDAG','ONSDAG','TORSDAG','FREDAG','LÖRDAG'];
+const now = new Date(); const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+const dayOff = n => { const d = new Date(today); d.setDate(d.getDate() + n); return d; };
+const same = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+
+
+const eps = (n, names = {}, min = 50) => Array.from({ length: n }, (_, i) => ({ n: i + 1, t: names[i + 1] || 'Avsnitt ' + (i + 1), min, seen: false }));
+const T = [
+  { id: 'andor', t: 'Andor', type: 'show', years: '2022–2025', g: 'linear-gradient(160deg,#c2410c,#3b0d05)', imdb: 8.4, rt: 96, aud: 89, mine: 9,
+    seasons: [{ n: 1, eps: eps(12, {}, 45) }, { n: 2, eps: eps(12, { 7: 'Messenger', 8: 'Who Are You?', 9: 'Welcome to the Rebellion', 10: 'Make It Stop', 11: 'Who Else Knows?', 12: 'Jedha, Kyber, Erso' }, 52) }], at: [2, 9] },
+  { id: 'reacher', t: 'Reacher', type: 'show', years: '2022–', g: 'linear-gradient(160deg,#1e40af,#0f172a)', imdb: 8.0, rt: 95, aud: 88, mine: 7,
+    seasons: [{ n: 4, eps: eps(8, { 5: 'Rattled', 6: 'Plum Out of Luck', 7: 'Avsnitt 7' }, 48) }], at: [4, 6], aired: 6, nextAir: [2, 7] },
+  { id: 'wrexham', t: 'Welcome to Wrexham', type: 'show', years: '2022–', g: 'linear-gradient(160deg,#b91c1c,#1c1917)', imdb: 8.3, rt: 95, aud: 90, mine: 8,
+    seasons: [{ n: 5, eps: eps(8, { 1: 'Promotion', 2: 'Joey Jones', 3: 'Avsnitt 3' }, 40) }], at: [5, 2], aired: 2, nextAir: [4, 3] },
+  { id: 'daredevil', t: 'Daredevil: Born Again', type: 'show', years: '2025–', g: 'linear-gradient(160deg,#7f1d1d,#09090b)', imdb: 7.6, rt: 88, aud: 80,
+    seasons: [{ n: 2, eps: eps(8, {}, 50) }], at: [2, 0], aired: 0, nextAir: [6, 1] },
+  { id: 'gonegirl', t: 'Gone Girl', type: 'movie', year: 2014, min: 149, g: 'linear-gradient(180deg,#94a3b8,#1e293b)', imdb: 8.1, rt: 88, aud: 87 },
+  { id: 'f1', t: 'F1', type: 'movie', year: 2025, min: 155, g: 'linear-gradient(180deg,#64748b,#1e293b)', imdb: 7.6, rt: 82, aud: 97, mine: 8 },
+  { id: 'nyad', t: 'Nyad', type: 'movie', year: 2023, min: 121, g: 'linear-gradient(180deg,#0e7490,#083344)', imdb: 7.1, rt: 86, aud: 87, want: true },
+  { id: 'elvis', t: 'Elvis', type: 'movie', year: 2022, min: 159, g: 'linear-gradient(180deg,#b91c1c,#1c1917)', imdb: 7.3, rt: 77, aud: 94, want: true },
+  { id: 'devotion', t: 'Devotion', type: 'movie', year: 2022, min: 139, g: 'linear-gradient(180deg,#38bdf8,#0c4a6e)', imdb: 6.6, rt: 81, aud: 92, want: true },
+  { id: 'dumbmoney', t: 'Dumb Money', type: 'movie', year: 2023, min: 105, g: 'linear-gradient(135deg,#facc15,#0f766e)', imdb: 6.8, rt: 84, aud: 85, mine: 7 },
+  { id: 'gwh', t: 'Good Will Hunting', type: 'movie', year: 1997, min: 126, g: 'linear-gradient(180deg,#ca8a04,#422006)', imdb: 8.4, rt: 97, aud: 94, mine: 10 },
+  { id: 'ferrari', t: 'Ferrari', type: 'movie', year: 2023, min: 130, g: 'linear-gradient(180deg,#44403c,#0c0a09)', imdb: 6.4, rt: 73, aud: 73, mine: 6 },
+  { id: 'avatar', t: 'Avatar: Fire and Ash', type: 'movie', year: 2025, min: 197, g: 'linear-gradient(180deg,#ea580c,#431407)', imdb: 7.2, rt: 66, aud: 89, want: true },
+  { id: 'killers', t: 'Killers of the Flower Moon', type: 'movie', year: 2023, min: 206, g: 'linear-gradient(180deg,#c2410c,#1c1917)', imdb: 7.6, rt: 93, aud: 84, mine: 9 },
+  { id: 'nuremberg', t: 'Nuremberg', type: 'movie', year: 2025, min: 148, g: 'linear-gradient(180deg,#57534e,#0c0a09)', imdb: 7.4, rt: 71, aud: 95 }
+];
+const byId = id => T.find(x => x.id === id);
+T.forEach(x => x.lib = true);
+// Explore: real titles, own summaries; scores only where they are long settled. Sample data.
+const D = [
+  { id: 'hailmary', t: 'Project Hail Mary', type: 'movie', year: 2026, min: 156, g: 'linear-gradient(170deg,#f59e0b,#7c2d12 55%,#0c0a09)', sec: 'pop', avail: 'jf',
+    by: 'Phil Lord & Christopher Miller', cast: 'Ryan Gosling, Sandra Hüller', genre: 'Sci-fi, äventyr',
+    desc: 'En lärare vaknar ensam på ett rymdskepp ljusår från jorden, utan minne av hur han hamnade där. Snart förstår han att mänsklighetens överlevnad hänger på honom. Efter Andy Weirs roman.' },
+  { id: 'wuthering', t: 'Wuthering Heights', type: 'movie', year: 2026, min: 136, g: 'linear-gradient(170deg,#be123c,#4c0519 60%,#0c0a09)', sec: 'pop',
+    by: 'Emerald Fennell', cast: 'Margot Robbie, Jacob Elordi', genre: 'Drama, romantik',
+    desc: 'Emerald Fennells tolkning av Emily Brontës roman om den förtärande kärleken mellan Cathy och Heathcliff på de engelska hedarna.' },
+  { id: 'hamnet', t: 'Hamnet', type: 'movie', year: 2025, min: 125, g: 'linear-gradient(170deg,#65a30d,#1a2e05 60%,#0c0a09)', sec: 'pop',
+    by: 'Chloé Zhao', cast: 'Jessie Buckley, Paul Mescal', genre: 'Drama',
+    desc: 'Agnes och William Shakespeare förlorar sin unge son. Sorgen blir till det som senare ska bli Hamlet. Efter Maggie O’Farrells roman.' },
+  { id: 'frankenstein', t: 'Frankenstein', type: 'movie', year: 2025, min: 149, g: 'linear-gradient(170deg,#0f766e,#042f2e 60%,#0c0a09)', sec: 'pop', avail: 'dl', pct: 62,
+    by: 'Guillermo del Toro', cast: 'Oscar Isaac, Jacob Elordi, Mia Goth', genre: 'Skräck, drama',
+    desc: 'Guillermo del Toros version av Mary Shelleys klassiker: vetenskapsmannen som skapar liv, och varelsen han lämnar åt sitt öde.' },
+  { id: 'sinners', t: 'Sinners', type: 'movie', year: 2025, min: 137, g: 'linear-gradient(170deg,#b45309,#450a0a 60%,#0c0a09)', sec: 'pop',
+    by: 'Ryan Coogler', cast: 'Michael B. Jordan, Hailee Steinfeld', genre: 'Skräck, drama',
+    desc: 'Två tvillingbröder återvänder till Mississippi 1932 för att öppna en juke joint, och upptäcker att något mycket värre väntar när mörkret faller.' },
+  { id: 'dune3', t: 'Dune: Part Three', type: 'movie', year: 2026, min: null, g: 'linear-gradient(170deg,#d97706,#78350f 55%,#1c0a00)', sec: 'soon', release: '18 dec', avail: 'req',
+    by: 'Denis Villeneuve', cast: 'Timothée Chalamet, Zendaya', genre: 'Sci-fi',
+    desc: 'Avslutningen på Denis Villeneuves Dune-trilogi, baserad på Frank Herberts Messias från Dune. Begär nu, så hämtas den när den släpps digitalt.' },
+  { id: 'doomsday', t: 'Avengers: Doomsday', type: 'movie', year: 2026, min: null, g: 'linear-gradient(170deg,#4d7c0f,#1a2e05 55%,#020617)', sec: 'soon', release: '18 dec',
+    by: 'Anthony & Joe Russo', cast: 'Robert Downey Jr., Chris Hemsworth', genre: 'Action, superhjältar',
+    desc: 'Marvels hjältar samlas igen mot ett nytt hot, med Robert Downey Jr. som Doctor Doom.' },
+  { id: 'jumanji', t: 'Jumanji: Open World', type: 'movie', year: 2026, min: null, g: 'linear-gradient(170deg,#16a34a,#14532d 55%,#052e16)', sec: 'soon', release: 'dec',
+    by: 'Jake Kasdan', cast: 'Dwayne Johnson, Kevin Hart, Jack Black', genre: 'Äventyr, komedi',
+    desc: 'Spelet är tillbaka, och den här gången är världen större. Tredje uppföljaren till Jumanji: Welcome to the Jungle.' },
+  { id: 'trinity', t: 'Trinity', type: 'show', years: '2026', g: 'linear-gradient(170deg,#1d4ed8,#172554 60%,#020617)', sec: 'tv', release: 'Netflix · 1 dec', n: '7 avsnitt',
+    by: 'Jed Mercurio', cast: 'Richard Madden, Gugu Mbatha-Raw', genre: 'Politisk thriller',
+    desc: 'Ny politisk thriller i sju delar från Jed Mercurio, mannen bakom Bodyguard och Line of Duty.' },
+  { id: 'pride', t: 'Pride and Prejudice', type: 'show', years: '2026', g: 'linear-gradient(170deg,#db2777,#500724 60%,#0c0a09)', sec: 'tv', release: 'Netflix · dec',
+    by: 'Netflix', cast: 'Emma Corrin', genre: 'Drama, romantik',
+    desc: 'Ny serieversion av Jane Austens roman om Elizabeth Bennet och Mr Darcy.' },
+  { id: 'badmonkey', t: 'Bad Monkey', type: 'show', years: '2024–', g: 'linear-gradient(170deg,#0891b2,#164e63 60%,#042f2e)', sec: 'tv', release: 'Apple TV · S2, 2 dec',
+    by: 'Bill Lawrence', cast: 'Vince Vaughn', genre: 'Komedi, krim',
+    desc: 'Vince Vaughn är tillbaka som den degraderade polisen Andrew Yancy i Bill Lawrences solstekta Florida-mysterium.' },
+  { id: 'slowhorses', t: 'Slow Horses', type: 'show', years: '2022–', g: 'linear-gradient(170deg,#57534e,#1c1917 60%,#0c0a09)', sec: 'you', why: 'Eftersom du gav Andor 9', imdb: 8.3, rt: 97,
+    by: 'Will Smith (showrunner)', cast: 'Gary Oldman, Jack Lowden', genre: 'Spionthriller',
+    desc: 'MI5-agenter som strulat till det hamnar i Slough House, säkerhetstjänstens soptunna. Deras chef Jackson Lamb är skarpare än han ser ut.' },
+  { id: 'severance', t: 'Severance', type: 'show', years: '2022–', g: 'linear-gradient(170deg,#1e40af,#0b1220 60%,#020617)', sec: 'you', why: 'Eftersom du gav Andor 9', imdb: 8.7, rt: 96,
+    by: 'Dan Erickson', cast: 'Adam Scott, Britt Lower', genre: 'Sci-fi, thriller',
+    desc: 'Anställda på Lumon har låtit dela sitt minne: på jobbet vet de inget om sina liv utanför, och tvärtom. Tills någon börjar gräva.' },
+  { id: 'holdovers', t: 'The Holdovers', type: 'movie', year: 2023, min: 133, g: 'linear-gradient(170deg,#9a3412,#431407 60%,#1c0a00)', sec: 'you', why: 'Eftersom du gav Good Will Hunting 10', imdb: 7.9, rt: 97,
+    by: 'Alexander Payne', cast: 'Paul Giamatti, Da’Vine Joy Randolph', genre: 'Drama, komedi',
+    desc: 'En sur lärare på en internatskola blir kvar över jullovet med en elev som ingen hämtat och skolans kokerska, som sörjer sin son.' },
+  { id: 'deadpoets', t: 'Dead Poets Society', type: 'movie', year: 1989, min: 128, g: 'linear-gradient(170deg,#a16207,#3f2a05 60%,#0c0a09)', sec: 'more', imdb: 8.1, rt: 85,
+    by: 'Peter Weir', cast: 'Robin Williams, Ethan Hawke', genre: 'Drama', desc: 'En okonventionell engelsklärare får eleverna på en sträng pojkskola att tänka själva – med följder ingen räknat med.' },
+  { id: 'manchester', t: 'Manchester by the Sea', type: 'movie', year: 2016, min: 137, g: 'linear-gradient(170deg,#475569,#0f172a 60%,#020617)', sec: 'more', imdb: 7.8, rt: 96,
+    by: 'Kenneth Lonergan', cast: 'Casey Affleck, Michelle Williams', genre: 'Drama', desc: 'En vaktmästare tvingas återvända till hemstaden och ta hand om sin brorson, mitt i en sorg han aldrig tagit sig igenom.' },
+  { id: 'twbb', t: 'There Will Be Blood', type: 'movie', year: 2007, min: 158, g: 'linear-gradient(170deg,#7f1d1d,#1c0a05 60%,#0c0a09)', sec: 'more', imdb: 8.2, rt: 91,
+    by: 'Paul Thomas Anderson', cast: 'Daniel Day-Lewis, Paul Dano', genre: 'Drama', desc: 'En hänsynslös oljeprospektör bygger ett imperium i sekelskiftets Kalifornien, och förlorar allt annat på vägen.' },
+  { id: 'anatomy', t: 'Anatomy of a Fall', type: 'movie', year: 2023, min: 151, g: 'linear-gradient(170deg,#94a3b8,#334155 60%,#0f172a)', sec: 'more', imdb: 7.7, rt: 96,
+    by: 'Justine Triet', cast: 'Sandra Hüller, Swann Arlaud', genre: 'Drama, rättegång', desc: 'En författare åtalas för mordet på sin man efter ett fall från deras chalet i Alperna. Deras synskadade son är det enda vittnet.' }
+];
+D.forEach(x => { x.lib = x.avail === 'jf'; x.disc = true; T.push(x); });
+for (const s of T.filter(x => x.type === 'show' && x.seasons)) for (const se of s.seasons) for (const e of se.eps) e.seen = se.n < s.at[0] || (se.n === s.at[0] && e.n <= s.at[1]);
+const at = (n, h, m) => { const d = dayOff(n); d.setHours(h, m); return d; };
+const log = [
+  { id: 'andor', s: 2, e: 7, d: at(-2, 20, 10) }, { id: 'andor', s: 2, e: 8, d: at(-2, 21, 5) }, { id: 'andor', s: 2, e: 9, d: at(-2, 22, 0) },
+  { id: 'reacher', s: 4, e: 5, d: at(-1, 20, 30) }, { id: 'reacher', s: 4, e: 6, d: at(-1, 21, 20) },
+  { id: 'nuremberg', d: at(-1, 23, 40) }, { id: 'wrexham', s: 5, e: 1, d: at(0, 7, 15) }, { id: 'wrexham', s: 5, e: 2, d: at(0, 7, 58) },
+  { id: 'gonegirl', d: at(0, 13, 12) },
+  { id: 'gwh', d: at(-6, 21, 0) }, { id: 'killers', d: at(-9, 20, 0) }, { id: 'dumbmoney', d: at(-12, 21, 0) }, { id: 'ferrari', d: at(-15, 21, 0) }, { id: 'f1', d: at(-19, 20, 0) }
+];
+const ui = { tab: 'tonight', seg: 'all', sort: 'seen', title: null, season: null, pickDay: null, showSrc: false, hidden: [], skipped: [], notint: [] };
+
+const score = x => { const p = [[x.imdb != null ? x.imdb * 10 : null, .5], [x.rt, .25], [x.aud, .25]].filter(v => v[0] != null); if (!p.length) return null; const w = p.reduce((a, v) => a + v[1], 0); return p.reduce((a, v) => a + v[0] * v[1], 0) / w / 10; };
+const art = x => `<span class="pa"><b>${esc(x.t)}</b><i>${x.year || x.years || ''}</i></span>`;
+const STATUS = { jf: 'I Jellyfin', dl: 'Hämtas', req: 'Begärd' };
+const badge = x => x.avail ? `<span class="st ${x.avail}">${x.avail === 'dl' ? 'Hämtas ' + (x.pct || 0) + ' %' : STATUS[x.avail]}</span>` : '';
+const nextEp = s => { if (!s.seasons) return null; for (const se of s.seasons) for (const e of se.eps) if (!e.seen) return { se, e }; return null; };
+const aired = s => { const se = s.seasons[s.seasons.length - 1]; return s.aired ?? se.eps.length; };
+const lastSeen = x => { const l = log.filter(r => r.id === x.id).sort((a, b) => b.d - a.d)[0]; return l ? l.d : null; };
+const hhmm = d => String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+const when = d => same(d, today) ? 'Idag' : same(d, dayOff(-1)) ? 'Igår' : d.getDate() + ' ' + MON[d.getMonth()].slice(0, 3);
+// What needs a human: a finished film, or a season you just completed, without your rating.
+function toRate() {
+  const out = [];
+  for (const r of log.slice().sort((a, b) => b.d - a.d)) {
+    const x = byId(r.id); if (x.mine || out.some(o => o.x === x) || ui.skipped.includes(x.id)) continue;
+    if (!r.s) out.push({ x, r, why: 'film' });
+    else { const se = x.seasons.find(z => z.n === r.s); if (r.e === se.eps.length) out.push({ x, r, why: 'säsong ' + r.s }); }
+  }
+  return out;
+}
+const cont = () => T.filter(x => x.type === 'show' && !ui.hidden.includes(x.id) && nextEp(x) && nextEp(x).e.n <= aired(x) && lastSeen(x)).sort((a, b) => lastSeen(b) - lastSeen(a));
+const DAYS = ['sön', 'mån', 'tis', 'ons', 'tor', 'fre', 'lör'];
+const upcoming = () => T.filter(x => x.nextAir).map(x => ({ x, d: dayOff(x.nextAir[0]), ep: x.nextAir[1], se: x.seasons[x.seasons.length - 1].n })).sort((a, b) => a.d - b.d);
+
+let toastTimer;
+function toast(msg, undo) {
+  const t = $('#toast');
+  t.innerHTML = `<span>${esc(msg)}</span>${undo ? '<button type="button" id="undo">Ångra</button>' : ''}`;
+  t.classList.add('show'); clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 4000);
+  if (undo) $('#undo').onclick = () => { undo(); t.classList.remove('show'); render(); };
+}
+const epLabel = r => r.s ? `S${r.s} · A${r.e} · ${esc(byId(r.id).seasons.find(z => z.n === r.s).eps[r.e - 1].t)}` : 'Film';
+const thumb = (x, cls = 'thumb') => `<div class="${cls}" style="background:${x.g}"></div>`;
+const rateRow = x => `<div class="rates" role="radiogroup" aria-label="Ditt betyg för ${esc(x.t)}">${Array.from({ length: 10 }, (_, i) => `<button type="button" role="radio" aria-checked="${x.mine === i + 1}" data-rate="${i + 1}" data-id="${x.id}">${i + 1}</button>`).join('')}</div>`;
+
+function viewTonight() {
+  const head = `<div class="head"><div><div class="kicker">${WD[today.getDay()]} ${today.getDate()} ${MON[today.getMonth()].slice(0, 3).toUpperCase()}</div><h1 class="h1 serif">Ikväll</h1></div>
+    <div style="display:flex;gap:8px"><button class="icon" type="button" data-act="search" aria-label="Sök"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/></svg></button><button class="icon fill" type="button" data-act="account" aria-label="Konto">J</button></div></div>`;
+  const pend = toRate(); let hero = '';
+  if (pend.length) {
+    const { x, r, why } = pend[0];
+    hero = `<article class="hero ${ui.enter ? 'enter' : ''}" id="hero" style="background:${x.g};height:auto;min-height:330px">
+      <div class="shade" style="position:relative;min-height:330px"><span class="src"><i></i>Synkat från Jellyfin · ${when(r.d).toLowerCase()} ${hhmm(r.d)}</span>
+      <h2 class="serif" data-open="${x.id}">${esc(x.t)}</h2><span style="color:#ddd6cb;font-size:15px">${why === 'film' ? 'Film · ' + x.year : 'Du har sett hela ' + why}</span>
+      <p class="q serif">Vad tyckte du?</p>${rateRow(x)}
+      <button class="skip" type="button" data-act="skip" data-id="${x.id}">Hoppa över${pend.length > 1 ? ' · ' + (pend.length - 1) + ' till att betygsätta' : ''}</button></div></article>`;
+  } else {
+    const c = cont()[0];
+    hero = c ? (() => { const n = nextEp(c); return `<article class="hero ${ui.enter ? 'enter' : ''}" id="hero" style="background:${c.g}"><div class="shade"><span class="kicker" style="color:var(--amber)">FORTSÄTT I INFUSE</span>
+      <h2 class="serif" data-open="${c.id}">${esc(c.t)}</h2><span style="color:#ddd6cb;font-size:15px">S${n.se.n} · A${n.e.n} · <i>${esc(n.e.t)}</i> · ${n.e.min} min</span>
+      <div class="bars" role="img" aria-label="${n.se.eps.filter(e => e.seen).length} av ${n.se.eps.length} sedda">${n.se.eps.map(e => `<span class="${e.seen ? 'on' : ''}"></span>`).join('')}</div>
+      <p class="muted" style="margin:4px 0 0;font-size:13px">Allt du ser bockas av automatiskt.</p></div></article>`; })() : '';
+  }
+  ui.enter = false;
+  const rest = cont().filter((x, i) => pend.length || i > 0);
+  const rows = rest.map(x => { const n = nextEp(x); const se = n.se; const pct = Math.round(se.eps.filter(e => e.seen).length / se.eps.length * 100);
+    return `<div class="row" data-id="${x.id}"><div class="under hide">Dölj<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true" style="margin-left:8px"><path d="M6 6l12 12M18 6L6 18"/></svg></div>
+    <div class="over" role="button" tabindex="0" data-open="${x.id}">${thumb(x)}<div class="meta"><span class="t">${esc(x.t)}</span><span class="s">Nästa: S${se.n} · A${n.e.n}</span><div class="prog"><span style="width:${pct}%"></span></div></div></div></div>`; }).join('');
+  const up = upcoming().map(u => `<button class="chip" type="button" data-open="${u.x.id}"><span class="when">${u.d - today < 864e5 * 7 ? DAYS[u.d.getDay()].toUpperCase() : u.d.getDate() + ' ' + MON[u.d.getMonth()].slice(0, 3)}</span><span class="t">${esc(u.x.t)}</span><span class="s">S${u.se} · A${u.ep}${u.ep === 1 ? ' · premiär' : ''}</span></button>`).join('');
+  const want = T.filter(x => x.want).map(x => `<button class="poster wl" type="button" data-poster="${x.id}" aria-label="${esc(x.t)}" style="background:${x.g}">${art(x)}</button>`).join('');
+  return head + hero +
+    (rows ? `<div class="qhead"><h2 class="h2 serif">Fortsätt</h2><span class="muted" style="font-size:13px">Svep ← för att dölja</span></div>${rows}` : '') +
+    `<div class="qhead sec" style="margin-top:26px"><h2 class="h2 serif">Kommer snart</h2></div><div class="strip">${up}</div>` +
+    `<div class="qhead"><h2 class="h2 serif">Att se</h2><span class="muted" style="font-size:13px">${T.filter(x => x.want).length} filmer</span></div><div class="strip">${want || '<p class="empty">Tom. Håll inne på en affisch för att lägga till.</p>'}</div>`;
+}
+function viewExplore() {
+  const item = (x, cap) => `<div class="item"><button class="poster" type="button" data-poster="${x.id}" aria-label="${esc(x.t)}" style="background:${x.g}">${art(x)}${badge(x)}</button><span class="cap">${cap}</span></div>`;
+  const live = sec => T.filter(x => x.disc && x.sec === sec && !ui.notint.includes(x.id));
+  const recs = live('you').map(x => `<button class="rec" type="button" data-open="${x.id}"><div class="poster" style="background:${x.g}">${art(x)}${badge(x)}</div>
+    <div class="body"><span class="why">${esc(x.why)}</span><span class="t">${esc(x.t)}</span><span class="d">${esc(x.desc)}</span></div></button>`).join('');
+  const rail = (title, sec, cap, note = '') => { const xs = live(sec); return xs.length ? `<div class="qhead"><h2 class="h2 serif">${title}</h2><span class="muted" style="font-size:13px">${note}</span></div><div class="rail">${xs.map(x => item(x, cap(x))).join('')}</div>` : ''; };
+  return `<div class="head"><h1 class="h1 serif">Utforska</h1></div>
+    <button class="sfield" type="button" data-act="search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/></svg>Sök film, serie eller person</button>
+    <div class="qhead"><h2 class="h2 serif">För dig</h2><span class="muted" style="font-size:13px">Från dina betyg</span></div>
+    <div class="recs">${recs || '<p class="empty">Betygsätt några titlar så kommer förslagen.</p>'}</div>
+    ${rail('Populärt just nu', 'pop', x => x.year + ' · ' + esc(x.genre.split(',')[0]))}
+    ${rail('Snart på bio', 'soon', x => 'Premiär ' + x.release, 'Begär i förväg')}
+    ${rail('Nya serier', 'tv', x => esc(x.release))}
+    ${rail('Mer som det du gillar', 'more', x => x.year + ' · ' + (score(x) ? score(x).toFixed(1) : ''))}
+    <p class="muted" style="font-size:12px;margin:-8px 0 0">Exempeldata. Affischerna är platshållare – i Scrob kommer de från TMDB.</p>`;
+}
+
+function viewShelf() {
+  const segs = [['all', 'Allt'], ['movie', 'Filmer'], ['show', 'Serier'], ['want', 'Att se']];
+  let items = T.filter(x => x.lib).filter(x => ui.seg === 'all' || (ui.seg === 'want' ? x.want : x.type === ui.seg));
+  const P = x => `<button class="poster" type="button" data-poster="${x.id}" aria-label="${esc(x.t)}${x.mine ? ', ditt betyg ' + x.mine : ''}" style="background:${x.g}">${lastSeen(x) ? '<span class="dot" aria-hidden="true"></span>' : ''}${art(x)}${x.mine ? `<span class="mine" aria-hidden="true">${x.mine}</span>` : ''}</button>`;
+  let body = '';
+  if (ui.sort === 'seen') {
+    const groups = new Map();
+    items.sort((a, b) => (lastSeen(b) || 0) - (lastSeen(a) || 0)).forEach(x => { const d = lastSeen(x); const k = d ? MON[d.getMonth()].toUpperCase() : 'INTE SEDDA ÄN'; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(x); });
+    for (const [k, v] of groups) body += `<h2 class="kicker group">${k} · ${v.length}</h2><div class="wall">${v.map(P).join('')}</div>`;
+  } else {
+    items.sort(ui.sort === 'az' ? (a, b) => a.t.localeCompare(b.t, 'sv') : (a, b) => (b.mine || 0) - (a.mine || 0));
+    body = `<div class="wall" style="margin-top:14px">${items.map(P).join('')}</div>`;
+  }
+  const sortName = { seen: 'Senast sedda', az: 'A–Ö', mine: 'Ditt betyg' }[ui.sort];
+  return `<div class="head"><h1 class="h1 serif">Hyllan</h1><button class="sort" type="button" data-act="sort">${sortName} ▾</button></div>
+    <div class="segs" role="tablist">${segs.map(([k, l]) => `<button role="tab" type="button" aria-selected="${ui.seg === k}" data-seg="${k}">${l}</button>`).join('')}</div>
+    <p class="muted" style="font-size:13px;margin:0">Tryck för att öppna · håll inne för betyg och Att se</p>${body}`;
+}
+
+function viewDiary() {
+  const y = today.getFullYear(), m = today.getMonth(); const first = new Date(y, m, 1); const days = new Date(y, m + 1, 0).getDate();
+  const inMonth = log.filter(r => r.d.getFullYear() === y && r.d.getMonth() === m);
+  const mins = inMonth.reduce((a, r) => a + (r.s ? byId(r.id).seasons.find(z => z.n === r.s).eps[r.e - 1].min : byId(r.id).min), 0);
+  const nEp = inMonth.filter(r => r.s).length, nMov = inMonth.filter(r => !r.s).length;
+  const top = Object.entries(inMonth.reduce((a, r) => (a[r.id] = (a[r.id] || 0) + 1, a), {})).sort((a, b) => b[1] - a[1])[0];
+  const lede = inMonth.length ? `${Math.round(mins / 60)} timmar framför skärmen. ${nEp} avsnitt och ${nMov} ${nMov === 1 ? 'film' : 'filmer'}${top ? ' – mest ' + esc(byId(top[0]).t) : ''}.` : 'Inget sett ännu den här månaden.';
+  let cells = ['M', 'T', 'O', 'T', 'F', 'L', 'S'].map(w => `<span class="wd">${w}</span>`).join('');
+  for (let i = 0; i < (first.getDay() + 6) % 7; i++) cells += '<span class="day blank"></span>';
+  for (let d = 1; d <= days; d++) {
+    const date = new Date(y, m, d); const rs = inMonth.filter(r => r.d.getDate() === d); const x = rs.length ? byId(rs[rs.length - 1].id) : null;
+    const cls = ['day', rs.length ? 'has' : '', date > today ? 'future' : '', same(date, today) ? 'today' : ''].join(' ');
+    cells += `<button type="button" class="${cls}" data-day="${d}" aria-pressed="${ui.pickDay === d}" aria-label="${d} ${MON[m]}${rs.length ? ', ' + rs.length + ' sedda' : ''}" style="${x ? 'background:' + x.g : ''}"><span class="d">${d}</span>${rs.length > 1 ? `<span class="x">×${rs.length}</span>` : ''}</button>`;
+  }
+  let rows = (ui.pickDay ? log.filter(r => same(r.d, new Date(y, m, ui.pickDay))) : log.slice()).map((r, i) => [r, i]).sort((a, b) => (b[0].d - a[0].d) || (b[1] - a[1])).map(p => p[0]).slice(0, 12);
+    const list = rows.map(r => { const x = byId(r.id); return `<div class="logrow" role="button" tabindex="0" data-open="${x.id}"><span class="when">${when(r.d)}</span>${thumb(x)}<span class="meta"><span style="font-weight:600">${esc(x.t)}</span><span class="s">${epLabel(r)}</span></span>${!r.s ? (x.mine ? `<span class="tag">★ ${x.mine}</span>` : `<button class="mybtn" type="button" data-act="rate" data-id="${x.id}" style="height:36px">Betygsätt</button>`) : ''}</div>`; }).join('');
+  return `<div class="kicker">DAGBOK</div><h1 class="h1 serif">${MON[m][0].toUpperCase() + MON[m].slice(1)}</h1><p class="lede">${lede}</p>
+    <div class="cal" role="group" aria-label="Kalender">${cells}</div>
+    <section class="log"><div class="qhead"><h2 class="h2 serif">${ui.pickDay ? ui.pickDay + ' ' + MON[m] : 'Senast'}</h2>${ui.pickDay ? '<button class="mybtn" type="button" data-act="allDays">Visa alla</button>' : ''}</div>${list || '<p class="empty">Inget sett den dagen.</p>'}</section>`;
+}
+
+
+function viewTitle(x) {
+  const meta = x.type === 'show' ? `${x.years} · Serie · ${x.seasons ? x.seasons.reduce((a, se) => a + se.eps.length, 0) + ' avsnitt' : (x.n || esc(x.release || ''))}` : `${x.year} · Film${x.min ? ' · ' + Math.floor(x.min / 60) + ' h ' + (x.min % 60) + ' min' : x.release ? ' · premiär ' + x.release : ''}`;
+  const sc = score(x);
+  const src = ui.showSrc && sc ? `<div class="sources">${x.imdb != null ? `<div><b>${x.imdb.toFixed(1)}</b><span>IMDb</span></div>` : ''}${x.rt != null ? `<div><b>${x.rt} %</b><span>RT kritiker</span></div>` : ''}${x.aud != null ? `<div><b>${x.aud} %</b><span>RT publik</span></div>` : ''}</div>` : '';
+  const seenAt = lastSeen(x);
+  let eps = '';
+  if (x.disc && !x.seasons) {
+    eps = `${x.why ? `<p class="why" style="color:var(--amber);font-size:13px;font-weight:600;text-align:center;margin:16px 0 0">${esc(x.why)}</p>` : ''}<p class="desc">${esc(x.desc)}</p>
+      <dl class="facts"><dt>${x.type === 'show' ? 'Skapad av' : 'Regi'}</dt><dd>${esc(x.by)}</dd><dt>Med</dt><dd>${esc(x.cast)}</dd><dt>Genre</dt><dd>${esc(x.genre)}</dd>${x.avail ? `<dt>Status</dt><dd>${x.avail === 'dl' ? 'Hämtas · ' + x.pct + ' %<div class="dlbar"><span style="width:' + x.pct + '%"></span></div>' : x.avail === 'req' ? 'Begärd' + (x.release ? ' · hämtas när den släpps' : '') : 'Finns i Jellyfin'}</dd>` : ''}</dl>
+      ${x.avail ? '' : `<p style="text-align:center;margin-top:14px"><button class="mybtn" type="button" data-act="notint" data-id="${x.id}" style="color:var(--mute)">Inte intresserad</button></p>`}`;
+  } else if (x.type === 'show') {
+    const se = x.seasons.find(z => z.n === ui.season) || nextEp(x)?.se || x.seasons[x.seasons.length - 1];
+    eps = `<section style="position:relative;margin-top:22px"><div class="qhead"><h2 class="h2 serif">Säsong ${se.n}</h2><span class="muted" style="font-size:14px">${se.eps.filter(e => e.seen).length} av ${se.eps.length} sedda</span></div>
+      ${x.seasons.length > 1 ? `<div class="seasonsel">${x.seasons.map(z => `<button type="button" data-season="${z.n}" aria-pressed="${z === se}">S${z.n}</button>`).join('')}</div>` : ''}
+      ${se.eps.map(e => `<div class="ep ${e.seen ? 'seen' : ''}" style="cursor:default"><span aria-hidden="true" style="width:22px;color:${e.seen ? 'var(--amber)' : '#3f3f46'}">${e.seen ? '✓' : '○'}</span><span class="n">A${e.n}</span><span class="t">${esc(e.t)}</span>${x.aired != null && e.n > x.aired ? '<span class="muted" style="font-size:12px">ej sänt</span>' : ''}</div>`).join('')}
+      <p class="muted" style="font-size:13px;margin:12px 0 0">Bockas av automatiskt från Jellyfin. <button class="mybtn" type="button" data-act="manual" data-id="${x.id}" style="height:32px;font-size:13px">Sett någon annanstans?</button></p></section>`;
+  } else {
+    eps = `<p class="muted" style="text-align:center;font-size:14px;margin-top:18px">${seenAt ? 'Sedd ' + when(seenAt).toLowerCase() + ' · synkat från Jellyfin' : 'Inte sedd än'} ${seenAt ? '' : `<br><button class="mybtn" type="button" data-act="manual" data-id="${x.id}" style="height:32px;font-size:13px">Sett någon annanstans?</button>`}</p>`;
+  }
+  return `<button class="icon back" type="button" data-act="back" aria-label="Tillbaka"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+    <div class="tglow" style="background:radial-gradient(120% 80% at 50% 10%,rgba(194,65,12,.55),rgba(13,12,11,0) 70%)"></div>
+    <div class="tcenter"><div class="tposter" style="background:${x.g}">${art(x)}</div>
+      <h1 class="h1 serif">${esc(x.t)}</h1><span class="muted" style="font-size:14px">${meta}</span>
+      ${sc ? `<button class="score" type="button" data-act="src" aria-expanded="${ui.showSrc}"><b>${sc.toFixed(1)}</b><span><span style="color:var(--ink);font-weight:600;font-size:13px">Vägt snitt av ${[x.imdb, x.rt, x.aud].filter(v => v != null).length} källor</span><br>${ui.showSrc ? 'Dölj källor' : 'Tryck för källorna'}</span></button>` : (x.release ? `<span class="muted" style="font-size:13px">Inte släppt än</span>` : '')}
+      ${src}</div>${eps}`;
+}
+function footBtn(x) {
+  if (x.disc && !x.lib) {
+    if (x.avail === 'dl') return `<button class="btn ghost" type="button" disabled style="background:#161412">Hämtas · ${x.pct} %</button>`;
+    if (x.avail === 'req') return `<button class="btn ghost" type="button" data-act="unrequest" data-id="${x.id}" style="background:#161412">✓ Begärd · ångra</button>`;
+    return `<div style="display:flex;gap:10px"><button class="btn" type="button" data-act="request" data-id="${x.id}" style="flex:1">Begär</button><button class="btn ghost" type="button" data-act="want" data-id="${x.id}" style="background:#161412;width:130px">${x.want ? '✓ Att se' : '+ Att se'}</button></div>`;
+  }
+  if (x.disc && x.lib && !lastSeen(x)) return `<div style="display:flex;gap:10px"><button class="btn" type="button" style="flex:1">Spela i Infuse</button><button class="btn ghost" type="button" data-act="want" data-id="${x.id}" style="background:#161412;width:130px">${x.want ? '✓ Att se' : '+ Att se'}</button></div>`;
+  if (lastSeen(x)) return `<button class="btn" type="button" data-act="rate" data-id="${x.id}">${x.mine ? 'Ditt betyg ★ ' + x.mine + ' · ändra' : 'Vad tyckte du? Sätt betyg'}</button>`;
+  return `<button class="btn ${x.want ? 'ghost' : ''}" type="button" data-act="want" data-id="${x.id}" style="${x.want ? 'background:#161412' : ''}">${x.want ? '✓ I Att se' : 'Lägg i Att se'}</button>`;
+}
+function sheetRate(x) {
+  if (x.disc && !x.lib) {
+    $('#overlay').innerHTML = `<div class="scrim" data-act="close"></div><section class="sheet" role="dialog" aria-modal="true" aria-label="${esc(x.t)}"><span class="grab"></span>
+      <div class="sh-head">${thumb(x)}<div><h2 class="serif" style="font-size:28px;margin:0">${esc(x.t)}</h2><span class="muted" style="font-size:14px">${x.type === 'show' ? 'Serie' : 'Film · ' + x.year}${x.avail ? ' · ' + (x.avail === 'dl' ? 'hämtas' : 'begärd') : ''}</span></div></div>
+      <div class="list">${x.avail ? '' : `<button type="button" data-act="request" data-id="${x.id}"><span>↓</span><span>Begär</span><span></span></button>`}
+        <button type="button" data-act="want" data-id="${x.id}"><span>${x.want ? '✓' : '+'}</span><span>${x.want ? 'Ta bort från Att se' : 'Lägg i Att se'}</span><span></span></button>
+        ${x.avail ? '' : `<button type="button" data-act="notint" data-id="${x.id}"><span>✕</span><span>Inte intresserad</span><span>visa färre sådana</span></button>`}
+        <button type="button" data-open="${x.id}"><span>›</span><span>Öppna titeln</span><span></span></button></div></section>`;
+    return;
+  }
+  $('#overlay').innerHTML = `<div class="scrim" data-act="close"></div><section class="sheet" role="dialog" aria-modal="true" aria-label="${esc(x.t)}"><span class="grab"></span>
+    <div class="sh-head">${thumb(x)}<div><h2 class="serif" style="font-size:28px;margin:0">${esc(x.t)}</h2><span class="muted" style="font-size:14px">${x.type === 'show' ? 'Serie · ' + x.years : 'Film · ' + x.year}${lastSeen(x) ? ' · sedd ' + when(lastSeen(x)).toLowerCase() : ''}</span></div></div>
+    <span class="muted" style="font-size:13px;font-weight:600">Ditt betyg</span>${rateRow(x)}
+    <div class="list"><button type="button" data-act="want" data-id="${x.id}"><span>${x.want ? '✓' : '+'}</span><span>${x.want ? 'Ta bort från Att se' : 'Lägg i Att se'}</span><span></span></button>
+      <button type="button" data-open="${x.id}"><span>›</span><span>Öppna titeln</span><span></span></button></div></section>`;
+}
+function sheetRequest(x) {
+  ui.reqOpt = ui.reqOpt || '1080p';
+  const opts = x.type === 'show' ? [['all', 'Alla säsonger'], ['first', 'Säsong 1']] : [['1080p', '1080p'], ['4k', '4K']];
+  if (!opts.some(o => o[0] === ui.reqOpt)) ui.reqOpt = opts[0][0];
+  $('#overlay').innerHTML = `<div class="scrim" data-act="close"></div><section class="sheet" role="dialog" aria-modal="true" aria-label="Begär ${esc(x.t)}"><span class="grab"></span>
+    <div class="sh-head"><div class="thumb" style="background:${x.g};width:56px;height:84px"></div><div><h2 class="serif" style="font-size:28px;margin:0">Begär ${esc(x.t)}</h2><span class="muted" style="font-size:14px">${x.release ? 'Hämtas automatiskt när den släpps digitalt' : 'Läggs till i ' + (x.type === 'show' ? 'Sonarr' : 'Radarr') + ' och hämtas till Jellyfin'}</span></div></div>
+    <span class="muted" style="font-size:13px;font-weight:600">${x.type === 'show' ? 'Vad vill du ha?' : 'Kvalitet'}</span>
+    <div class="opts">${opts.map(([k, l]) => `<button type="button" data-opt="${k}" aria-pressed="${ui.reqOpt === k}">${l}</button>`).join('')}</div>
+    <button class="btn" type="button" data-act="confirmreq" data-id="${x.id}" style="width:100%;height:54px">Skicka begäran</button></section>`;
+}
+function simulateDownload(x) {
+  x.avail = 'dl'; x.pct = 0; render();
+  const tick = setInterval(() => {
+    x.pct = Math.min(100, x.pct + 9 + Math.round(Math.random() * 8));
+    if (x.pct >= 100) { clearInterval(tick); x.avail = 'jf'; x.lib = true; toast(`${x.t} finns nu i Jellyfin`); }
+    render();
+  }, 700);
+}
+function sheetAccount() {
+  $('#overlay').innerHTML = `<div class="scrim" data-act="close"></div><section class="sheet" role="dialog" aria-modal="true" aria-label="Konto"><span class="grab"></span>
+    <h2 class="serif" style="font-size:28px;margin:0 0 4px">Jacob</h2><p class="muted" style="margin:0 0 16px;font-size:14px">Jellyfin ansluten · senaste synk ${hhmm(new Date())}</p>
+    <div class="list"><button type="button" data-act="simulate"><span>⟳</span><span>Simulera synk från Jellyfin</span><span>demo</span></button></div></section>`;
+}
+function search(q = '') {
+  const ql = q.toLowerCase(); const hits = T.filter(x => (x.t + ' ' + (x.cast || '') + ' ' + (x.by || '')).toLowerCase().includes(ql));
+  const res = hits.map(x => `<div class="logrow" role="button" tabindex="0" data-open="${x.id}">${thumb(x)}<span class="meta"><span style="font-weight:600">${esc(x.t)}</span><span class="s">${x.type === 'show' ? 'Serie · ' + x.years : 'Film · ' + x.year} · ${x.lib ? 'i biblioteket' : x.avail ? STATUS[x.avail].toLowerCase() : 'kan begäras'}</span></span></div>`).join('');
+  if (!$('#overlay .search')) {
+    $('#overlay').innerHTML = `<div class="search" role="dialog" aria-label="Sök"><div class="sbar"><label for="q" style="position:absolute;left:-9999px">Sök</label><input id="q" type="search" placeholder="Film, serie eller person" autocomplete="off"><button type="button" data-act="close">Avbryt</button></div><div id="hits"></div></div>`;
+    const inp = $('#q'); inp.focus(); inp.oninput = () => search(inp.value);
+  }
+  $('#hits').innerHTML = res || '<p class="empty">Inga träffar i biblioteket.</p>';
+}
+
+function render() {
+  const v = $('#tabview'); const st = v.scrollTop;
+  v.innerHTML = ui.tab === 'tonight' ? viewTonight() : ui.tab === 'explore' ? viewExplore() : ui.tab === 'shelf' ? viewShelf() : viewDiary();
+  v.scrollTop = st;
+  $('#tabbar').innerHTML = [['tonight', 'Ikväll'], ['explore', 'Utforska'], ['shelf', 'Hyllan'], ['diary', 'Dagbok']].map(([k, l]) => `<button type="button" data-tab="${k}" ${ui.tab === k ? 'aria-current="page"' : ''}>${l}</button>`).join('');
+  const tv = $('#titleview');
+  if (ui.title) {
+    const x = byId(ui.title); const ts = tv.scrollTop; tv.innerHTML = viewTitle(x); tv.scrollTop = ts;
+    let f = $('#tfoot'); if (!f) { f = document.createElement('div'); f.id = 'tfoot'; f.className = 'tfoot'; $('#phone').appendChild(f); }
+    f.innerHTML = footBtn(x);
+    requestAnimationFrame(() => { tv.classList.add('in'); f.classList.add('in'); });
+    tv.setAttribute('aria-hidden', 'false'); $('#tabbar').classList.add('hide');
+  } else {
+    tv.classList.remove('in'); tv.setAttribute('aria-hidden', 'true'); $('#tfoot')?.classList.remove('in'); $('#tabbar').classList.remove('hide');
+  }
+}
+function open(id) { ui.title = id; ui.season = null; ui.showSrc = false; $('#overlay').innerHTML = ''; $('#titleview').scrollTop = 0; render(); }
+function addSeen(x, src) {
+  const t = new Date();
+  if (x.type === 'movie') { x.want = false; log.push({ id: x.id, d: t }); return 'Film'; }
+  const n = nextEp(x); if (!n) return null; n.e.seen = true; log.push({ id: x.id, s: n.se.n, e: n.e.n, d: t }); return `S${n.se.n} · A${n.e.n}`;
+}
+function simulate() {
+  $('#overlay').innerHTML = '';
+  const x = byId('andor'); const n = nextEp(x);
+  if (n) { // jump to finale so the season-rating prompt shows up
+    while (nextEp(x) && nextEp(x).e.n < 12) addSeen(x);
+    addSeen(x); ui.skipped = ui.skipped.filter(k => k !== 'andor'); x.mine = undefined;
+    toast('Synkat från Jellyfin: Andor S2 · A10–A12');
+  } else { const m = byId('elvis'); addSeen(m); toast('Synkat från Jellyfin: Elvis'); }
+  ui.tab = 'tonight'; ui.title = null; ui.enter = true; $('#tabview').scrollTop = 0; render();
+}
+
+const phone = $('#phone');
+let suppressClick = false;
+document.addEventListener('click', e => {
+  if (suppressClick) { suppressClick = false; e.preventDefault(); return; }
+  const t = e.target.closest('[data-tab],[data-act],[data-open],[data-seg],[data-poster],[data-day],[data-rate],[data-season],[data-opt],#simulate'); if (!t) return;
+  const d = t.dataset;
+  if (t.id === 'simulate' || d.act === 'simulate') simulate();
+  else if (d.tab) { ui.tab = d.tab; ui.title = null; $('#tabview').scrollTop = 0; render(); }
+  else if (d.seg) { ui.seg = d.seg; render(); }
+  else if (d.poster) open(d.poster);
+  else if (d.open) open(d.open);
+  else if (d.day) { ui.pickDay = ui.pickDay === +d.day ? null : +d.day; render(); }
+  else if (d.season) { ui.season = +d.season; render(); }
+  else if (d.rate) {
+    const x = byId(d.id); const prev = x.mine; x.mine = +d.rate; $('#overlay').innerHTML = '';
+    toast(`${x.t}: ★ ${x.mine}`, () => { x.mine = prev; });
+    const h = t.closest('#hero'); if (h) { h.classList.add('leave'); ui.enter = true; setTimeout(render, 330); } else render();
+  }
+  else if (d.act === 'skip') { ui.skipped.push(d.id); $('#hero').classList.add('leave'); ui.enter = true; setTimeout(render, 330); }
+  else if (d.act === 'want') { const x = byId(d.id); x.want = !x.want; $('#overlay').innerHTML = ''; toast(x.want ? `${x.t} tillagd i Att se` : `${x.t} borttagen från Att se`); render(); }
+  else if (d.act === 'manual') { const x = byId(d.id); const l = addSeen(x); if (l) { toast(`${x.t} ${l === 'Film' ? '' : l} markerad som sedd`); render(); } }
+  else if (d.opt) { ui.reqOpt = d.opt; sheetRequest(byId($('#overlay [data-act=confirmreq]').dataset.id)); }
+  else if (d.act === 'request') sheetRequest(byId(d.id));
+  else if (d.act === 'confirmreq') { const x = byId(d.id); $('#overlay').innerHTML = '';
+    if (x.release) { x.avail = 'req'; toast(`${x.t} begärd – hämtas vid release`); render(); }
+    else { toast(`${x.t} begärd`); simulateDownload(x); } }
+  else if (d.act === 'unrequest') { const x = byId(d.id); x.avail = null; toast(`Begäran för ${x.t} borttagen`); render(); }
+  else if (d.act === 'notint') { ui.notint.push(d.id); $('#overlay').innerHTML = ''; const was = ui.title; ui.title = null; toast(`Du får färre förslag som ${byId(d.id).t}`, () => { ui.notint = ui.notint.filter(k => k !== d.id); }); render(); }
+  else if (d.act === 'back') { ui.title = null; render(); }
+  else if (d.act === 'src') { ui.showSrc = !ui.showSrc; render(); }
+  else if (d.act === 'rate') sheetRate(byId(d.id));
+  else if (d.act === 'account') sheetAccount();
+  else if (d.act === 'sort') { ui.sort = { seen: 'az', az: 'mine', mine: 'seen' }[ui.sort]; render(); }
+  else if (d.act === 'allDays') { ui.pickDay = null; render(); }
+  else if (d.act === 'search') search();
+  else if (d.act === 'close') $('#overlay').innerHTML = '';
+});
+phone.addEventListener('keydown', e => {
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[role=button][data-open]')) { e.preventDefault(); open(e.target.dataset.open); }
+  if (e.key === 'Escape') { if ($('#overlay').innerHTML) $('#overlay').innerHTML = ''; else if (ui.title) { ui.title = null; render(); } }
+});
+
+// swipe a Fortsätt row to the left → hide; long-press a poster → sheet
+let drag = null, pressTimer = null;
+phone.addEventListener('pointerdown', e => {
+  const row = e.target.closest('.row');
+  if (row) drag = { row, x: e.clientX, y: e.clientY, dx: 0, on: false };
+  const p = e.target.closest('[data-poster]');
+  if (p) { const id = p.dataset.poster; p._start = [e.clientX, e.clientY];
+    pressTimer = setTimeout(() => { pressTimer = null; suppressClick = true; navigator.vibrate?.(10); sheetRate(byId(id)); }, 450); }
+});
+phone.addEventListener('pointermove', e => {
+  if (pressTimer) { const p = e.target.closest('[data-poster]'); if (!p || Math.hypot(e.clientX - p._start[0], e.clientY - p._start[1]) > 8) { clearTimeout(pressTimer); pressTimer = null; } }
+  if (!drag) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if (!drag.on) { if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { drag = null; return; } if (dx < -10) { drag.on = true; drag.row.classList.add('drag'); drag.row.setPointerCapture(e.pointerId); } else return; }
+  drag.dx = Math.min(0, dx); drag.row.querySelector('.over').style.transform = `translateX(${drag.dx}px)`;
+});
+const endDrag = () => {
+  clearTimeout(pressTimer); pressTimer = null;
+  if (!drag) return; const { row, dx, on } = drag; drag = null; if (!on) return;
+  row.classList.remove('drag'); const over = row.querySelector('.over'); suppressClick = true; setTimeout(() => suppressClick = false, 50);
+  if (dx < -110) { over.style.transform = 'translateX(-100%)'; const id = row.dataset.id; setTimeout(() => { ui.hidden.push(id); toast(`${byId(id).t} dold från Fortsätt`, () => { ui.hidden = ui.hidden.filter(k => k !== id); }); render(); }, 220); }
+  else over.style.transform = '';
+};
+phone.addEventListener('pointerup', endDrag); phone.addEventListener('pointercancel', endDrag);
+phone.addEventListener('contextmenu', e => { if (e.target.closest('[data-poster]')) e.preventDefault(); });
+
+render();
+}
+</script>
+</body>
+</html>

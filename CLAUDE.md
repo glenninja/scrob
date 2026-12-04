@@ -1,0 +1,59 @@
+# CLAUDE.md – glenninja/scrob, grenen `mobil`
+
+Den här filen ger Claude Code sammanhang och finns bara på grenen `mobil` i forken.
+Ägaren heter Jacob (GitHub: glenninja). Skriv till honom på svenska.
+
+## Vad grenen är till för
+`mobil` är ett nytt gränssnitt för Scrob, byggt för en enda användare på **iPhone i Safari**. Det ska ersätta
+både dagens Scrob-gränssnitt och Seerr. Kraven står i `docs/mobil/KRAVLISTA.md`; läs den först.
+Originalet ligger i Claude Docs: https://claude.ai/artifact/SJzCw3qCiYVJSadT2gz5gS
+`docs/mobil/prototyp.html` är en klickbar prototyp och visar riktning och interaktioner (temat "Biograf").
+Den är ingen färdig design.
+
+## Hårda regler
+- **Ändringar görs bara i forken glenninja/scrob.** Pusha aldrig till ellite/scrob, öppna inga PR:er där och skriv inga issues eller kommentarer där.
+- `main` är en ren spegel av upstream. `glenn` är den befintliga anpassningen och driver dagens testinstans; rör den inte härifrån.
+  Arbetet sker på `mobil`.
+- Committa som `glenninja <glenninja@users.noreply.github.com>`:
+  `git -c user.name="glenninja" -c user.email="glenninja@users.noreply.github.com" commit ...`
+- Före varje push måste `npm run build` och `npm test` gå igenom i `frontend/`.
+- Skapa inga egna Alembic-migrationer, eftersom de krockar med upstreams kedja. Lagra inställningar i `user_settings.preferences` (JSONB).
+- `CLAUDE.md` står i upstreams `.gitignore`. Lägg till den med `git add -f CLAUDE.md`.
+
+## Stack
+Frontend är Astro SSR (Node-adapter) med Tailwind v4 i `frontend/`. Backend är FastAPI, SQLAlchemy och Alembic i `backend/`, med Postgres.
+Omnibus-avbilden (`Dockerfile.omnibus`) innehåller en inbäddad Postgres 17.
+
+## Föreslagen uppbyggnad (bekräfta med Jacob i fas 0)
+- Bygg det nya gränssnittet i samma Astro-app, med egen layout och egna sidor i fork-egna filer.
+  Exempel: `frontend/src/mobil/` för komponenter och `frontend/src/pages/m/` (eller som ersättning för startsidan) för sidor.
+  Då återanvänds inloggning, `/api/proxy` och `src/lib/api.ts`, och konflikterna med upstream blir få.
+- Ny backend läggs i egna routrar, till exempel `backend/routers/mobil_*.py`. Upstream-filer får bara en rad var för att koppla in dem.
+- Den nya testavbilden får en egen workflow, till exempel `.github/workflows/mobil-image.yml` med taggen `mobil-omnibus`.
+  Den ska köras på en egen testcontainer bredvid `scrob-test`, med en annan port.
+
+## Arbetsordning
+Följ faserna i kravlistan. **Börja med fas 0 (grund) och fas 1 (Hem).**
+Hem ska formas efter Jacobs behov, så visa ett förslag och vänta på svar innan större delar byggs.
+Hem består av betygsfrågan "Nyss sett", Fortsätt och Att se. Ta reda på vilka befintliga API:er som täcker detta,
+till exempel next-up, hide, watchlist, history och ratings, och vad som saknas.
+
+## Designbeslut Jacob har tagit
+- iPhone i Safari är det enda som räknas. Datorn behöver inte stödjas.
+- Allt sett synkas från Jellyfin och Infuse, så appen ska inte be om "har sett". Den frågar om betyg: 1–10 hela stjärnor, för filmer och säsonger.
+- Fyra flikar: Hem (start), Utforska, Hyllan och Historik. Allt gränssnitt är på svenska.
+- Utforska ska ge en wow-känsla och ersätta Seerr: begäran med val av kvalitet och säsonger till Radarr och Sonarr.
+- Hyllan visar små affischer, fyra per rad, utan text.
+- Pushnotis när något jag begärt eller lagt i Att se har laddats ner.
+- Tre mörka teman att välja mellan: Biograf, Streaming och Scrob.
+
+## Testinstanser på NAS:en (ZimaOS, 10.1.0.10)
+- Den stabila instansen är containern `scrob` (bellamy/scrob:latest-omnibus). **Rör den inte.**
+- `scrob-test` på port 7340 kör `ghcr.io/glenninja/scrob:glenn-omnibus` och hör till grenen `glenn`.
+- Uppdatera en instans så här, eftersom `docker restart` inte räcker: `docker pull <image> && sudo docker compose -f <compose-fil> up -d`.
+
+## Visuell kontroll lokalt
+- Starta `npx astro dev --port <n> --host 127.0.0.1` i `frontend/`. Den startar ibland inte; byt port och försök igen.
+- Inloggade sidor behöver en mock-backend. Cookien `token=x` loggar in.
+- Lägg tillfälliga sidor som `src/pages/zz-preview-*.astro` och ta bort dem innan commit.
+- Ta skärmdumpar med Playwright i 390 px (`is_mobile`, `has_touch`), till exempel iPhone 15 i Safari.
