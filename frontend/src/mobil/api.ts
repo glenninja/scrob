@@ -17,20 +17,34 @@ export interface NyssSett {
   betyg_for: Record<string, string | number | null>;
 }
 
+export type Leverans = "jellyfin" | "laddas" | "saknas";
+
+/** En rad i Fortsätt: en serie med nästa avsnitt, eller en påbörjad film. */
 export interface Fortsatt {
-  show_id: number;
-  show_tmdb_id: number | null;
+  typ: "serie" | "film";
+  tmdb_id: number | null;
   titel: string;
-  avsnitt_titel: string | null;
-  sasong: number | null;
-  avsnitt: number | null;
-  antal_i_sasong: number | null;
-  avsnitt_kvar: number | null;
   affisch: string | null;
-  bild: string | null;
+  bakgrund: string | null;
+  senast: string | null;
+  ny?: boolean;
+  status?: Leverans;
+  // serie
+  show_id?: number;
+  show_tmdb_id?: number | null;
+  avsnitt_titel?: string | null;
+  sasong?: number | null;
+  avsnitt?: number | null;
+  antal_i_sasong?: number | null;
+  avsnitt_kvar?: number | null;
+  bild?: string | null;
+  // film
+  procent?: number;
+  kvar_min?: number | null;
 }
 
-export interface AttSe {
+/** Redo att se: det i Att se som finns i Jellyfin. */
+export interface Redo {
   list_item_id: number;
   media_id: number;
   typ: "film" | "serie";
@@ -39,14 +53,20 @@ export interface AttSe {
   titel: string;
   ar: number | null;
   affisch: string | null;
+  ny: boolean;
 }
 
+/** Nytt sen sist: släppt av det som bevakas i Sonarr och Radarr. */
 export interface Nytt {
   typ: "film" | "serie";
-  tmdb_id: number;
+  tmdb_id: number | null;
+  tvdb_id: number | null;
   titel: string;
   affisch: string | null;
   text: string;
+  status: Leverans;
+  ny: boolean;
+  datum: string | null;
 }
 
 export interface Kommer {
@@ -61,12 +81,17 @@ export interface Kommer {
   antal: number;
 }
 
+export type HemDel = "nytt" | "fortsatt" | "redo" | "kommer";
+
 export interface Hem {
   nyss_sett: NyssSett[];
-  fortsatt: Fortsatt[];
-  att_se: { list_id: number | null; poster: AttSe[] };
   nytt: Nytt[];
+  fortsatt: Fortsatt[];
+  redo: Redo[];
   kommer: Kommer[];
+  ordning: HemDel[];
+  sen_sist: string | null;
+  kallor: { sonarr: boolean; radarr: boolean };
 }
 
 export type Typ = "film" | "serie";

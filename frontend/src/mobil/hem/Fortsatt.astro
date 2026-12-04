@@ -1,70 +1,188 @@
 ---
-// H2: serier med nästa avsnitt. Svep åt vänster för att dölja (klient.ts).
+// Fortsätt: serier och påbörjade filmer som setts de senaste två veckorna,
+// senast sedda först. Den senaste får ett stort kort; resten blir rader.
+// Serierader kan svepas åt vänster för att dölja (klient.ts). Det som inte
+// setts på två veckor försvinner av sig självt och kommer tillbaka när man
+// ser något igen.
 import type { Fortsatt } from "../api";
 import { arMobil, bild, titelLank } from "../api";
-import { avsnittText, forlopp, kvarText } from "../format";
+import { avsnittText, forlopp, kvarText, langdText } from "../format";
 
 interface Props { rader: Fortsatt[] }
 const { rader } = Astro.props;
+const [forsta, ...ovriga] = rader;
+const LEVERANS = { jellyfin: "", laddas: "Laddas ner", saknas: "Saknas än" } as const;
+
+function info(r: Fortsatt) {
+  const film = r.typ === "film";
+  const andel = film ? (r.procent ?? 0) : forlopp(r.avsnitt ?? null, r.antal_i_sasong ?? null);
+  return {
+    lank: titelLank(r.typ, r.tmdb_id),
+    rad: film ? "Film" : avsnittText(r.sasong ?? null, r.avsnitt ?? null, r.avsnitt_titel),
+    kvar: film ? (r.kvar_min ? `${langdText(r.kvar_min)} kvar` : "") : kvarText(r.avsnitt ?? null, r.antal_i_sasong ?? null),
+    andel,
+    visaForlopp: film ? (r.procent ?? 0) > 0 : !!r.antal_i_sasong,
+    leverans: r.status ? LEVERANS[r.status] : "",
+  };
+}
+const f = forsta ? info(forsta) : null;
+const storBild = forsta ? bild(forsta.typ === "film" ? forsta.bakgrund : (forsta.bild ?? forsta.bakgrund), "w780") : null;
 ---
+{forsta && f && (
 <section class="fortsatt" aria-labelledby="fortsatt-rubrik">
-  <div class="rad-rubrik">
-    <h2 id="fortsatt-rubrik" class="serif">Fortsätt</h2>
-  </div>
-  {rader.length === 0 ? (
-    <p class="tomt">Inget på gång. Serier du börjar titta på i Jellyfin eller Infuse hamnar här.</p>
-  ) : (
+  <h2 id="fortsatt-rubrik" class="serif">Fortsätt</h2>
+
+  <a class="stor" href={f.lank ?? undefined} data-astro-reload={!arMobil(f.lank) || undefined}>
+    <span class="stor-bild">
+      {storBild && <img src={storBild} alt="" decoding="async" fetchpriority="high" />}
+      {(forsta.ny || f.leverans) && (
+        <span class="markor">{forsta.ny && <span class="ny">Nytt avsnitt</span>}{f.leverans && <span class="lev">{f.leverans}</span>}</span>
+      )}
+    </span>
+    <span class="stor-text">
+      <span class="stor-titel serif">{forsta.titel}</span>
+      <span class="stor-rad">{f.rad}</span>
+      {f.visaForlopp && (
+        <span class="prog-rad">
+          <span class="prog" aria-hidden="true"><span style={`width:${Math.round(f.andel * 100)}%`} /></span>
+          <span class="av">{f.kvar}</span>
+        </span>
+      )}
+    </span>
+  </a>
+
+  {ovriga.length > 0 && (
     <ul class="lista" data-fortsatt>
-      {rader.map((r) => {
-        const lank = titelLank("serie", r.show_tmdb_id);
-        const p = forlopp(r.avsnitt, r.antal_i_sasong);
+      {ovriga.map((r) => {
+        const i = info(r);
+        const serie = r.typ === "serie";
         return (
-          <li class="rad" data-rad data-show-id={r.show_id} data-namn={r.titel}>
-            <div class="under" aria-hidden="true">Dölj</div>
-            <a class="over" href={lank ?? undefined} data-astro-reload={!arMobil(lank) || undefined}>
+          <li class="rad" data-rad={serie || undefined} data-show-id={r.show_id} data-namn={r.titel}>
+            {serie && <div class="under" aria-hidden="true">Dölj</div>}
+            <a class="over" href={i.lank ?? undefined} data-astro-reload={!arMobil(i.lank) || undefined}>
               <span class="tumme">
                 {r.affisch && <img src={bild(r.affisch, "w185")} alt="" loading="lazy" decoding="async" width="46" height="69" />}
               </span>
               <span class="meta">
-                <span class="t">{r.titel}</span>
-                <span class="s">{avsnittText(r.sasong, r.avsnitt, r.avsnitt_titel)}</span>
-                {r.antal_i_sasong ? (
+                <span class="t">{r.ny && <span class="prick" aria-label="Nytt avsnitt" />}{r.titel}</span>
+                <span class="s">{i.rad}</span>
+                {(i.visaForlopp || i.leverans) && (
                   <span class="prog-rad">
-                    <span class="prog" role="progressbar" aria-label={`Säsong ${r.sasong}`} aria-valuemin="0" aria-valuemax={r.antal_i_sasong} aria-valuenow={(r.avsnitt ?? 1) - 1}>
-                      <span style={`width:${Math.round(p * 100)}%`} />
-                    </span>
-                    <span class="av">{kvarText(r.avsnitt, r.antal_i_sasong)}</span>
+                    <span class="prog" aria-hidden="true"><span style={`width:${Math.round(i.andel * 100)}%`} /></span>
+                    <span class:list={["av", { lev: !!i.leverans }]}>{i.leverans || i.kvar}</span>
                   </span>
-                ) : null}
+                )}
               </span>
             </a>
-            <button type="button" class="visuellt-dold" data-dolj>Dölj {r.titel} från Fortsätt</button>
+            {serie && <button type="button" class="visuellt-dold" data-dolj>Dölj {r.titel} från Fortsätt</button>}
           </li>
         );
       })}
     </ul>
   )}
 </section>
+)}
 
 <style>
   .fortsatt {
     margin-bottom: 30px;
   }
-  .rad-rubrik {
-    margin-bottom: 4px;
-  }
   h2 {
-    margin: 0;
+    margin: 0 0 12px;
     font-size: 28px;
     line-height: 1.1;
   }
-  .tomt {
-    margin: 8px 0 0;
+  .stor {
+    display: block;
+    border-radius: var(--radie-l);
+    overflow: hidden;
+    background: var(--yta);
+    transition: transform 0.15s var(--ease-ut);
+  }
+  .stor:active {
+    transform: scale(0.985);
+  }
+  .stor-bild {
+    position: relative;
+    display: block;
+    aspect-ratio: 16 / 9;
+    background: var(--yta-2);
+  }
+  .stor-bild img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .stor-bild::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, rgba(var(--bg-rgb), 0) 55%, var(--yta) 100%);
+  }
+  .markor {
+    position: absolute;
+    z-index: 1;
+    top: 12px;
+    left: 12px;
+    display: flex;
+    gap: 6px;
+  }
+  .ny,
+  .markor .lev {
+    padding: 4px 9px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 700;
+  }
+  .ny {
+    background: var(--accent);
+    color: var(--accent-text);
+  }
+  .av.lev {
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .markor .lev {
+    background: rgba(var(--bg-rgb), 0.72);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+  }
+  .stor-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 2px 18px 16px;
+  }
+  .stor-titel {
+    font-size: 30px;
+    line-height: 1.05;
+    text-wrap: balance;
+  }
+  .stor-rad {
+    margin-top: 4px;
+    font-size: 15px;
     color: var(--text-2);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .stor .prog-rad {
+    margin-top: 10px;
+  }
+  .prick {
+    flex: none;
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    margin-right: 7px;
+    border-radius: 50%;
+    background: var(--accent);
+    vertical-align: middle;
   }
   .lista {
     list-style: none;
-    margin: 0 calc(-1 * var(--sida-x));
+    margin: 6px calc(-1 * var(--sida-x)) 0;
     padding: 0;
   }
   .rad {

@@ -1,13 +1,15 @@
 ---
-// Scrob Mobil – Hem (startfliken): Nyss sett, Fortsätt, Nytt i Jellyfin, Att se och Kommer snart.
+// Scrob Mobil – Hem (startfliken). Betygsfrågan ligger alltid överst. Resten
+// (Nytt sen sist, Fortsätt, Redo att se och Kommer snart) kommer i den ordning
+// backend räknat fram: delen med mest nytt sedan förra besöket först.
 import MobilLayout from "../../mobil/MobilLayout.astro";
 import SidHuvud from "../../mobil/SidHuvud.astro";
 import NyssSett from "../../mobil/hem/NyssSett.astro";
+import NyttSenSist from "../../mobil/hem/NyttSenSist.astro";
 import Fortsatt from "../../mobil/hem/Fortsatt.astro";
-import AttSe from "../../mobil/hem/AttSe.astro";
-import Nytt from "../../mobil/hem/Nytt.astro";
+import RedoAttSe from "../../mobil/hem/RedoAttSe.astro";
 import KommerSnart from "../../mobil/hem/KommerSnart.astro";
-import { hamtaHem, type Hem } from "../../mobil/api";
+import { hamtaHem, type Hem, type HemDel } from "../../mobil/api";
 import { dagOchTid } from "../../mobil/format";
 
 let hem: Hem | null = null;
@@ -16,16 +18,21 @@ try {
 } catch (e) {
   console.error("[mobil] Hem kunde inte hämtas:", e);
 }
+const ordning: HemDel[] = hem?.ordning?.length ? hem.ordning : ["nytt", "fortsatt", "redo", "kommer"];
+// Inget att betygsätta, inget nytt och inget på gång: Redo att se står ensam.
+const lugnt = !!hem && !hem.nyss_sett.length && !hem.nytt.length && !hem.fortsatt.length;
 ---
 <MobilLayout titel="Hem">
   <SidHuvud titel="Hem" overrad={dagOchTid()} />
   {hem ? (
     <>
       <NyssSett ko={hem.nyss_sett} />
-      <Fortsatt rader={hem.fortsatt} />
-      <Nytt kort={hem.nytt ?? []} />
-      <AttSe poster={hem.att_se.poster} />
-      <KommerSnart kort={hem.kommer ?? []} />
+      {ordning.map((del) =>
+        del === "nytt" ? <NyttSenSist kort={hem.nytt} /> :
+        del === "fortsatt" ? <Fortsatt rader={hem.fortsatt} /> :
+        del === "redo" ? <RedoAttSe poster={hem.redo} ensam={lugnt} /> :
+        <KommerSnart kort={hem.kommer} />
+      )}
     </>
   ) : (
     <section class="fel" role="alert">

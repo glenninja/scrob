@@ -2,21 +2,22 @@
 
 Ett samlat anrop för startfliken, så att sidan bara behöver en förfrågan:
 
-- nyss_sett: betygskön (H1, R3). Filmer och hela säsonger som setts klart den
-  senaste veckan och saknar betyg, senast sett först. Säsonger räknas bara när
-  hela säsongen har sänts och alla dess avsnitt är sedda.
-- fortsatt: Next Up (H2) med antal avsnitt i säsongen, för förloppet.
-- att_se: Att se-listan (H3), senast tillagt först.
-- nytt: det som senast kommit in i Jellyfin och inte är sett (H4). Avsnitt av
-  samma serie blir ett kort.
-- kommer: kommande avsnitt och premiärer för serier jag följer (H5), ur
-  Scrobs kalender. Bara cachen används, så Hem aldrig väntar på TMDB.
+- nyss_sett: betygskön (H1, R3), alltid överst. Filmer och hela säsonger som
+  setts klart den senaste veckan och saknar betyg.
+- nytt: Nytt sen sist. Det som släppts de senaste två veckorna av det som
+  bevakas i Sonarr och Radarr, med status (jellyfin/laddas/saknas). Utan
+  Sonarr/Radarr: nya avsnitt i Jellyfin av serier jag sett och filmer ur Att se.
+- fortsatt: serier och påbörjade filmer som setts de senaste två veckorna.
+- redo: det i Att se som finns i Jellyfin.
+- kommer: kommande avsnitt den närmaste veckan, ur Scrobs kalendercache.
+- ordning: delarna ovan (utom nyss_sett) med flest nya saker sedan förra
+  besöket först. sen_sist är förra besöket; det sparas i preferences.
 
 Överhoppade titlar sparas i user_settings.preferences["mobil"]["betyg_hoppa"],
 så att inga egna migrationer behövs. Själva betyget sätts med POST /ratings.
 """
 
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -34,6 +35,7 @@ from db import get_db
 from dependencies import get_current_user_or_api_key
 from models.base import MediaType
 from models.events import WatchEvent
+from models.collection import Collection
 from models.lists import ListItem
 from models.media import Media
 from models.ratings import Rating
@@ -45,6 +47,10 @@ router = APIRouter()
 NYSS_SETT_DAGAR = 7
 MAX_HOPPADE = 500
 MAX_ATT_SE = 40
+AKTIV_DAGAR = 14      # Fortsätt: sett något de senaste två veckorna
+NYTT_DAGAR = 14       # Nytt sen sist: släppt de senaste två veckorna
+KOMMER_DAGAR = 7      # Kommer snart: den närmaste veckan
+SESSION_MINUTER = 30  # besök inom en halvtimme räknas som samma besök
 
 
 # ── Ren logik (testas i tests/test_mobil_hem.py) ──────────────────────────────
@@ -89,44 +95,6 @@ def sortera_ko(poster: list[dict], hoppade: set[str]) -> list[dict]:
     )
 
 
-def gruppera_nytt(poster: list[dict], max_antal: int = 12) -> list[dict]:
-    """H4: nyligen tillagt i ordning; avsnitt av samma serie slås ihop."""
-    ut: list[dict] = []
-    serier: dict[int, dict] = {}
-    for p in poster:
-        if p.get("watched"):
-            continue
-        if p.get("type") == "episode":
-            sid = p.get("show_tmdb_id")
-            if not sid:
-                continue
-            if sid in serier:
-                serier[sid]["antal"] += 1
-                continue
-            kort = {
-                "typ": "serie", "tmdb_id": sid, "titel": p.get("show_title") or "",
-                "affisch": p.get("show_poster_path") or p.get("poster_path"),
-                "sasong": p.get("season_number"), "avsnitt": p.get("episode_number"), "antal": 1,
-            }
-            serier[sid] = kort
-        elif p.get("type") == "movie" and p.get("tmdb_id"):
-            kort = {
-                "typ": "film", "tmdb_id": p["tmdb_id"], "titel": p.get("title") or "",
-                "affisch": p.get("poster_path"), "ar": _ar(p.get("release_date")),
-            }
-        else:
-            continue
-        ut.append(kort)
-        if len(ut) >= max_antal:
-            break
-    for k in ut:
-        if k["typ"] == "serie":
-            k["text"] = f"{k['antal']} nya avsnitt" if k["antal"] > 1 else f"Säsong {k['sasong']}, avsnitt {k['avsnitt']}"
-        else:
-            k["text"] = f"Film från {k['ar']}" if k.get("ar") else "Film"
-    return ut
-
-
 def kommande(poster: list[dict], idag: date, max_antal: int = 10) -> list[dict]:
     """H5: första kommande avsnittet per serie, i datumordning."""
     per_serie: dict = {}
@@ -144,6 +112,153 @@ def kommande(poster: list[dict], idag: date, max_antal: int = 10) -> list[dict]:
             "avsnitt": e.get("episode_number"), "premiar": e.get("episode_number") == 1, "antal": 1,
         }
     return list(per_serie.values())[:max_antal]
+
+
+def tolka_tid(varde) -> datetime | None:
+    """ISO-tid (med eller utan Z/offset) eller datetime → naiv UTC."""
+    if isinstance(varde, datetime):
+        d = varde
+    elif isinstance(varde, str) and varde:
+        try:
+            d = datetime.fromisoformat(varde.replace("Z", "+00:00"))
+        except ValueError:
+            return None
+    else:
+        return None
+    if d.tzinfo is not None:
+        d = d.astimezone(timezone.utc).replace(tzinfo=None)
+    return d
+
+
+def sen_sist(mobil: dict, nu: datetime) -> tuple[datetime | None, dict]:
+    """När Hem senast öppnades, sett från det här besöket.
+
+    Ett besök som kommer inom SESSION_MINUTER från förra räknas till samma
+    session, så att Nytt-prickarna inte försvinner när man går in på en titel
+    och tillbaka. Returnerar (jämförelsetid, nya värden att spara).
+    """
+    forra = tolka_tid(mobil.get("hem_forra"))
+    senast = tolka_tid(mobil.get("hem_senast"))
+    if senast and nu - senast < timedelta(minutes=SESSION_MINUTER):
+        jamfor = forra
+    else:
+        jamfor = senast
+    return jamfor, {"hem_forra": jamfor.isoformat() if jamfor else None, "hem_senast": nu.isoformat()}
+
+
+def aktiva(next_up: list[dict], nu: datetime, dagar: int = AKTIV_DAGAR) -> list[dict]:
+    """Serier där något setts de senaste `dagar` dagarna."""
+    grans = nu - timedelta(days=dagar)
+    return [p for p in next_up if (t := tolka_tid(p.get("last_watched_at"))) and t >= grans]
+
+
+def _poster_url(bilder: list[dict] | None) -> str | None:
+    for b in bilder or []:
+        if b.get("coverType") == "poster":
+            return b.get("remoteUrl") or b.get("url")
+    return None
+
+
+def _ar_ny(tid: datetime | None, jamfor: datetime | None) -> bool:
+    # Första besöket (ingen jämförelsetid) märker ingenting som nytt.
+    return bool(tid and jamfor and tid > jamfor)
+
+
+def nytt_fran_sonarr(avsnitt: list[dict], laddas: set[int], sedda: set[tuple], jamfor: datetime | None) -> list[dict]:
+    """Sända avsnitt av bevakade serier, ihopslagna per serie.
+
+    sedda innehåller ("tmdb", id, säsong, avsnitt) och ("tvdb", id, säsong, avsnitt).
+    """
+    per_serie: dict = {}
+    for e in sorted(avsnitt, key=lambda e: (e.get("seasonNumber") or 0, e.get("episodeNumber") or 0)):
+        s, a = e.get("seasonNumber"), e.get("episodeNumber")
+        serie = e.get("series") or {}
+        tmdb, tvdb = serie.get("tmdbId") or None, serie.get("tvdbId") or None
+        if not s or a is None or not (tmdb or tvdb) or not e.get("monitored", True):
+            continue
+        if ("tmdb", tmdb, s, a) in sedda or ("tvdb", tvdb, s, a) in sedda:
+            continue
+        tid = tolka_tid(e.get("airDateUtc"))
+        nyckel = tmdb or f"tvdb{tvdb}"
+        kort = per_serie.get(nyckel)
+        if kort is None:
+            kort = per_serie[nyckel] = {
+                "typ": "serie", "tmdb_id": tmdb, "tvdb_id": tvdb, "titel": serie.get("title") or "",
+                "affisch": _poster_url(serie.get("images")), "sasong": s, "avsnitt": a, "antal": 0,
+                "tid": tid, "ny": False, "_fil": False, "_laddas": False,
+            }
+        kort["antal"] += 1
+        if tid and (kort["tid"] is None or tid > kort["tid"]):
+            kort["tid"] = tid
+        kort["ny"] = kort["ny"] or _ar_ny(tid, jamfor)
+        kort["_fil"] = kort["_fil"] or bool(e.get("hasFile"))
+        kort["_laddas"] = kort["_laddas"] or e.get("id") in laddas
+    ut = []
+    for k in per_serie.values():
+        fil, laddar = k.pop("_fil"), k.pop("_laddas")
+        k["status"] = "jellyfin" if fil else ("laddas" if laddar else "saknas")
+        k["text"] = f"{k['antal']} nya avsnitt" if k["antal"] > 1 else f"Säsong {k['sasong']}, avsnitt {k['avsnitt']}"
+        ut.append(k)
+    return ut
+
+
+def nytt_fran_radarr(
+    filmer: list[dict], laddas: set[int], sedda: set[int], jamfor: datetime | None, start: datetime, nu: datetime,
+) -> list[dict]:
+    """Bevakade filmer som släppts digitalt eller på skiva mellan start och nu."""
+    ut = []
+    for f in filmer:
+        tmdb = f.get("tmdbId")
+        if not tmdb or tmdb in sedda or not f.get("monitored", True):
+            continue
+        datum = [t for t in (tolka_tid(f.get("digitalRelease")), tolka_tid(f.get("physicalRelease"))) if t and start <= t <= nu]
+        if not datum:
+            continue
+        tid = min(datum)
+        status = "jellyfin" if f.get("hasFile") else ("laddas" if f.get("id") in laddas else "saknas")
+        ut.append({
+            "typ": "film", "tmdb_id": tmdb, "tvdb_id": None, "titel": f.get("title") or "",
+            "affisch": _poster_url(f.get("images")), "tid": tid, "ny": _ar_ny(tid, jamfor), "status": status,
+            "text": f"Film från {f['year']}" if f.get("year") else "Film",
+        })
+    return ut
+
+
+def ordna_nytt(kort: list[dict], max_antal: int = 12) -> list[dict]:
+    """Senast släppt först; tiden skickas som ISO-text."""
+    kort = sorted(kort, key=lambda k: k.get("tid") or datetime.min, reverse=True)[:max_antal]
+    for k in kort:
+        t = k.pop("tid", None)
+        k["datum"] = t.isoformat() if isinstance(t, datetime) else t
+    return kort
+
+
+def film_fortsatt(poster: list[dict], nu: datetime, dagar: int = AKTIV_DAGAR) -> list[dict]:
+    """Jellyfins påbörjade filmer → {tmdb_id, procent, kvar_min, senast}."""
+    from core.jellyfin import get_jellyfin_tmdb_id
+
+    grans = nu - timedelta(days=dagar)
+    ut = []
+    for p in poster:
+        tmdb = get_jellyfin_tmdb_id(p.get("ProviderIds") or {})
+        data = p.get("UserData") or {}
+        senast = tolka_tid(data.get("LastPlayedDate"))
+        langd, pos = p.get("RunTimeTicks") or 0, data.get("PlaybackPositionTicks") or 0
+        if not tmdb or not senast or senast < grans or langd <= 0:
+            continue
+        ut.append({
+            "tmdb_id": tmdb, "titel": p.get("Name") or "", "procent": min(1.0, pos / langd),
+            "kvar_min": max(1, round((langd - pos) / 600_000_000)), "senast": senast,
+        })
+    return ut
+
+
+DELAR = ("nytt", "fortsatt", "redo", "kommer")
+
+
+def smart_ordning(nya: dict[str, int]) -> list[str]:
+    """Delen med flest nya saker sedan sist först; vid lika gäller DELAR."""
+    return sorted(DELAR, key=lambda d: (-nya.get(d, 0), DELAR.index(d)))
 
 
 def _ar(datum: str | None) -> int | None:
@@ -319,12 +434,12 @@ async def _nyss_sett(db: AsyncSession, user_id: int, hoppade: set[str], lang: st
 
 # ── Fortsätt ─────────────────────────────────────────────────────────────────
 
-async def _fortsatt(db: AsyncSession, user: User) -> list[dict]:
+async def _fortsatt_serier(db: AsyncSession, user: User, nu: datetime) -> list[dict]:
     # Upstreams Next Up, anropad direkt så att dold/släppt/osänt hanteras där.
     from routers.history import get_next_up
 
     data = await get_next_up(db=db, current_user=user, limit=None, include_hidden=False)
-    poster = data.get("next_up", [])
+    poster = aktiva(data.get("next_up", []), nu)
     show_ids = list({p["show_id"] for p in poster if p.get("show_id")})
     shows = {}
     if show_ids:
@@ -334,8 +449,10 @@ async def _fortsatt(db: AsyncSession, user: User) -> list[dict]:
         show = shows.get(p.get("show_id"))
         sd = _sasongsdata(show, p.get("season_number")) if show else {}
         ut.append({
+            "typ": "serie",
             "show_id": p.get("show_id"),
             "show_tmdb_id": p.get("show_tmdb_id"),
+            "tmdb_id": p.get("show_tmdb_id"),
             "titel": p.get("show_title") or p.get("title"),
             "avsnitt_titel": p.get("title"),
             "sasong": p.get("season_number"),
@@ -344,60 +461,313 @@ async def _fortsatt(db: AsyncSession, user: User) -> list[dict]:
             "avsnitt_kvar": p.get("episodes_left"),
             "affisch": p.get("show_poster_path"),
             "bild": p.get("poster_path") or p.get("show_backdrop_path"),
+            "bakgrund": (show.backdrop_path if show else None) or p.get("show_backdrop_path"),
             "sands": p.get("release_date"),
+            "senast": tolka_tid(p.get("last_watched_at")),
         })
     return ut
 
 
-# ── Att se ───────────────────────────────────────────────────────────────────
+def _las_konfig(*kandidater, url: str, token: str):
+    """(url, token) från första inställningen som har båda, annars None.
+    Till skillnad från upstreams _effective_* krävs inte rotmapp och kvalitet,
+    eftersom Hem bara läser."""
+    for k in kandidater:
+        if k is not None and getattr(k, url, None) and getattr(k, token, None):
+            return getattr(k, url), getattr(k, token)
+    return None
 
-async def _att_se(db: AsyncSession, user_id: int, lang: str | None) -> dict:
-    lista = await get_watchlist(db, user_id)
-    if lista is None:
-        return {"list_id": None, "poster": []}
-    rader = (await db.execute(
-        select(ListItem)
-        .options(selectinload(ListItem.media).selectinload(Media.show))
-        .where(ListItem.list_id == lista.id)
-        .order_by(desc(ListItem.added_at))
-        .limit(MAX_ATT_SE)
-    )).scalars().all()
-    oversatt = await get_media_translations(db, [r.media_id for r in rader], lang) if lang else {}
-    poster = []
+
+async def _fortsatt_filmer(db: AsyncSession, user: User, nu: datetime, lang: str | None) -> list[dict]:
+    """Påbörjade filmer: Jellyfins Fortsätt titta, och Scrobs egna punkter
+    (från webhooks) för filmer Jellyfin inte känner till."""
+    from core import mobil_kallor
+    from models.connections import MediaServerConnection
+    from models.playback_progress import PlaybackProgress
+
+    filmer: dict[int, dict] = {}
+    conn = (await db.execute(
+        select(MediaServerConnection)
+        .where(MediaServerConnection.user_id == user.id, MediaServerConnection.type == "jellyfin")
+        .limit(1)
+    )).scalar_one_or_none()
+    if conn and conn.url and conn.token and conn.server_user_id:
+        for f in film_fortsatt(await mobil_kallor.jellyfin_paborjade(conn.url, conn.token, conn.server_user_id) or [], nu):
+            filmer[f["tmdb_id"]] = f
+
+    for p, m in (await db.execute(
+        select(PlaybackProgress, Media).join(Media, Media.id == PlaybackProgress.media_id)
+        .where(
+            PlaybackProgress.user_id == user.id,
+            Media.media_type == MediaType.movie,
+            PlaybackProgress.updated_at >= nu - timedelta(days=AKTIV_DAGAR),
+        )
+    )).all():
+        if m.tmdb_id and m.tmdb_id not in filmer:
+            kvar = round((m.runtime or 0) * (1 - (p.progress_percent or 0)))
+            filmer[m.tmdb_id] = {"tmdb_id": m.tmdb_id, "titel": m.title, "procent": p.progress_percent or 0,
+                                 "kvar_min": kvar or None, "senast": p.updated_at}
+    if not filmer:
+        return []
+
+    media = {m.tmdb_id: m for m in (await db.execute(
+        select(Media).where(Media.media_type == MediaType.movie, Media.tmdb_id.in_(list(filmer)))
+    )).scalars().all()}
+    oversatt = await get_media_translations(db, [m.id for m in media.values()], lang) if lang and media else {}
+    ut = []
+    for tmdb, f in filmer.items():
+        m = media.get(tmdb)
+        t = (oversatt.get(m.id) or {}) if m else {}
+        ut.append({
+            "typ": "film", "tmdb_id": tmdb,
+            "titel": t.get("title") or (m.title if m else f["titel"]),
+            "affisch": t.get("poster_path") or (m.poster_path if m else None),
+            "bakgrund": m.backdrop_path if m else None,
+            "procent": round(f["procent"], 3), "kvar_min": f["kvar_min"], "senast": f["senast"],
+        })
+    return ut
+
+
+async def _fortsatt(db: AsyncSession, user: User, nu: datetime, lang: str | None) -> list[dict]:
+    rader = await _fortsatt_serier(db, user, nu) + await _fortsatt_filmer(db, user, nu, lang)
+    rader.sort(key=lambda r: r.get("senast") or datetime.min, reverse=True)
     for r in rader:
+        r["senast"] = r["senast"].isoformat() if r.get("senast") else None
+    return rader
+
+
+# ── Nytt sen sist ────────────────────────────────────────────────────────────
+
+async def _sedda_avsnitt(db: AsyncSession, uid: int, tmdbs: set[int], tvdbs: set[int]) -> set[tuple]:
+    if not tmdbs and not tvdbs:
+        return set()
+    rader = (await db.execute(
+        select(Show.tmdb_id, Show.tvdb_id, Media.season_number, Media.episode_number)
+        .select_from(WatchEvent)
+        .join(Media, Media.id == WatchEvent.media_id)
+        .join(Show, Show.id == Media.show_id)
+        .where(
+            WatchEvent.user_id == uid,
+            WatchEvent.completed == True,  # noqa: E712
+            or_(Show.tmdb_id.in_(tmdbs or {0}), Show.tvdb_id.in_(tvdbs or {0})),
+        )
+        .distinct()
+    )).all()
+    sedda: set[tuple] = set()
+    for tmdb, tvdb, s, a in rader:
+        if tmdb:
+            sedda.add(("tmdb", tmdb, s, a))
+        if tvdb:
+            sedda.add(("tvdb", tvdb, s, a))
+    return sedda
+
+
+async def _sedda_filmer(db: AsyncSession, uid: int, tmdbs: set[int]) -> set[int]:
+    if not tmdbs:
+        return set()
+    return set((await db.execute(
+        select(Media.tmdb_id).join(WatchEvent, WatchEvent.media_id == Media.id)
+        .where(
+            WatchEvent.user_id == uid, WatchEvent.completed == True,  # noqa: E712
+            Media.media_type == MediaType.movie, Media.tmdb_id.in_(tmdbs),
+        )
+    )).scalars().all())
+
+
+async def _nytt_jellyfin(
+    db: AsyncSession, uid: int, start: datetime, jamfor: datetime | None, serier: bool, filmer: bool,
+) -> list[dict]:
+    """Reserv utan Sonarr/Radarr: nya avsnitt i Jellyfin av serier jag sett,
+    och filmer ur Att se som kommit in i Jellyfin."""
+    rader = (await db.execute(
+        select(Media, Show, func.max(Collection.added_at))
+        .join(Collection, Collection.media_id == Media.id)
+        .outerjoin(Show, Show.id == Media.show_id)
+        .where(Collection.user_id == uid, Collection.added_at >= start)
+        .group_by(Media.id, Show.id)
+    )).all()
+    if not rader:
+        return []
+    ids = [m.id for m, _, _ in rader]
+    sedda = set((await db.execute(
+        select(WatchEvent.media_id).where(
+            WatchEvent.user_id == uid, WatchEvent.completed == True, WatchEvent.media_id.in_(ids),  # noqa: E712
+        )
+    )).scalars().all())
+    show_ids = {s.id for _, s, _ in rader if s is not None}
+    foljda = set((await db.execute(
+        select(Media.show_id).join(WatchEvent, WatchEvent.media_id == Media.id)
+        .where(WatchEvent.user_id == uid, Media.show_id.in_(show_ids or {0}))
+        .distinct()
+    )).scalars().all())
+    lista = await get_watchlist(db, uid)
+    att_se = set()
+    if lista is not None:
+        att_se = set((await db.execute(
+            select(ListItem.media_id).where(ListItem.list_id == lista.id)
+        )).scalars().all())
+
+    per_serie: dict[int, dict] = {}
+    ut: list[dict] = []
+    for m, show, tillagd in sorted(rader, key=lambda r: (r[0].season_number or 0, r[0].episode_number or 0)):
+        if m.id in sedda:
+            continue
+        if m.media_type == MediaType.episode and serier and show is not None and show.id in foljda:
+            k = per_serie.get(show.id)
+            if k is None:
+                k = per_serie[show.id] = {
+                    "typ": "serie", "tmdb_id": show.tmdb_id, "tvdb_id": show.tvdb_id, "titel": show.title,
+                    "affisch": show.poster_path, "sasong": m.season_number, "avsnitt": m.episode_number,
+                    "antal": 0, "tid": None, "ny": False, "status": "jellyfin",
+                }
+                ut.append(k)
+            k["antal"] += 1
+            k["tid"] = max(filter(None, (k["tid"], tillagd)))
+            k["ny"] = k["ny"] or _ar_ny(tillagd, jamfor)
+        elif m.media_type == MediaType.movie and filmer and m.id in att_se and m.tmdb_id:
+            ut.append({
+                "typ": "film", "tmdb_id": m.tmdb_id, "tvdb_id": None, "titel": m.title, "affisch": m.poster_path,
+                "tid": tillagd, "ny": _ar_ny(tillagd, jamfor), "status": "jellyfin",
+                "text": f"Film från {_ar(m.release_date)}" if _ar(m.release_date) else "Film",
+            })
+    for k in per_serie.values():
+        k["text"] = f"{k['antal']} nya avsnitt" if k["antal"] > 1 else f"Säsong {k['sasong']}, avsnitt {k['avsnitt']}"
+    return ut
+
+
+async def _nytt(db: AsyncSession, user: User, settings: UserSettings | None, nu: datetime, jamfor: datetime | None) -> tuple[list[dict], dict]:
+    import asyncio
+
+    from core import mobil_kallor
+    from routers.media import _get_global_settings
+
+    gs = await _get_global_settings(db)
+    sonarr = _las_konfig(settings, gs, url="sonarr_url", token="sonarr_token")
+    radarr = _las_konfig(settings, gs, url="radarr_url", token="radarr_token")
+    start = nu - timedelta(days=NYTT_DAGAR)
+    kort: list[dict] = []
+    kallor = {"sonarr": False, "radarr": False}
+
+    s_svar, r_svar = await asyncio.gather(
+        asyncio.gather(mobil_kallor.sonarr_slappt(*sonarr, start, nu), mobil_kallor.ko(*sonarr, "episodeId")) if sonarr else _inget(),
+        asyncio.gather(mobil_kallor.radarr_slappt(*radarr, start, nu), mobil_kallor.ko(*radarr, "movieId")) if radarr else _inget(),
+    )
+    if s_svar and s_svar[0] is not None:
+        avsnitt, laddas = s_svar
+        tmdbs = {(e.get("series") or {}).get("tmdbId") for e in avsnitt} - {None, 0}
+        tvdbs = {(e.get("series") or {}).get("tvdbId") for e in avsnitt} - {None, 0}
+        kort += nytt_fran_sonarr(avsnitt, laddas, await _sedda_avsnitt(db, user.id, tmdbs, tvdbs), jamfor)
+        kallor["sonarr"] = True
+    if r_svar and r_svar[0] is not None:
+        filmer, laddas = r_svar
+        tmdbs = {f.get("tmdbId") for f in filmer} - {None, 0}
+        kort += nytt_fran_radarr(filmer, laddas, await _sedda_filmer(db, user.id, tmdbs), jamfor, start, nu)
+        kallor["radarr"] = True
+    if not (kallor["sonarr"] and kallor["radarr"]):
+        kort += await _nytt_jellyfin(db, user.id, start, jamfor, serier=not kallor["sonarr"], filmer=not kallor["radarr"])
+
+    # Scrobs egna affischer (och svenska titlar för filmer) i första hand.
+    serie_tmdb = {k["tmdb_id"] for k in kort if k["typ"] == "serie" and k["tmdb_id"]}
+    film_tmdb = {k["tmdb_id"] for k in kort if k["typ"] == "film"}
+    shows = {s.tmdb_id: s for s in (await db.execute(select(Show).where(Show.tmdb_id.in_(serie_tmdb or {0})))).scalars().all()}
+    filmer_db = {m.tmdb_id: m for m in (await db.execute(
+        select(Media).where(Media.media_type == MediaType.movie, Media.tmdb_id.in_(film_tmdb or {0}))
+    )).scalars().all()}
+    for k in kort:
+        rad = shows.get(k["tmdb_id"]) if k["typ"] == "serie" else filmer_db.get(k["tmdb_id"])
+        if rad is not None and rad.poster_path:
+            k["affisch"] = rad.poster_path
+    return ordna_nytt(kort), kallor
+
+
+async def _inget():
+    return None
+
+
+# ── Redo att se ──────────────────────────────────────────────────────────────
+
+async def _redo(db: AsyncSession, uid: int, lang: str | None, jamfor: datetime | None) -> list[dict]:
+    """Det i Att se som finns i Jellyfin, senast inkommet först."""
+    lista = await get_watchlist(db, uid)
+    if lista is None:
+        return []
+    rader = (await db.execute(
+        select(ListItem).options(selectinload(ListItem.media))
+        .where(ListItem.list_id == lista.id, ListItem.season_number.is_(None))
+    )).scalars().all()
+    filmer = {r.media.id: r for r in rader if r.media.media_type == MediaType.movie}
+    serier = {r.media.tmdb_id: r for r in rader if r.media.media_type != MediaType.movie and r.media.tmdb_id}
+    inkom: dict[int, datetime] = {}  # list_item_id → när den kom in i Jellyfin
+    if filmer:
+        for mid, t in (await db.execute(
+            select(Collection.media_id, func.max(Collection.added_at))
+            .where(Collection.user_id == uid, Collection.media_id.in_(list(filmer)))
+            .group_by(Collection.media_id)
+        )).all():
+            inkom[filmer[mid].id] = t
+        for mid in (await db.execute(
+            select(WatchEvent.media_id).where(
+                WatchEvent.user_id == uid, WatchEvent.completed == True,  # noqa: E712
+                WatchEvent.media_id.in_(list(filmer)),
+            )
+        )).scalars().all():
+            inkom.pop(filmer[mid].id, None)
+    if serier:
+        for tmdb, t in (await db.execute(
+            select(Show.tmdb_id, func.max(Collection.added_at))
+            .select_from(Collection)
+            .join(Media, Media.id == Collection.media_id)
+            .join(Show, Show.id == Media.show_id)
+            .where(Collection.user_id == uid, Show.tmdb_id.in_(list(serier)))
+            .group_by(Show.tmdb_id)
+        )).all():
+            inkom[serier[tmdb].id] = t
+    valda = sorted((r for r in rader if r.id in inkom), key=lambda r: inkom[r.id] or datetime.min, reverse=True)
+    oversatt = await get_media_translations(db, [r.media_id for r in valda], lang) if lang and valda else {}
+    ut = []
+    for r in valda[:MAX_ATT_SE]:
         m = r.media
         t = oversatt.get(m.id) or {}
-        poster.append({
-            "list_item_id": r.id,
-            "media_id": m.id,
+        ut.append({
+            "list_item_id": r.id, "media_id": m.id,
             "typ": "film" if m.media_type == MediaType.movie else "serie",
-            "tmdb_id": m.tmdb_id,
-            "tvdb_id": m.tvdb_id,
-            "titel": t.get("title") or m.title,
-            "ar": _ar(m.release_date),
-            "affisch": t.get("poster_path") or m.poster_path or (m.show.poster_path if m.show else None),
+            "tmdb_id": m.tmdb_id, "tvdb_id": m.tvdb_id,
+            "titel": t.get("title") or m.title, "ar": _ar(m.release_date),
+            "affisch": t.get("poster_path") or m.poster_path,
+            "ny": _ar_ny(inkom[r.id], jamfor),
         })
-    return {"list_id": lista.id, "poster": poster}
+    return ut
+
+
+# ── Kommer snart ─────────────────────────────────────────────────────────────
+
+async def _kommer(db: AsyncSession, user: User, idag: date) -> list[dict]:
+    from routers.calendar import get_calendar
+    try:
+        svar = await get_calendar(cached_only=True, sonarr_only=False, sonarr_monitored=False, days=KOMMER_DAGAR + 1, db=db, current_user=user)
+    except Exception:
+        return []
+    slut = (idag + timedelta(days=KOMMER_DAGAR)).isoformat()
+    poster = [e for e in (svar.get("calendar") or {}).get("entries", []) if (e.get("air_date") or "9") <= slut]
+    return kommande(poster, idag)
 
 
 # ── Endpoints ────────────────────────────────────────────────────────────────
 
-async def _nytt(db: AsyncSession, user: User) -> list[dict]:
-    from routers.media import recently_added
-    try:
-        svar = await recently_added(type=None, limit=60, db=db, current_user=user)
-    except Exception:
-        return []
-    return gruppera_nytt([{**p, "type": getattr(p.get("type"), "value", p.get("type"))} for p in svar.get("results", [])])
-
-
-async def _kommer(db: AsyncSession, user: User) -> list[dict]:
-    from routers.calendar import get_calendar
-    try:
-        svar = await get_calendar(cached_only=True, sonarr_only=False, sonarr_monitored=False, days=60, db=db, current_user=user)
-    except Exception:
-        return []
-    return kommande((svar.get("calendar") or {}).get("entries", []), datetime.now(ZoneInfo("Europe/Stockholm")).date())
+def _sla_ihop(fortsatt: list[dict], nytt: list[dict], redo: list[dict]) -> tuple[list[dict], list[dict]]:
+    """Samma titel ska bara synas en gång. En serie i Fortsätt tar över sitt
+    Nytt-kort (raden får dess prick och status); det som finns i Fortsätt
+    eller Nytt tas bort ur Redo att se."""
+    i_fortsatt = {(f["typ"], f["tmdb_id"]) for f in fortsatt}
+    for f in fortsatt:
+        for n in nytt:
+            if f["typ"] == "serie" and n["typ"] == "serie" and n["tmdb_id"] and n["tmdb_id"] == f["tmdb_id"]:
+                f["ny"] = n["ny"]
+                f["status"] = n["status"]
+    nytt = [n for n in nytt if (n["typ"], n["tmdb_id"]) not in i_fortsatt]
+    upptagna = i_fortsatt | {(n["typ"], n["tmdb_id"]) for n in nytt}
+    redo = [r for r in redo if (r["typ"], r["tmdb_id"]) not in upptagna]
+    return nytt, redo
 
 
 @router.get("/hem")
@@ -405,14 +775,37 @@ async def hem(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user_or_api_key),
 ):
+    nu = utcnow()
+    idag = datetime.now(ZoneInfo("Europe/Stockholm")).date()
     settings = await _settings(db, current_user.id)
     lang = await get_user_metadata_language(db, current_user.id)
+
+    mobil = ((settings.preferences or {}) if settings else {}).get("mobil") or {}
+    jamfor, spara = sen_sist(mobil, nu)
+
     nyss = await _nyss_sett(db, current_user.id, set(_hoppade(settings)), lang)
-    fortsatt = await _fortsatt(db, current_user)
-    att_se = await _att_se(db, current_user.id, lang)
-    nytt = await _nytt(db, current_user)
-    kommer = await _kommer(db, current_user)
-    return {"nyss_sett": nyss, "fortsatt": fortsatt, "att_se": att_se, "nytt": nytt, "kommer": kommer}
+    fortsatt = await _fortsatt(db, current_user, nu, lang)
+    nytt, kallor = await _nytt(db, current_user, settings, nu, jamfor)
+    redo = await _redo(db, current_user.id, lang, jamfor)
+    kommer = await _kommer(db, current_user, idag)
+    nytt, redo = _sla_ihop(fortsatt, nytt, redo)
+    ordning = smart_ordning({
+        "nytt": sum(1 for k in nytt if k["ny"]),
+        "fortsatt": sum(1 for k in fortsatt if k.get("ny")),
+        "redo": sum(1 for k in redo if k["ny"]),
+    })
+
+    if settings is not None:
+        prefs = dict(settings.preferences or {})
+        prefs["mobil"] = {**(prefs.get("mobil") or {}), **spara}
+        settings.preferences = prefs
+        flag_modified(settings, "preferences")
+        await db.commit()
+
+    return {
+        "nyss_sett": nyss, "nytt": nytt, "fortsatt": fortsatt, "redo": redo, "kommer": kommer,
+        "ordning": ordning, "sen_sist": jamfor.isoformat() if jamfor else None, "kallor": kallor,
+    }
 
 
 class HoppaIn(BaseModel):

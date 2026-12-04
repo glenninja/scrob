@@ -1,0 +1,132 @@
+---
+// Redo att se: det i Att se som finns i Jellyfin, senast inkommet först.
+// Resten av Att se finns på Hyllan. När Hem annars är tom står den ensam,
+// med en rad om att inget nytt har kommit.
+import type { Redo } from "../api";
+import { arMobil, bild, titelLank } from "../api";
+
+interface Props { poster: Redo[]; ensam?: boolean }
+const { poster, ensam = false } = Astro.props;
+---
+{(poster.length > 0 || ensam) && (
+  <section class="redo" aria-labelledby="redo-rubrik">
+    {ensam && <p class="lugnt">Inget nytt sen sist, och inget du är mitt i.</p>}
+    <div class="rad-rubrik">
+      <h2 id="redo-rubrik" class="serif">Redo att se</h2>
+      <a class="alla" href="/m/hyllan?visa=att-se">Hela Att se</a>
+    </div>
+    {poster.length === 0 ? (
+      <p class="tomt">Inget i Att se finns i Jellyfin just nu.</p>
+    ) : (
+      <ul class="rail">
+        {poster.map((p) => {
+          const lank = titelLank(p.typ, p.tmdb_id, p.tvdb_id);
+          const namn = [p.ar ? `${p.titel} (${p.ar})` : p.titel, p.ny ? "nytt" : ""].filter(Boolean).join(", ");
+          const src = bild(p.affisch, "w342");
+          return (
+            <li>
+              <a href={lank ?? undefined} data-astro-reload={!arMobil(lank) || undefined} aria-label={namn}>
+                {src ? <img src={src} alt="" loading="lazy" decoding="async" width="112" height="168" /> : <span class="utan">{p.titel}</span>}
+                {p.ny && <span class="ny" aria-hidden="true">Nytt</span>}
+              </a>
+            </li>
+          );
+        })}
+      </ul>
+    )}
+  </section>
+)}
+
+<style>
+  .redo {
+    margin-bottom: 30px;
+  }
+  .lugnt {
+    margin: 0 0 22px;
+    padding: 18px 20px;
+    border-radius: var(--radie-l);
+    background: var(--yta);
+    color: var(--text-2);
+  }
+  .rad-rubrik {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: 12px;
+  }
+  h2 {
+    margin: 0;
+    font-size: 28px;
+    line-height: 1.1;
+  }
+  .alla {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    margin: -12px 0;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--accent);
+  }
+  .tomt {
+    margin: 0;
+    color: var(--text-2);
+  }
+  .rail {
+    list-style: none;
+    display: flex;
+    gap: 10px;
+    margin: 0 calc(-1 * var(--sida-x));
+    padding: 0 var(--sida-x) 4px;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: var(--sida-x);
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+  }
+  .rail::-webkit-scrollbar {
+    display: none;
+  }
+  .rail li {
+    flex: none;
+    scroll-snap-align: start;
+  }
+  .rail a {
+    position: relative;
+    display: block;
+    width: 112px;
+    aspect-ratio: 2 / 3;
+    border-radius: var(--radie-s);
+    overflow: hidden;
+    background: var(--yta-2);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  }
+  .rail a:active {
+    transform: scale(0.97);
+  }
+  .rail img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .ny {
+    position: absolute;
+    top: 6px;
+    left: 6px;
+    padding: 3px 7px;
+    border-radius: 6px;
+    background: var(--accent);
+    color: var(--accent-text);
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .utan {
+    display: flex;
+    align-items: flex-end;
+    height: 100%;
+    padding: 8px;
+    font-family: var(--typ-rubrik);
+    font-size: 16px;
+    line-height: 1.05;
+  }
+</style>

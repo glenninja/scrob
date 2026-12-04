@@ -40,6 +40,9 @@ function init(): void {
 
   let lage: { filter: Filter; sortering: Sortering } = { filter: "allt", sortering: "sett" };
   try { lage = { ...lage, ...JSON.parse(localStorage.getItem(NYCKEL) || "{}") }; } catch { /* första gången */ }
+  // Länken "Hela Att se" från Hem öppnar Hyllan med Att se vald.
+  const begard = new URLSearchParams(location.search).get("visa");
+  if (begard && begard in NAMN) lage.filter = begard as Filter;
 
   function visa(): void {
     const { filter, sortering } = lage;
