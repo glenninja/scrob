@@ -1,0 +1,149 @@
+/* Scrob Mobil – grundstil och teman. Fork-egen fil (grenen mobil).
+   Läses bara in av MobilLayout, så upstreams sidor påverkas inte.
+   Ett tema är en uppsättning variabler under [data-tema]. Biograf är först;
+   Streaming och Scrob läggs till i fas 3 (S2). */
+
+@font-face {
+  font-family: "Instrument Serif";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/mobil/typsnitt/instrument-serif.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Instrument Serif";
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/mobil/typsnitt/instrument-serif-kursiv.woff2") format("woff2");
+}
+
+:root,
+[data-tema="biograf"] {
+  color-scheme: dark;
+  --bg: #0d0c0b;          /* varm svart */
+  --yta: #161412;         /* kort */
+  --yta-2: #201d1a;       /* upphöjt, knappar */
+  --linje: #1d1b19;
+  --linje-2: #2a2724;
+  --text: #f3efe8;
+  --text-2: #a39d93;      /* 6,9:1 mot --bg */
+  --text-3: #8f887d;      /* 5,5:1 mot --bg */
+  --accent: #f5b74a;      /* bärnsten, bara för viktigaste handlingen */
+  --accent-text: #1a1208;
+  --bra: #1f6b3a;
+  --glas: rgba(32, 30, 28, 0.86);
+
+  --typ-rubrik: "Instrument Serif", Georgia, serif;
+  --typ-text: -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, system-ui, sans-serif;
+
+  --radie-s: 8px;
+  --radie-m: 14px;
+  --radie-l: 24px;
+
+  /* Safe areas. Fallbackvärdena gäller i en vanlig Safari-flik och på datorn. */
+  --sa-top: max(env(safe-area-inset-top), 12px);
+  --sa-bottom: max(env(safe-area-inset-bottom), 12px);
+  --sa-left: env(safe-area-inset-left);
+  --sa-right: env(safe-area-inset-right);
+
+  --flikrad-h: 58px;
+  --sida-x: 20px;
+
+  --ease-ut: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  min-width: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html {
+  background: var(--bg);
+  color: var(--text);
+  font: 16px/1.45 var(--typ-text);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  -webkit-font-smoothing: antialiased;
+  /* Ingen dubbeltrycks-zoom, men nypzoom finns kvar för tillgänglighet. */
+  touch-action: manipulation;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  overscroll-behavior-y: none;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+  -webkit-touch-callout: none;
+  -webkit-user-drag: none;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+/* Q5: minst 16 px i fält, annars zoomar Safari in. */
+input,
+select,
+textarea {
+  font-size: max(16px, 1rem);
+}
+button {
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+}
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.serif {
+  font-family: var(--typ-rubrik);
+  font-weight: 400;
+}
+
+.visuellt-dold {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Sidans innehållsyta: plats för notch överst och flikraden nederst. */
+.vy {
+  padding:
+    calc(var(--sa-top) + 8px)
+    calc(var(--sida-x) + var(--sa-right))
+    calc(var(--sa-bottom) + var(--flikrad-h) + 32px)
+    calc(var(--sida-x) + var(--sa-left));
+}
+
+/* Q9: Minska rörelse. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

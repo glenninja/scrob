@@ -1,0 +1,106 @@
+---
+// Scrob Mobil – Inställningar (nås via kontoknappen). Byggs ut i fas 1 (S1)
+// och fas 3 (S2, S3). Länkar till gamla Scrob laddar om sidan, eftersom de
+// ligger utanför mobilappen.
+import MobilLayout from "../../mobil/MobilLayout.astro";
+
+const user = Astro.locals.user;
+const namn = user?.display_name || user?.username || "";
+---
+<MobilLayout titel="Inställningar" flikrad={false}>
+  <header class="topp">
+    <a class="tillbaka" href="/m" aria-label="Tillbaka till Hem">
+      <svg width="12" height="20" viewBox="0 0 12 20" aria-hidden="true"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </a>
+    <h1 class="serif">Inställningar</h1>
+  </header>
+
+  <p class="rubrik">Konto</p>
+  <ul class="grupp">
+    <li><span>Inloggad som</span><span class="varde">{namn}</span></li>
+    <li><span>Tema</span><span class="varde">Biograf</span></li>
+  </ul>
+
+  <p class="rubrik">Scrob</p>
+  <ul class="grupp">
+    <li><a href="/connections" data-astro-reload><span>Anslutningar</span><span class="pil" aria-hidden="true">›</span></a></li>
+    <li><a href="/" data-astro-reload><span>Öppna gamla Scrob</span><span class="pil" aria-hidden="true">›</span></a></li>
+  </ul>
+
+  <ul class="grupp">
+    <li><a href="/logout" data-astro-reload class="fara"><span>Logga ut</span></a></li>
+  </ul>
+</MobilLayout>
+
+<style>
+  .topp {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 4px 0 24px -12px;
+  }
+  .tillbaka {
+    width: 44px;
+    height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--accent);
+  }
+  h1 {
+    margin: 0;
+    font-size: 34px;
+    line-height: 1;
+  }
+  .rubrik {
+    margin: 22px 4px 8px;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+    color: var(--text-3);
+  }
+  .grupp {
+    list-style: none;
+    margin: 0 0 12px;
+    padding: 0;
+    border-radius: var(--radie-m);
+    background: var(--yta);
+    overflow: hidden;
+  }
+  .grupp li + li {
+    border-top: 1px solid var(--linje-2);
+  }
+  .grupp li,
+  .grupp a {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 50px;
+  }
+  .grupp li {
+    padding: 0 16px;
+  }
+  .grupp li:has(> a) {
+    padding: 0;
+  }
+  .grupp a {
+    flex: 1;
+    padding: 0 16px;
+  }
+  .grupp a:active {
+    background: var(--yta-2);
+  }
+  .varde,
+  .pil {
+    color: var(--text-2);
+  }
+  .pil {
+    font-size: 22px;
+    line-height: 1;
+  }
+  .fara {
+    color: #ff8a7a;
+  }
+</style>

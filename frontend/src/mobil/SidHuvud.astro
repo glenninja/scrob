@@ -1,0 +1,55 @@
+---
+// Sidhuvud för en flik: stor serif-rubrik och kontoknappen uppe till höger,
+// som leder till Inställningar.
+interface Props {
+  titel: string;
+  overrad?: string;
+}
+const { titel, overrad } = Astro.props;
+const user = Astro.locals.user;
+const initial = (user?.display_name || user?.username || "?").trim().charAt(0).toUpperCase();
+---
+<header class="sidhuvud">
+  <div>
+    {overrad && <p class="overrad">{overrad}</p>}
+    <h1 class="serif">{titel}</h1>
+  </div>
+  <a class="konto" href="/m/installningar" aria-label="Inställningar">{initial}</a>
+</header>
+
+<style>
+  .sidhuvud {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 8px 0 22px;
+  }
+  .overrad {
+    margin: 0 0 4px;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 1.4px;
+    text-transform: uppercase;
+    color: var(--text-2);
+  }
+  h1 {
+    margin: 0;
+    font-size: 44px;
+    line-height: 1;
+  }
+  .konto {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    border-radius: 22px;
+    background: var(--linje-2);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 600;
+  }
+  .konto:active {
+    transform: scale(0.95);
+  }
+</style>

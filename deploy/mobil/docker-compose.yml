@@ -1,0 +1,29 @@
+# Scrob Mobil – testcontainer på NAS:en (grenen mobil i glenninja/scrob).
+# Ligger på NAS:en som /DATA/AppData/scrob-mobil/docker-compose.yml.
+# Körs bredvid scrob (stabil) och scrob-test (grenen glenn) och rör inte dem.
+#
+# Hemligheter står i /DATA/AppData/scrob-mobil/.env (finns i Bitwarden):
+#   SCROB_MOBIL_SECRET_KEY=<openssl rand -hex 32>
+#
+# Uppdatera (docker restart räcker inte):
+#   docker pull ghcr.io/glenninja/scrob:mobil-omnibus && \
+#   sudo docker compose -f /DATA/AppData/scrob-mobil/docker-compose.yml up -d
+name: scrob-mobil
+services:
+  scrob-mobil:
+    container_name: scrob-mobil
+    image: ghcr.io/glenninja/scrob:mobil-omnibus
+    restart: unless-stopped
+    ports:
+      - "7350:7330"
+    environment:
+      SECRET_KEY: ${SCROB_MOBIL_SECRET_KEY:?saknas i .env}
+      TZ: Europe/Stockholm
+      PUID: "1000"
+      PGID: "1000"
+    volumes:
+      - /DATA/AppData/scrob-mobil/data:/app/backend/data
+      - /DATA/AppData/scrob-mobil/postgres:/app/postgres/data
+    labels:
+      # Testavbild: ska inte uppdateras automatiskt.
+      wud.watch: "false"

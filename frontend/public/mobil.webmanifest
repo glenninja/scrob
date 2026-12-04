@@ -1,0 +1,19 @@
+{
+  "id": "/m",
+  "name": "Scrob",
+  "short_name": "Scrob",
+  "description": "Scrob Mobil – vad som är värt att se, begäran och betyg.",
+  "lang": "sv",
+  "start_url": "/m",
+  "scope": "/m",
+  "display": "standalone",
+  "orientation": "portrait",
+  "theme_color": "#0d0c0b",
+  "background_color": "#0d0c0b",
+  "icons": [
+    { "src": "/mobil/ikon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/mobil/ikon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/mobil/ikon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/mobil/ikon-180.png", "sizes": "180x180", "type": "image/png", "purpose": "any" }
+  ]
+}
