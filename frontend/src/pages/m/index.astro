@@ -1,10 +1,12 @@
 ---
-// Scrob Mobil – Hem (startfliken): Nyss sett, Fortsätt och Att se (fas 1).
+// Scrob Mobil – Hem (startfliken): Nyss sett, Fortsätt, Nytt i Jellyfin, Att se och Kommer snart.
 import MobilLayout from "../../mobil/MobilLayout.astro";
 import SidHuvud from "../../mobil/SidHuvud.astro";
 import NyssSett from "../../mobil/hem/NyssSett.astro";
 import Fortsatt from "../../mobil/hem/Fortsatt.astro";
 import AttSe from "../../mobil/hem/AttSe.astro";
+import Nytt from "../../mobil/hem/Nytt.astro";
+import KommerSnart from "../../mobil/hem/KommerSnart.astro";
 import { hamtaHem, type Hem } from "../../mobil/api";
 import { dagOchTid } from "../../mobil/format";
 
@@ -21,7 +23,9 @@ try {
     <>
       <NyssSett ko={hem.nyss_sett} />
       <Fortsatt rader={hem.fortsatt} />
+      <Nytt kort={hem.nytt ?? []} />
       <AttSe poster={hem.att_se.poster} />
+      <KommerSnart kort={hem.kommer ?? []} />
     </>
   ) : (
     <section class="fel" role="alert">

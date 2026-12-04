@@ -83,6 +83,7 @@ def kort_fran_tmdb(r: dict, typ: str | None = None) -> dict | None:
         "bakgrund": r.get("backdrop_path"),
         "oversikt": r.get("overview") or "",
         "popularitet": r.get("popularity") or 0,
+        "genrer": [g for g in (r.get("genre_ids") or []) if isinstance(g, int)],
     }
 
 
@@ -119,6 +120,26 @@ def blanda_rattvist(per_fro: list[tuple[str, list[dict]]], max_antal: int, utesl
         if not lade_till:
             break
     return ut
+
+
+def nyckel_for(typ: str, tmdb_id: int) -> str:
+    return f"{typ}:{tmdb_id}"
+
+
+def ovilja(ej: list[dict]) -> dict[int, int]:
+    """Hur många titlar jag sagt Inte intresserad till, per genre."""
+    antal: dict[int, int] = {}
+    for e in ej:
+        for g in e.get("genrer") or []:
+            antal[g] = antal.get(g, 0) + 1
+    return antal
+
+
+def sortera_bort_ovilja(kort: list[dict], antal: dict[int, int], grans: int = 2) -> list[dict]:
+    """U9 "färre liknande": kort i genrer jag ofta valt bort hamnar sist (stabilt)."""
+    def straff(k: dict) -> int:
+        return sum(antal.get(g, 0) for g in k.get("genrer") or [] if antal.get(g, 0) >= grans)
+    return sorted(kort, key=straff)
 
 
 def motivering(k: dict, idag: date) -> str:
@@ -291,9 +312,28 @@ async def _listor(db: AsyncSession, user_id: int, lang: str | None) -> dict:
         return await tmdb._get(f"{tmdb.TMDB_BASE}/tv/{tid}/recommendations", headers=tmdb.get_headers(api_key),
                                params={"language": lang} if lang else None)
 
+    def lista(vag: str, **extra) -> "asyncio.Future":
+        params = {"page": 1, "region": "SE", **extra}
+        if lang:
+            params["language"] = lang
+        return tmdb._get(f"{tmdb.TMDB_BASE}/{vag}", headers=tmdb.get_headers(api_key), params=params)
+
     svar = await asyncio.gather(
         tmdb.get_trending_movies("week", api_key=api_key, language=lang),
         tmdb.get_trending_shows("week", api_key=api_key, language=lang),
+        lista("movie/upcoming"),
+        # Nya serier: premiär de senaste 90 dagarna, inga såpor, barn- eller pratprogram.
+        # (Nya säsonger av det jag följer syns redan i Fortsätt och Kommer snart på Hem.)
+        lista(
+            "discover/tv",
+            sort_by="popularity.desc",
+            **{
+                "first_air_date.gte": (date.today() - timedelta(days=90)).isoformat(),
+                "first_air_date.lte": date.today().isoformat(),
+                "vote_count.gte": 20,
+                "without_genres": "10762,10763,10764,10766,10767",
+            },
+        ),
         *[recs(typ, tid) for _, typ, tid in froer],
         return_exceptions=True,
     )
@@ -302,9 +342,19 @@ async def _listor(db: AsyncSession, user_id: int, lang: str | None) -> dict:
 
     filmer = [k for r in resultat(svar[0]) if (k := kort_fran_tmdb(r, "film"))]
     serier = [k for r in resultat(svar[1]) if (k := kort_fran_tmdb(r, "serie"))]
+    idag_iso = date.today().isoformat()
+    snart_bio = sorted(
+        [k for r in resultat(svar[2]) if (k := kort_fran_tmdb(r, "film")) and (k["datum"] or "") > idag_iso and k["affisch"]],
+        key=lambda k: k["datum"],
+    )
+    nya_serier = [
+        k for r in resultat(svar[3])
+        if not set(r.get("genre_ids") or []) & UTESLUTNA_GENRER
+        and (k := kort_fran_tmdb(r, "serie")) and k["affisch"]
+    ]
     per_fro = [
         (varfor, [k for r in resultat(s) if bra_forslag(r) and (k := kort_fran_tmdb(r, typ))])
-        for (varfor, typ, _), s in zip(froer, svar[2:])
+        for (varfor, typ, _), s in zip(froer, svar[4:])
     ]
 
     sedda = await _sedda_tmdb(db, user_id)
@@ -337,6 +387,8 @@ async def _listor(db: AsyncSession, user_id: int, lang: str | None) -> dict:
         "for_dig": for_dig,
         "filmer": filmer[:MAX_POPULART],
         "serier": serier[:MAX_POPULART],
+        "snart_bio": snart_bio[:MAX_POPULART],
+        "nya_serier": nya_serier[:MAX_POPULART],
         "har_froer": bool(froer),
     }
     _cache[nyckel] = (time.monotonic(), data)
@@ -354,19 +406,85 @@ async def utforska(
 ):
     lang = await get_user_metadata_language(db, current_user.id)
     listor = await _listor(db, current_user.id, lang)
-    utvalda = await _berika(db, current_user.id, _kopia(listor["utvalda"]), vanta_betyg=MAX_UTVALDA)
+    ej = _ej_intresserad(await _installningar(db, current_user.id))
+    bort = {e["nyckel"] for e in ej}
+    antal = ovilja(ej)
+
+    def rensa(kort: list[dict]) -> list[dict]:
+        return [dict(k) for k in kort if nyckel_for(k["typ"], k["tmdb_id"]) not in bort]
+
+    utvalda = await _berika(db, current_user.id, rensa(listor["utvalda"]), vanta_betyg=MAX_UTVALDA)
     # Det som redan visas överst upprepas inte i För dig.
     i_utvalda = {(k["typ"], k["tmdb_id"]) for k in utvalda}
-    for_dig = await _berika(db, current_user.id, [dict(k) for k in listor["for_dig"] if (k["typ"], k["tmdb_id"]) not in i_utvalda])
-    filmer = await _berika(db, current_user.id, _kopia(listor["filmer"]))
-    serier = await _berika(db, current_user.id, _kopia(listor["serier"]))
-    return {
-        "utvalda": utvalda,
-        "for_dig": for_dig,
-        "filmer": filmer,
-        "serier": serier,
-        "har_froer": listor["har_froer"],
-    }
+    for_dig = sortera_bort_ovilja([k for k in rensa(listor["for_dig"]) if (k["typ"], k["tmdb_id"]) not in i_utvalda], antal)
+    ut = {"utvalda": utvalda, "for_dig": await _berika(db, current_user.id, for_dig)}
+    for namn in ("filmer", "serier", "snart_bio", "nya_serier"):
+        ut[namn] = await _berika(db, current_user.id, sortera_bort_ovilja(rensa(listor.get(namn, [])), antal))
+    ut["har_froer"] = listor["har_froer"]
+    return ut
+
+
+# ── Inte intresserad (U9) ────────────────────────────────────────────────────
+
+MAX_EJ = 500
+
+
+async def _installningar(db: AsyncSession, user_id: int):
+    from models.users import UserSettings
+    return (await db.execute(select(UserSettings).where(UserSettings.user_id == user_id))).scalar_one_or_none()
+
+
+def _ej_intresserad(settings) -> list[dict]:
+    prefs = (settings.preferences or {}) if settings else {}
+    return list((prefs.get("mobil") or {}).get("ej_intresserad") or [])
+
+
+def _spara_ej(settings, lista: list[dict]) -> None:
+    from sqlalchemy.orm.attributes import flag_modified
+    prefs = dict(settings.preferences or {})
+    mobil = dict(prefs.get("mobil") or {})
+    mobil["ej_intresserad"] = lista[-MAX_EJ:]
+    prefs["mobil"] = mobil
+    settings.preferences = prefs
+    flag_modified(settings, "preferences")
+
+
+class EjIn(BaseModel):
+    typ: str = Field(..., pattern=r"^(film|serie)$")
+    tmdb_id: int = Field(..., gt=0)
+    genrer: list[int] = Field(default_factory=list, max_length=12)
+
+
+@router.post("/ej-intresserad")
+async def ej_intresserad(
+    body: EjIn,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user_or_api_key),
+):
+    settings = await _installningar(db, current_user.id)
+    if settings is None:
+        raise HTTPException(status_code=404, detail="Inställningar saknas")
+    n = nyckel_for(body.typ, body.tmdb_id)
+    lista = [e for e in _ej_intresserad(settings) if e.get("nyckel") != n]
+    lista.append({"nyckel": n, "genrer": body.genrer})
+    _spara_ej(settings, lista)
+    await db.commit()
+    return {"ej_intresserad": True}
+
+
+@router.delete("/ej-intresserad")
+async def angra_ej_intresserad(
+    typ: str = Query(..., pattern=r"^(film|serie)$"),
+    tmdb_id: int = Query(..., gt=0),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user_or_api_key),
+):
+    settings = await _installningar(db, current_user.id)
+    if settings is not None:
+        n = nyckel_for(typ, tmdb_id)
+        _spara_ej(settings, [e for e in _ej_intresserad(settings) if e.get("nyckel") != n])
+        await db.commit()
+    return {"ej_intresserad": False}
 
 
 # ── Sök och person ───────────────────────────────────────────────────────────
@@ -614,6 +732,77 @@ async def titel(
         "sasonger": sasonger,
         "att_se": await _att_se_post(db, current_user.id, serie_media_id),
         "imdb_id": d.get("imdb_id"),
+    }
+
+
+# ── Mer på titelsidan (T6, T7) ───────────────────────────────────────────────
+
+MAX_MER = 12
+
+
+def regissorens_filmer(crew: list[dict], utom: int, max_antal: int = MAX_MER) -> list[dict]:
+    """T7 "Mer av regissören": filmer personen regisserat, mest kända först."""
+    sett_id: set[int] = set()
+    ut = []
+    for c in sorted(crew or [], key=lambda c: -(c.get("vote_count") or 0)):
+        if c.get("job") != "Director" or c.get("id") in sett_id or c.get("id") == utom:
+            continue
+        if (c.get("vote_count") or 0) < 200 or not c.get("poster_path"):
+            continue
+        sett_id.add(c["id"])
+        if (k := kort_fran_tmdb(c, "film")):
+            ut.append(k)
+        if len(ut) >= max_antal:
+            break
+    return ut
+
+
+@router.get("/titel/{typ}/{tmdb_id}/mer")
+async def titel_mer(
+    typ: str,
+    tmdb_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user_or_api_key),
+):
+    """Trailer, liknande titlar och mer av regissören. Hämtas efter att sidan visats."""
+    if typ not in ("film", "serie"):
+        raise HTTPException(status_code=400, detail="typ ska vara film eller serie")
+    from routers.media import get_user_tmdb_key
+    api_key = await get_user_tmdb_key(db, current_user.id)
+    lang = await get_user_metadata_language(db, current_user.id)
+    kind = "movie" if typ == "film" else "tv"
+    params = {"language": lang} if lang else None
+
+    async def hamta(vag: str, p: dict | None = params) -> dict:
+        try:
+            return await tmdb._get(f"{tmdb.TMDB_BASE}/{vag}", headers=tmdb.get_headers(api_key), params=p) or {}
+        except Exception:
+            return {}
+
+    videor, rek, credits = await asyncio.gather(
+        hamta(f"{kind}/{tmdb_id}/videos", None),
+        hamta(f"{kind}/{tmdb_id}/recommendations"),
+        hamta(f"movie/{tmdb_id}/credits", None) if typ == "film" else asyncio.sleep(0, {}),
+    )
+    # Svensk trailer om den finns, annars den officiella.
+    alla = videor.get("results") or []
+    trailer = (tmdb.pick_trailer(alla, lang) if lang else None) or tmdb.pick_trailer(alla)
+
+    liknande = [k for r in (rek.get("results") or []) if bra_forslag(r) and (k := kort_fran_tmdb(r, typ))][:MAX_MER]
+
+    regissor = None
+    direktorer = [c for c in (credits.get("crew") or []) if c.get("job") == "Director"]
+    if direktorer:
+        person = await hamta(f"person/{direktorer[0]['id']}/movie_credits")
+        filmer = regissorens_filmer(person.get("crew") or [], tmdb_id)
+        if filmer:
+            regissor = {"namn": direktorer[0].get("name") or "", "id": direktorer[0]["id"],
+                        "kort": await _berika(db, current_user.id, filmer)}
+
+    return {
+        "trailer": {"youtube": trailer["key"], "namn": trailer.get("name") or "Trailer"} if trailer else None,
+        "liknande": await _berika(db, current_user.id, liknande),
+        "regissor": regissor,
     }
 
 

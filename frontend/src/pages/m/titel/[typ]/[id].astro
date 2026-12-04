@@ -9,6 +9,7 @@ import AttSeKnapp from "../../../../mobil/AttSeKnapp.astro";
 import BetygKnapp from "../../../../mobil/titel/BetygKnapp.astro";
 import BetygPanel from "../../../../mobil/titel/BetygPanel.astro";
 import Sasonger from "../../../../mobil/titel/Sasonger.astro";
+import Rail from "../../../../mobil/utforska/Rail.astro";
 import { bild, hamtaTitel, type Titel, type Typ } from "../../../../mobil/api";
 import { decimal, langdText, narSett, statusText } from "../../../../mobil/format";
 
@@ -83,6 +84,7 @@ const folk = t
 
       {t.tagline && <p class="tagline serif">{t.tagline}</p>}
       {t.oversikt && <p class="oversikt">{t.oversikt}</p>}
+      <div data-trailer-plats></div>
 
       {folk.length > 0 && (
         <dl class="fakta">
@@ -97,6 +99,9 @@ const folk = t
           {!t.sett && <a href={gammalLank} data-astro-reload>Sett någon annanstans?</a>}
         </p>
       )}
+
+      <div class="mer" data-mer={`/m/titel/${typ}/${id}/mer`} aria-busy="true"></div>
+      <Rail rubrik="" id="tom" kort={[]} />
 
       <div class="handling">
         {sedd ? (
@@ -122,6 +127,7 @@ const folk = t
   import "../../../../mobil/titel/klient";
   import "../../../../mobil/betyg";
   import "../../../../mobil/attse";
+  import "../../../../mobil/titel/mer";
 </script>
 
 <style>
@@ -263,6 +269,30 @@ const folk = t
     font-weight: 600;
   }
   /* T3: huvudknappen ligger fast längst ner, inom tummens räckvidd. */
+  .mer {
+    margin-top: 28px;
+  }
+  [data-trailer-plats]:not(:empty) {
+    margin-top: 16px;
+  }
+  .mer[aria-busy="true"] {
+    min-height: 220px;
+  }
+  :global(.trailer) {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 44px;
+    margin: 0 0 18px;
+    padding: 0 18px 0 14px;
+    border-radius: 22px;
+    border: 1px solid var(--linje-2);
+    color: var(--text);
+    font-weight: 600;
+  }
+  :global(.trailer:active) {
+    background: var(--yta-2);
+  }
   .handling {
     position: fixed;
     z-index: 10;

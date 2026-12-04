@@ -1,5 +1,6 @@
 ---
-// Snabbmenyn vid långtryck på en affisch (Y4): Betyg, Att se och Öppna.
+// Snabbmenyn vid långtryck på en affisch (Y4): Betyg, Att se, Öppna och,
+// för förslag i Utforska, Inte intresserad (U9).
 // snabbmeny.ts fyller i titeln; knapparna återanvänder betyg.ts och attse.ts.
 ---
 <dialog class="snabbmeny" data-snabbmeny aria-labelledby="snabb-namn">
@@ -15,6 +16,7 @@
         <span class="av">Lägg i Att se</span><span class="pa">Ta bort från Att se</span>
       </button>
       <a href="#" data-snabb-oppna>Öppna</a>
+      <button type="button" data-snabb-ej hidden>Inte intresserad</button>
     </div>
     <form method="dialog"><button class="stang">Avbryt</button></form>
   </div>

@@ -41,10 +41,32 @@ export interface AttSe {
   affisch: string | null;
 }
 
+export interface Nytt {
+  typ: "film" | "serie";
+  tmdb_id: number;
+  titel: string;
+  affisch: string | null;
+  text: string;
+}
+
+export interface Kommer {
+  tmdb_id: number | null;
+  tvdb_id: number | null;
+  titel: string;
+  affisch: string | null;
+  datum: string;
+  sasong: number | null;
+  avsnitt: number | null;
+  premiar: boolean;
+  antal: number;
+}
+
 export interface Hem {
   nyss_sett: NyssSett[];
   fortsatt: Fortsatt[];
   att_se: { list_id: number | null; poster: AttSe[] };
+  nytt: Nytt[];
+  kommer: Kommer[];
 }
 
 export type Typ = "film" | "serie";
@@ -72,6 +94,13 @@ export interface Kort {
   sett: boolean;
   mitt_betyg: number | null;
   betyg: Externa | null;
+  genrer?: number[];
+}
+
+export interface Mer {
+  trailer: { youtube: string; namn: string } | null;
+  liknande: Kort[];
+  regissor: { namn: string; id: number; kort: Kort[] } | null;
 }
 
 export interface Utforska {
@@ -79,7 +108,27 @@ export interface Utforska {
   for_dig: Kort[];
   filmer: Kort[];
   serier: Kort[];
+  snart_bio?: Kort[];
+  nya_serier?: Kort[];
   har_froer: boolean;
+}
+
+/** Attribut för långtryck (snabbmeny.ts) och filtren i Utforska, för ett TMDB-kort. */
+export function snabbData(k: Kort): Record<string, string> {
+  const d: Record<string, string> = {
+    "data-snabb": "",
+    "data-typ": k.typ,
+    "data-tmdb": String(k.tmdb_id),
+    "data-namn": k.titel,
+    "data-under": [k.typ === "film" ? "Film" : "Serie", k.ar].filter(Boolean).join(", "),
+    "data-att-se": k.att_se ? "1" : "0",
+    "data-genrer": (k.genrer ?? []).join(","),
+    "data-sett": k.sett ? "1" : "0",
+    "data-har": k.status === "jellyfin" ? "1" : "0",
+    "data-ej": "1",
+  };
+  if (k.mitt_betyg != null) d["data-betyg"] = String(k.mitt_betyg);
+  return d;
 }
 
 export interface Person {
@@ -175,6 +224,10 @@ export interface Historik {
   dagar: { datum: string; rader: HistorikRad[] }[];
   kalender: Record<string, string | null>;
   summa: { filmer: number; avsnitt: number };
+}
+
+export function hamtaMer(token: string, typ: Typ, id: string): Promise<Mer> {
+  return hamta<Mer>(token, `/mobil/titel/${typ}/${id}/mer`);
 }
 
 async function hamta<T>(token: string, sokvag: string): Promise<T> {

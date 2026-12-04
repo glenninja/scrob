@@ -1,13 +1,13 @@
 ---
 // U2: förslag från mina betyg, var och en med motivering.
 import type { Kort } from "../api";
-import { bild, titelLank } from "../api";
+import { bild, snabbData, titelLank } from "../api";
 import Kallor from "../Kallor.astro";
 
 interface Props { kort: Kort[]; harFroer: boolean }
 const { kort, harFroer } = Astro.props;
 ---
-<section class="for-dig" aria-labelledby="fordig-rubrik">
+<section class="for-dig" aria-labelledby="fordig-rubrik" data-filtrerbar="alltid">
   <h2 id="fordig-rubrik" class="serif">För dig</h2>
   {kort.length === 0 ? (
     <p class="tomt">
@@ -21,7 +21,7 @@ const { kort, harFroer } = Astro.props;
         const src = bild(k.affisch, "w342");
         return (
           <li>
-            <a class="rek" href={titelLank(k.typ, k.tmdb_id) ?? undefined}>
+            <a class="rek" href={titelLank(k.typ, k.tmdb_id) ?? undefined} {...snabbData(k)}>
               <span class="affisch">{src && <img src={src} alt="" loading="lazy" decoding="async" width="112" height="168" />}</span>
               <span class="kropp">
                 <span class="varfor">{k.varfor}</span>
@@ -38,6 +38,9 @@ const { kort, harFroer } = Astro.props;
 </section>
 
 <style>
+  li[hidden] {
+    display: none;
+  }
   .for-dig {
     margin-bottom: 30px;
   }

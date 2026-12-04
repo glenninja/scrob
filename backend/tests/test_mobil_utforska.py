@@ -7,7 +7,8 @@ os.environ.setdefault("SECRET_KEY", "test-secret")
 os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://test:test@localhost/test")
 
 from routers.mobil_utforska import (
-    betyg_text, blanda_rattvist, bra_forslag, externa_betyg, kort_fran_tmdb, motivering, status_for,
+    betyg_text, blanda_rattvist, bra_forslag, externa_betyg, kort_fran_tmdb, motivering, nyckel_for, ovilja,
+    regissorens_filmer, sortera_bort_ovilja, status_for,
 )
 
 
@@ -87,6 +88,37 @@ class StatusTests(unittest.TestCase):
         self.assertEqual(status_for({"collection_pct": 50}), "jellyfin")
         self.assertEqual(status_for({"collection_pct": 0, "is_monitored": True}), "begard")
         self.assertIsNone(status_for({}))
+
+
+
+class EjIntresseradTests(unittest.TestCase):
+    def test_genrer_raknas(self):
+        ej = [{"nyckel": "film:1", "genrer": [27, 53]}, {"nyckel": "film:2", "genrer": [27]}]
+        self.assertEqual(ovilja(ej), {27: 2, 53: 1})
+
+    def test_ofta_bortvalda_genrer_hamnar_sist(self):
+        kort = [{"tmdb_id": 1, "genrer": [27]}, {"tmdb_id": 2, "genrer": [35]}, {"tmdb_id": 3, "genrer": [53]}]
+        ut = sortera_bort_ovilja(kort, {27: 2, 53: 1})
+        self.assertEqual([k["tmdb_id"] for k in ut], [2, 3, 1])
+
+    def test_nyckel(self):
+        self.assertEqual(nyckel_for("serie", 5), "serie:5")
+
+    def test_kort_har_genrer(self):
+        self.assertEqual(kort_fran_tmdb({"id": 1, "title": "X", "genre_ids": [27, 53]}, "film")["genrer"], [27, 53])
+
+
+
+class RegissorTests(unittest.TestCase):
+    def test_bara_regi_kanda_och_inte_samma(self):
+        crew = [
+            {"id": 1, "job": "Director", "title": "Dune", "vote_count": 9000, "poster_path": "/a"},
+            {"id": 2, "job": "Writer", "title": "Skriven", "vote_count": 9000, "poster_path": "/b"},
+            {"id": 3, "job": "Director", "title": "Okänd", "vote_count": 150, "poster_path": "/c"},
+            {"id": 4, "job": "Director", "title": "Arrival", "vote_count": 12000, "poster_path": "/d"},
+            {"id": 4, "job": "Director", "title": "Arrival", "vote_count": 12000, "poster_path": "/d"},
+        ]
+        self.assertEqual([k["titel"] for k in regissorens_filmer(crew, utom=1)], ["Arrival"])
 
 
 if __name__ == "__main__":

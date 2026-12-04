@@ -2,7 +2,7 @@
 // En affisch som länkar till titelsidan, med status i hörnet (U5).
 // Används i Utforska, sök och på personsidor.
 import type { Kort } from "./api";
-import { bild, titelLank } from "./api";
+import { bild, snabbData, titelLank } from "./api";
 import { statusText } from "./format";
 
 interface Props {
@@ -21,6 +21,7 @@ const etikett = [kort.titel, kort.ar, status, kort.att_se ? "i Att se" : ""].fil
   href={titelLank(kort.typ, kort.tmdb_id) ?? undefined}
   aria-label={etikett}
   style={fyll ? undefined : `width:${bredd}px`}
+  {...snabbData(kort)}
 >
   {src ? (
     <img src={src} alt="" loading="lazy" decoding="async" width={bredd} height={Math.round(bredd * 1.5)} />

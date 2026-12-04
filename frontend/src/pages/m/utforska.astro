@@ -1,11 +1,18 @@
 ---
-// Scrob Mobil – Utforska (fas 2): sök, Utvalt, För dig och Populärt just nu.
+// Scrob Mobil – Utforska: sök, Utvalt, filter, För dig, populärt, Snart på bio och Nya serier.
+// Långtryck på ett kort öppnar snabbmenyn med Inte intresserad (U9).
 import MobilLayout from "../../mobil/MobilLayout.astro";
 import SidHuvud from "../../mobil/SidHuvud.astro";
 import Utvalda from "../../mobil/utforska/Utvalda.astro";
 import ForDig from "../../mobil/utforska/ForDig.astro";
 import Rail from "../../mobil/utforska/Rail.astro";
-import { hamtaUtforska, type Utforska } from "../../mobil/api";
+import Filter from "../../mobil/utforska/Filter.astro";
+import Snabbmeny from "../../mobil/Snabbmeny.astro";
+import BetygPanel from "../../mobil/titel/BetygPanel.astro";
+import { hamtaUtforska, type Kort, type Utforska } from "../../mobil/api";
+import { datumText } from "../../mobil/format";
+
+const premiar = (k: Kort) => (k.datum ? `Premiär ${datumText(k.datum)}` : null);
 
 let data: Utforska | null = null;
 try {
@@ -23,9 +30,14 @@ try {
   {data ? (
     <>
       <Utvalda kort={data.utvalda} />
+      <Filter />
       <ForDig kort={data.for_dig} harFroer={data.har_froer} />
       <Rail rubrik="Populära filmer" id="pop-filmer" kort={data.filmer} />
       <Rail rubrik="Populära serier" id="pop-serier" kort={data.serier} />
+      <Rail rubrik="Snart på bio" id="snart-bio" kort={data.snart_bio ?? []} under={premiar} />
+      <Rail rubrik="Nya serier" id="nya-serier" kort={data.nya_serier ?? []} />
+      <Snabbmeny />
+      <BetygPanel />
     </>
   ) : (
     <section class="fel" role="alert">
@@ -37,7 +49,11 @@ try {
 
 <script>
   import "../../mobil/utforska/klient";
+  import "../../mobil/utforska/filter";
   import "../../mobil/attse";
+  import "../../mobil/betyg";
+  import "../../mobil/snabbmeny";
+  import "../../mobil/ejintresserad";
 </script>
 
 <style>

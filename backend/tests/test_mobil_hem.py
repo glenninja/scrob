@@ -7,7 +7,7 @@ from types import SimpleNamespace
 os.environ.setdefault("SECRET_KEY", "test-secret")
 os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://test:test@localhost/test")
 
-from routers.mobil_hem import HoppaIn, nyckel_film, nyckel_sasong, sasong_fardigsand, sasong_klar, sortera_ko
+from routers.mobil_hem import HoppaIn, gruppera_nytt, kommande, nyckel_film, nyckel_sasong, sasong_fardigsand, sasong_klar, sortera_ko
 
 
 def _show(seasons, status="Ended", last=None, next_=None):
@@ -83,6 +83,33 @@ class KoTests(unittest.TestCase):
         for fel in ("film:", "sasong:3", "serie:1", "film:1;drop"):
             with self.assertRaises(Exception):
                 HoppaIn(nyckel=fel)
+
+
+
+class NyttTests(unittest.TestCase):
+    def test_avsnitt_slas_ihop_per_serie(self):
+        poster = [
+            {"type": "episode", "show_tmdb_id": 1, "show_title": "Saul", "season_number": 1, "episode_number": 9},
+            {"type": "movie", "tmdb_id": 5, "title": "Avatar", "release_date": "2025-12-17"},
+            {"type": "episode", "show_tmdb_id": 1, "show_title": "Saul", "season_number": 1, "episode_number": 7},
+            {"type": "movie", "tmdb_id": 6, "title": "Sedd", "watched": True},
+        ]
+        ut = gruppera_nytt(poster)
+        self.assertEqual([k["titel"] for k in ut], ["Saul", "Avatar"])
+        self.assertEqual(ut[0]["text"], "2 nya avsnitt")
+        self.assertEqual(ut[1]["text"], "Film från 2025")
+
+
+class KommandeTests(unittest.TestCase):
+    def test_forsta_per_serie_och_bara_framat(self):
+        e = [
+            {"show_id": 10, "show_title": "Solsidan", "air_date": "2027-01-06", "season_number": 10, "episode_number": 2},
+            {"show_id": 10, "show_title": "Solsidan", "air_date": "2026-12-30", "season_number": 10, "episode_number": 1},
+            {"show_id": 11, "show_title": "Gammal", "air_date": "2026-12-01", "season_number": 1, "episode_number": 3},
+        ]
+        ut = kommande(e, IDAG)
+        self.assertEqual(len(ut), 1)
+        self.assertEqual((ut[0]["datum"], ut[0]["premiar"], ut[0]["antal"]), ("2026-12-30", True, 2))
 
 
 if __name__ == "__main__":

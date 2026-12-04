@@ -7,12 +7,17 @@ Ett samlat anrop för startfliken, så att sidan bara behöver en förfrågan:
   hela säsongen har sänts och alla dess avsnitt är sedda.
 - fortsatt: Next Up (H2) med antal avsnitt i säsongen, för förloppet.
 - att_se: Att se-listan (H3), senast tillagt först.
+- nytt: det som senast kommit in i Jellyfin och inte är sett (H4). Avsnitt av
+  samma serie blir ett kort.
+- kommer: kommande avsnitt och premiärer för serier jag följer (H5), ur
+  Scrobs kalender. Bara cachen används, så Hem aldrig väntar på TMDB.
 
 Överhoppade titlar sparas i user_settings.preferences["mobil"]["betyg_hoppa"],
 så att inga egna migrationer behövs. Själva betyget sätts med POST /ratings.
 """
 
 from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
@@ -82,6 +87,63 @@ def sortera_ko(poster: list[dict], hoppade: set[str]) -> list[dict]:
         key=lambda p: p["sett"],
         reverse=True,
     )
+
+
+def gruppera_nytt(poster: list[dict], max_antal: int = 12) -> list[dict]:
+    """H4: nyligen tillagt i ordning; avsnitt av samma serie slås ihop."""
+    ut: list[dict] = []
+    serier: dict[int, dict] = {}
+    for p in poster:
+        if p.get("watched"):
+            continue
+        if p.get("type") == "episode":
+            sid = p.get("show_tmdb_id")
+            if not sid:
+                continue
+            if sid in serier:
+                serier[sid]["antal"] += 1
+                continue
+            kort = {
+                "typ": "serie", "tmdb_id": sid, "titel": p.get("show_title") or "",
+                "affisch": p.get("show_poster_path") or p.get("poster_path"),
+                "sasong": p.get("season_number"), "avsnitt": p.get("episode_number"), "antal": 1,
+            }
+            serier[sid] = kort
+        elif p.get("type") == "movie" and p.get("tmdb_id"):
+            kort = {
+                "typ": "film", "tmdb_id": p["tmdb_id"], "titel": p.get("title") or "",
+                "affisch": p.get("poster_path"), "ar": _ar(p.get("release_date")),
+            }
+        else:
+            continue
+        ut.append(kort)
+        if len(ut) >= max_antal:
+            break
+    for k in ut:
+        if k["typ"] == "serie":
+            k["text"] = f"{k['antal']} nya avsnitt" if k["antal"] > 1 else f"Säsong {k['sasong']}, avsnitt {k['avsnitt']}"
+        else:
+            k["text"] = f"Film från {k['ar']}" if k.get("ar") else "Film"
+    return ut
+
+
+def kommande(poster: list[dict], idag: date, max_antal: int = 10) -> list[dict]:
+    """H5: första kommande avsnittet per serie, i datumordning."""
+    per_serie: dict = {}
+    for e in sorted(poster, key=lambda e: (e.get("air_date") or "", e.get("season_number") or 0, e.get("episode_number") or 0)):
+        d = e.get("air_date")
+        if not d or d < idag.isoformat():
+            continue
+        nyckel = e.get("show_id") or e.get("show_tmdb_id")
+        if nyckel in per_serie:
+            per_serie[nyckel]["antal"] += 1
+            continue
+        per_serie[nyckel] = {
+            "tmdb_id": e.get("show_tmdb_id"), "tvdb_id": e.get("show_tvdb_id"), "titel": e.get("show_title") or "",
+            "affisch": e.get("poster_path"), "datum": d, "sasong": e.get("season_number"),
+            "avsnitt": e.get("episode_number"), "premiar": e.get("episode_number") == 1, "antal": 1,
+        }
+    return list(per_serie.values())[:max_antal]
 
 
 def _ar(datum: str | None) -> int | None:
@@ -320,6 +382,24 @@ async def _att_se(db: AsyncSession, user_id: int, lang: str | None) -> dict:
 
 # ── Endpoints ────────────────────────────────────────────────────────────────
 
+async def _nytt(db: AsyncSession, user: User) -> list[dict]:
+    from routers.media import recently_added
+    try:
+        svar = await recently_added(type=None, limit=60, db=db, current_user=user)
+    except Exception:
+        return []
+    return gruppera_nytt([{**p, "type": getattr(p.get("type"), "value", p.get("type"))} for p in svar.get("results", [])])
+
+
+async def _kommer(db: AsyncSession, user: User) -> list[dict]:
+    from routers.calendar import get_calendar
+    try:
+        svar = await get_calendar(cached_only=True, sonarr_only=False, sonarr_monitored=False, days=60, db=db, current_user=user)
+    except Exception:
+        return []
+    return kommande((svar.get("calendar") or {}).get("entries", []), datetime.now(ZoneInfo("Europe/Stockholm")).date())
+
+
 @router.get("/hem")
 async def hem(
     db: AsyncSession = Depends(get_db),
@@ -330,7 +410,9 @@ async def hem(
     nyss = await _nyss_sett(db, current_user.id, set(_hoppade(settings)), lang)
     fortsatt = await _fortsatt(db, current_user)
     att_se = await _att_se(db, current_user.id, lang)
-    return {"nyss_sett": nyss, "fortsatt": fortsatt, "att_se": att_se}
+    nytt = await _nytt(db, current_user)
+    kommer = await _kommer(db, current_user)
+    return {"nyss_sett": nyss, "fortsatt": fortsatt, "att_se": att_se, "nytt": nytt, "kommer": kommer}
 
 
 class HoppaIn(BaseModel):

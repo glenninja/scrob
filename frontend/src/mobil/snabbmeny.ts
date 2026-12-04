@@ -30,6 +30,13 @@ function oppna(el: HTMLElement): void {
   attSe.dataset.namn = d.namn ?? "";
   attSe.setAttribute("aria-pressed", d.attSe === "1" ? "true" : "false");
 
+  const ej = meny.querySelector<HTMLButtonElement>("[data-snabb-ej]")!;
+  ej.hidden = d.ej !== "1";
+  ej.dataset.typ = d.typ;
+  ej.dataset.tmdb = d.tmdb ?? "";
+  ej.dataset.namn = d.namn ?? "";
+  ej.dataset.genrer = d.genrer ?? "";
+
   const lank = el.closest("a")?.getAttribute("href") ?? el.getAttribute("href") ?? "#";
   meny.querySelector<HTMLAnchorElement>("[data-snabb-oppna]")!.href = lank;
   meny.showModal();
@@ -79,7 +86,7 @@ document.addEventListener("click", (e) => {
   const t = e.target as Element;
   const meny = t.closest<HTMLDialogElement>("[data-snabbmeny]");
   if (!meny) return;
-  if (t === meny || t.closest("[data-snabb-att-se], [data-snabb-oppna]")) meny.close();
+  if (t === meny || t.closest("[data-snabb-att-se], [data-snabb-oppna], [data-snabb-ej]")) meny.close();
   else if (t.closest("[data-snabb-betyg]")) meny.close();
 });
 

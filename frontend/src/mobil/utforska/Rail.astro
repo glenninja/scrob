@@ -4,18 +4,18 @@ import type { Kort } from "../api";
 import Affisch from "../Affisch.astro";
 import Kallor from "../Kallor.astro";
 
-interface Props { rubrik: string; id: string; kort: Kort[] }
-const { rubrik, id, kort } = Astro.props;
+interface Props { rubrik: string; id: string; kort: Kort[]; under?: (k: Kort) => string | null }
+const { rubrik, id, kort, under } = Astro.props;
 ---
 {kort.length > 0 && (
-  <section class="rail-sektion" aria-labelledby={id}>
+  <section class="rail-sektion" aria-labelledby={id} data-filtrerbar>
     <h2 id={id} class="serif">{rubrik}</h2>
     <ul class="spar">
       {kort.map((k) => (
         <li>
           <Affisch kort={k} />
           <span class="t" aria-hidden="true">{k.titel}</span>
-          <Kallor betyg={k.betyg} max={2} />
+          {under?.(k) ? <span class="u" aria-hidden="true">{under(k)}</span> : <Kallor betyg={k.betyg} max={2} />}
         </li>
       ))}
     </ul>
@@ -53,6 +53,14 @@ const { rubrik, id, kort } = Astro.props;
     display: flex;
     flex-direction: column;
     gap: 3px;
+  }
+  li[hidden] {
+    display: none;
+  }
+  .u {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--accent);
   }
   .t {
     margin-top: 5px;

@@ -15,3 +15,8 @@ Beslut som tagits under bygget. Kravlistan står i [KRAVLISTA.md](KRAVLISTA.md).
 | 2026-12-04 | Sök visar personer först bara när TMDB själv rankar en person högst. Okända namn som råkar matcha visas inte. | Annars hamnade "Aggy Dune" före filmen Dune. |
 | 2026-12-04 | Hyllan visar under Allt det jag sett eller har i Jellyfin. Att se är ett eget filter. Filter och sortering sker i telefonen och sparas där. | Hyllan är det jag har; Att se är det jag vill ha. Med allt i ett svar (cirka 850 titlar, 0,13 s) blir filterbyten omedelbara. |
 | 2026-12-04 | Fas 3 byggs utan H6, B4, S3 och N2–N3. | De bygger på begäran (Radarr/Sonarr) och push, som väntar. |
+| 2026-12-04 | Hem får Nytt i Jellyfin (osett, avsnitt per serie ihop) och Kommer snart (första kommande avsnittet per serie, 60 dagar). Kommer snart läser bara kalenderns cache. | Hem ska aldrig vänta på TMDB; kalendern värms i bakgrunden. |
+| 2026-12-04 | Utforska: "Nya serier" är serier med premiär de senaste 90 dagarna, inte "on the air". | On the air gav mest såpor och långkörare (Simpsons, NCIS). Nya säsonger av det jag följer syns redan på Hem. |
+| 2026-12-04 | Chips filtrerar raderna i telefonen på TMDB-genrer. "Under 2 timmar" finns inte. | Listorna från TMDB saknar speltid; att hämta den per titel kostar ett anrop per kort. |
+| 2026-12-04 | Inte intresserad sparas i user_settings.preferences (mobil.ej_intresserad, högst 500) och flyttar förslag i genrer jag valt bort minst två gånger sist i raderna. | Ger "färre liknande" utan migration och utan att gömma hela genrer. |
+| 2026-12-04 | Titelsidans trailer, liknande titlar och "Mer av regissören" hämtas efter att sidan visats. | Sidan ska visas direkt; de tre TMDB-anropen tar runt en halv sekund. |
