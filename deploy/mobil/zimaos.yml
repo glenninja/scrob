@@ -1,0 +1,61 @@
+# Scrob Mobil – extern app för ZimaOS (Appar → + → Installera en anpassad app → Importera).
+# Testcontainer för grenen mobil i glenninja/scrob. Rör inte scrob eller scrob-test.
+#
+# FÖRE importen:
+#   1. Kopiera databasen från scrob-test till /DATA/AppData/scrob-mobil/ (se README.md).
+#      Görs det efteråt startar appen med en tom databas.
+#   2. Byt SECRET_KEY nedan mot en ny nyckel (openssl rand -hex 32) och spara den i Bitwarden.
+#      Skriv aldrig in den riktiga nyckeln i repot.
+#
+# Uppdatera (docker restart räcker inte):
+#   docker pull ghcr.io/glenninja/scrob:mobil-omnibus && \
+#   sudo docker compose -f "$(docker inspect scrob-mobil --format '{{index .Config.Labels "com.docker.compose.project.config_files"}}')" up -d
+name: scrob-mobil
+services:
+  scrob-mobil:
+    container_name: scrob-mobil
+    image: ghcr.io/glenninja/scrob:mobil-omnibus
+    restart: unless-stopped
+    environment:
+      SECRET_KEY: BYT-UT-MOT-NY-NYCKEL
+      TZ: Europe/Stockholm
+      PUID: "1000"
+      PGID: "1000"
+    ports:
+      - target: 7330
+        published: "7350"
+        protocol: tcp
+    volumes:
+      - type: bind
+        source: /DATA/AppData/scrob-mobil/data
+        target: /app/backend/data
+        bind:
+          create_host_path: true
+      - type: bind
+        source: /DATA/AppData/scrob-mobil/postgres
+        target: /app/postgres/data
+        bind:
+          create_host_path: true
+    labels:
+      icon: https://raw.githubusercontent.com/glenninja/scrob/mobil/frontend/public/mobil/ikon-512.png
+      # Testavbild: ska inte uppdateras automatiskt.
+      wud.watch: "false"
+    network_mode: bridge
+x-casaos:
+  architectures:
+    - amd64
+  main: scrob-mobil
+  author: glenninja
+  developer: glenninja
+  category: Media
+  description:
+    en_us: Scrob Mobil – testinstans för grenen mobil (iPhone-gränssnittet).
+  tagline:
+    en_us: Testinstans för Scrob Mobil
+  icon: https://raw.githubusercontent.com/glenninja/scrob/mobil/frontend/public/mobil/ikon-512.png
+  hostname: ""
+  index: /m
+  port_map: "7350"
+  scheme: http
+  title:
+    custom: Scrob Mobil

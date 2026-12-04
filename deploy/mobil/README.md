@@ -22,12 +22,7 @@ sudo cp -a <data-sökväg> /DATA/AppData/scrob-mobil/data
 sudo cp -a <postgres-sökväg> /DATA/AppData/scrob-mobil/postgres
 docker start scrob-test
 
-# 3. Lägg compose-filen och .env på plats och starta
-sudo cp docker-compose.yml /DATA/AppData/scrob-mobil/docker-compose.yml
-echo "SCROB_MOBIL_SECRET_KEY=$(openssl rand -hex 32)" | sudo tee /DATA/AppData/scrob-mobil/.env
-sudo chmod 600 /DATA/AppData/scrob-mobil/.env
-docker pull ghcr.io/glenninja/scrob:mobil-omnibus
-sudo docker compose -f /DATA/AppData/scrob-mobil/docker-compose.yml up -d
+# 3. Installera appen, se nästa avsnitt
 ```
 
 Inloggningen är densamma som i `scrob-test`, eftersom användarna följer med i kopian.
@@ -36,12 +31,23 @@ Den nya `SECRET_KEY` gör bara att man behöver logga in en gång.
 Kopian ärver det som `scrob-test` har: integrationernas tokens är tömda och Jellyfin pekar på `disabled.invalid`.
 Det betyder att ingen ny tittarhistorik kommer in förrän Jellyfin kopplas på igen.
 
+## Installera via ZimaOS
+
+1. Gör kopian ovan först. Annars startar appen med en tom databas.
+2. Öppna [zimaos.yml](zimaos.yml) och byt `SECRET_KEY` mot en ny nyckel från `openssl rand -hex 32`. Spara nyckeln i Bitwarden.
+3. Gå till **Appar → + → Installera en anpassad app → Importera** i ZimaOS och klistra in filen. Kontrollera porten 7350 och sökvägarna och installera.
+
+Det finns också [docker-compose.yml](docker-compose.yml) för den som hellre kör `docker compose` direkt. Där ligger nyckeln i en `.env` bredvid filen.
+Välj ett av sätten, inte båda.
+
 ## Uppdatera
 
 ```sh
 docker pull ghcr.io/glenninja/scrob:mobil-omnibus && \
-sudo docker compose -f /DATA/AppData/scrob-mobil/docker-compose.yml up -d
+sudo docker compose -f "$(docker inspect scrob-mobil --format '{{index .Config.Labels "com.docker.compose.project.config_files"}}')" up -d
 ```
+
+Kommandot hittar compose-filen själv, eftersom ZimaOS lägger den under `/var/lib/casaos/apps/<app-id>/`.
 
 ## På iPhone
 
