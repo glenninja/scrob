@@ -1,5 +1,6 @@
 // Scrob Mobil – långtryck på en affisch öppnar snabbmenyn (Y4).
 // En affisch deltar om den har data-snabb (typ, tmdb, namn, ev. betyg och att-se).
+import "./drapanel";
 const VANTA_MS = 450;
 const RORELSE_PX = 10;
 

@@ -1,10 +1,22 @@
 ---
-// Scrob Mobil – Inställningar (nås via kontoknappen). Byggs ut i fas 1 (S1)
-// och fas 3 (S2, S3). Länkar till gamla Scrob laddar om sidan, eftersom de
+// Scrob Mobil – Inställningar (nås via kontoknappen): konto, tema (S2) och
+// länkar till gamla Scrob. Länkar till gamla Scrob laddar om sidan, eftersom de
 // ligger utanför mobilappen.
 import MobilLayout from "../../mobil/MobilLayout.astro";
+import { TEMAN, arTema, hamtaInstallningar, type Tema } from "../../mobil/api";
 
 const user = Astro.locals.user;
+// Temat i preferences gäller; cookien är en kopia som MobilLayout läser.
+let tema: Tema = arTema(Astro.cookies.get("mobil_tema")?.value) ? (Astro.cookies.get("mobil_tema")!.value as Tema) : "biograf";
+try {
+  const sparat = (await hamtaInstallningar(Astro.locals.token!)).tema;
+  if (arTema(sparat) && sparat !== tema) {
+    tema = sparat;
+    Astro.cookies.set("mobil_tema", tema, { path: "/", maxAge: 60 * 60 * 24 * 400, sameSite: "lax" });
+  }
+} catch (e) {
+  console.error("[mobil] Inställningarna kunde inte hämtas:", e);
+}
 const namn = user?.display_name || user?.username || "";
 ---
 <MobilLayout titel="Inställningar" flikrad={false}>
@@ -18,8 +30,24 @@ const namn = user?.display_name || user?.username || "";
   <p class="rubrik">Konto</p>
   <ul class="grupp">
     <li><span>Inloggad som</span><span class="varde">{namn}</span></li>
-    <li><span>Tema</span><span class="varde">Biograf</span></li>
   </ul>
+
+  <p class="rubrik" id="tema-rubrik">Tema</p>
+  <div class="grupp teman" role="radiogroup" aria-labelledby="tema-rubrik" data-teman>
+    {TEMAN.map((t) => (
+      <label class="tema">
+        <input type="radio" name="tema" value={t.id} checked={t.id === tema} data-farg={t.bg} />
+        <span class="prov" aria-hidden="true" style={`--p-bg:${t.bg};--p-yta:${t.yta};--p-acc:${t.accent}`}>
+          <span class="p-kort"></span><span class="p-knapp"></span>
+        </span>
+        <span class="tema-text">
+          <span class="tema-namn">{t.namn}</span>
+          <span class="tema-besk">{t.beskrivning}</span>
+        </span>
+        <svg class="bock" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5 10 17.5 19 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </label>
+    ))}
+  </div>
 
   <p class="rubrik">Scrob</p>
   <ul class="grupp">
@@ -31,6 +59,39 @@ const namn = user?.display_name || user?.username || "";
     <li><a href="/logout" data-astro-reload class="fara"><span>Logga ut</span></a></li>
   </ul>
 </MobilLayout>
+
+<script>
+  import { visaToast } from "../../mobil/toast";
+  function init(): void {
+    const grupp = document.querySelector<HTMLElement>("[data-teman]");
+    if (!grupp || grupp.dataset.init) return;
+    grupp.dataset.init = "1";
+    grupp.addEventListener("change", async (e) => {
+      const r = e.target as HTMLInputElement;
+      const fore = document.documentElement.dataset.tema ?? "biograf";
+      const anvand = (tema: string, farg?: string) => {
+        document.documentElement.dataset.tema = tema;
+        document.cookie = `mobil_tema=${tema}; path=/; max-age=${60 * 60 * 24 * 400}; samesite=lax`;
+        if (farg) document.querySelector('meta[name="theme-color"]')?.setAttribute("content", farg);
+      };
+      anvand(r.value, r.dataset.farg);
+      try {
+        const svar = await fetch("/api/proxy/mobil/installningar", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ tema: r.value }),
+        });
+        if (!svar.ok) throw new Error(String(svar.status));
+      } catch {
+        anvand(fore, grupp.querySelector<HTMLInputElement>(`input[value="${fore}"]`)?.dataset.farg);
+        grupp.querySelector<HTMLInputElement>(`input[value="${fore}"]`)!.checked = true;
+        visaToast("Temat gick inte att spara. Försök igen.");
+      }
+    });
+  }
+  document.addEventListener("astro:page-load", init);
+</script>
 
 <style>
   .topp {
@@ -99,6 +160,75 @@ const namn = user?.display_name || user?.username || "";
   .pil {
     font-size: 22px;
     line-height: 1;
+  }
+  .teman .tema {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-height: 68px;
+    padding: 10px 16px;
+  }
+  .teman .tema + .tema {
+    border-top: 1px solid var(--linje-2);
+  }
+  .tema:active {
+    background: var(--yta-2);
+  }
+  .tema input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .prov {
+    flex: none;
+    position: relative;
+    width: 44px;
+    height: 44px;
+    border-radius: 10px;
+    background: var(--p-bg);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+    overflow: hidden;
+  }
+  .p-kort {
+    position: absolute;
+    left: 7px;
+    top: 7px;
+    width: 30px;
+    height: 14px;
+    border-radius: 4px;
+    background: var(--p-yta);
+  }
+  .p-knapp {
+    position: absolute;
+    left: 7px;
+    bottom: 7px;
+    width: 18px;
+    height: 9px;
+    border-radius: 5px;
+    background: var(--p-acc);
+  }
+  .tema-text {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+  }
+  .tema-namn {
+    font-weight: 600;
+  }
+  .tema-besk {
+    font-size: 14px;
+    color: var(--text-2);
+  }
+  .bock {
+    color: var(--accent);
+    visibility: hidden;
+  }
+  .tema:has(input:checked) .bock {
+    visibility: visible;
+  }
+  .tema:has(input:focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
   }
   .fara {
     color: #ff8a7a;

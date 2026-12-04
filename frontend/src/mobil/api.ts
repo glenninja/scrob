@@ -265,3 +265,16 @@ export function titelLank(typ: Typ, tmdbId: number | null, tvdbId?: number | nul
 
 /** Gamla Scrob-sidor laddas om helt; sidor i mobilappen byter vy utan omladdning. */
 export const arMobil = (href: string | null | undefined) => !!href && href.startsWith("/m/");
+
+export type Tema = "biograf" | "streaming" | "scrob";
+export const TEMAN: { id: Tema; namn: string; beskrivning: string; bg: string; yta: string; accent: string }[] = [
+  { id: "biograf", namn: "Biograf", beskrivning: "Varm svart, bärnsten och serif", bg: "#0d0c0b", yta: "#201d1a", accent: "#f5b74a" },
+  { id: "streaming", namn: "Streaming", beskrivning: "Blåsvart med glas, vitt och SF", bg: "#080b12", yta: "#1c2230", accent: "#ffffff" },
+  { id: "scrob", namn: "Scrob", beskrivning: "Neutral svart, lila och Inter", bg: "#09090b", yta: "#232327", accent: "#c084fc" },
+];
+export function arTema(v: unknown): v is Tema {
+  return v === "biograf" || v === "streaming" || v === "scrob";
+}
+export function hamtaInstallningar(token: string): Promise<{ tema: Tema }> {
+  return hamta(token, "/mobil/installningar");
+}

@@ -20,3 +20,5 @@ Beslut som tagits under bygget. Kravlistan står i [KRAVLISTA.md](KRAVLISTA.md).
 | 2026-12-04 | Chips filtrerar raderna i telefonen på TMDB-genrer. "Under 2 timmar" finns inte. | Listorna från TMDB saknar speltid; att hämta den per titel kostar ett anrop per kort. |
 | 2026-12-04 | Inte intresserad sparas i user_settings.preferences (mobil.ej_intresserad, högst 500) och flyttar förslag i genrer jag valt bort minst två gånger sist i raderna. | Ger "färre liknande" utan migration och utan att gömma hela genrer. |
 | 2026-12-04 | Titelsidans trailer, liknande titlar och "Mer av regissören" hämtas efter att sidan visats. | Sidan ska visas direkt; de tre TMDB-anropen tar runt en halv sekund. |
+| 2026-12-04 | Temat sparas i user_settings.preferences (mobil.tema) och kopieras till cookien mobil_tema, som MobilLayout läser. | Sidan ritas i rätt tema direkt från servern, utan att blinka och utan ett extra anrop per sida. |
+| 2026-12-04 | Paneler (betyg, snabbmeny) stängs när de dras ner mer än 90 px, eller snabbt. | Q6. Samma gräns som iOS egna paneler ungefär; ett kort drag glider tillbaka. |

@@ -1,7 +1,7 @@
 /* Scrob Mobil – grundstil och teman. Fork-egen fil (grenen mobil).
    Läses bara in av MobilLayout, så upstreams sidor påverkas inte.
-   Ett tema är en uppsättning variabler under [data-tema]. Biograf är först;
-   Streaming och Scrob läggs till i fas 3 (S2). */
+   Ett tema är en uppsättning variabler under [data-tema] (S2): Biograf,
+   Streaming och Scrob. Komponenter använder bara variablerna. */
 
 @font-face {
   font-family: "Instrument Serif";
@@ -27,12 +27,15 @@
   --linje: #1d1b19;
   --linje-2: #2a2724;
   --text: #f3efe8;
-  --text-2: #a39d93;      /* 6,9:1 mot --bg */
-  --text-3: #8f887d;      /* 5,5:1 mot --bg */
+  --text-2: #a39d93;      /* 7,3:1 mot --bg */
+  --text-3: #8f887d;      /* 5,6:1 mot --bg, 4,8:1 mot --yta-2 */
   --accent: #f5b74a;      /* bärnsten, bara för viktigaste handlingen */
   --accent-text: #1a1208;
   --bra: #1f6b3a;
   --glas: rgba(32, 30, 28, 0.86);
+  --bg-rgb: 13, 12, 11;   /* för toningar över bilder */
+  --rubrik-vikt: 400;
+  --rubrik-spatie: 0;
 
   --typ-rubrik: "Instrument Serif", Georgia, serif;
   --typ-text: -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, system-ui, sans-serif;
@@ -51,6 +54,50 @@
   --sida-x: 20px;
 
   --ease-ut: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* Streaming: glansigt och bildtungt, blåsvart med glas, vit accent, SF. */
+[data-tema="streaming"] {
+  --bg: #080b12;
+  --yta: #121722;
+  --yta-2: #1c2230;
+  --linje: #161b26;
+  --linje-2: #262e3d;
+  --text: #f5f7fb;
+  --text-2: #a7b0c0;      /* 9,0:1 mot --bg */
+  --text-3: #8c96a8;      /* 6,6:1 mot --bg, 5,3:1 mot --yta-2 */
+  --accent: #ffffff;
+  --accent-text: #080b12;
+  --glas: rgba(28, 34, 48, 0.72);
+  --bg-rgb: 8, 11, 18;
+  --typ-rubrik: -apple-system, BlinkMacSystemFont, "SF Pro Display", system-ui, sans-serif;
+  --rubrik-vikt: 700;
+  --rubrik-spatie: -0.02em;
+  --radie-s: 10px;
+  --radie-m: 16px;
+}
+
+/* Scrob: nära dagens Scrob, neutral svart, lila från loggan, Inter. */
+[data-tema="scrob"] {
+  --bg: #09090b;
+  --yta: #18181b;
+  --yta-2: #232327;
+  --linje: #1d1d21;
+  --linje-2: #2e2e33;
+  --text: #f4f4f5;
+  --text-2: #b4b4bb;      /* 9,7:1 mot --bg */
+  --text-3: #9a9aa3;      /* 7,1:1 mot --bg, 5,6:1 mot --yta-2 */
+  --accent: #c084fc;      /* 7,5:1 mot --bg */
+  --accent-text: #1c0a2e;
+  --glas: rgba(30, 30, 34, 0.86);
+  --bg-rgb: 9, 9, 11;
+  --typ-rubrik: Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --typ-text: Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --rubrik-vikt: 700;
+  --rubrik-spatie: -0.025em;
+  --radie-s: 6px;
+  --radie-m: 12px;
+  --radie-l: 18px;
 }
 
 *,
@@ -115,7 +162,8 @@ a {
 
 .serif {
   font-family: var(--typ-rubrik);
-  font-weight: 400;
+  font-weight: var(--rubrik-vikt);
+  letter-spacing: var(--rubrik-spatie);
 }
 
 .visuellt-dold {

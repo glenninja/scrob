@@ -1,5 +1,6 @@
 // Scrob Mobil – betygspanelen (R1, R4). Knappar med data-betygsatt öppnar den;
 // betyget sparas direkt och kan ångras (princip 6).
+import "./drapanel";
 import { visaToast } from "./toast";
 import { decimal } from "./format";
 

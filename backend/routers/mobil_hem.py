@@ -19,7 +19,7 @@ så att inga egna migrationer behövs. Själva betyget sätts med POST /ratings.
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import desc, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -452,3 +452,42 @@ async def angra_hoppa(
             _spara_hoppade(settings, lista)
             await db.commit()
     return {"status": "ok"}
+
+
+# ── Inställningar för mobilappen (S2) ────────────────────────────────────────
+
+TEMAN = ("biograf", "streaming", "scrob")
+
+
+class InstallningarIn(BaseModel):
+    tema: str = Field(..., pattern=r"^(biograf|streaming|scrob)$")
+
+
+@router.get("/installningar")
+async def hamta_installningar(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user_or_api_key),
+):
+    settings = await _settings(db, current_user.id)
+    mobil = ((settings.preferences or {}) if settings else {}).get("mobil") or {}
+    tema = mobil.get("tema")
+    return {"tema": tema if tema in TEMAN else "biograf"}
+
+
+@router.post("/installningar")
+async def spara_installningar(
+    body: InstallningarIn,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user_or_api_key),
+):
+    settings = await _settings(db, current_user.id)
+    if settings is None:
+        raise HTTPException(status_code=404, detail="Inställningar saknas")
+    prefs = dict(settings.preferences or {})
+    mobil = dict(prefs.get("mobil") or {})
+    mobil["tema"] = body.tema
+    prefs["mobil"] = mobil
+    settings.preferences = prefs
+    flag_modified(settings, "preferences")
+    await db.commit()
+    return {"tema": body.tema}
