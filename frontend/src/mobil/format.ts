@@ -3,20 +3,23 @@
 export const TIDSZON = "Europe/Stockholm";
 
 const VECKODAGAR = ["söndag", "måndag", "tisdag", "onsdag", "torsdag", "fredag", "lördag"];
+const MANADER = ["jan", "feb", "mars", "apr", "maj", "juni", "juli", "aug", "sep", "okt", "nov", "dec"];
 
 /** Backend skickar naiva UTC-tider ("2026-12-03T21:04:00"). */
 export function tolkaUtc(iso: string): Date {
   return new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(iso) ? iso : `${iso}Z`);
 }
 
+// Bara siffror från Intl: Node i omnibus-avbilden saknar svenska lokaldata
+// (small-icu), så namn på dagar och månader tar vi från egna listor.
 function delar(d: Date): { ar: number; man: number; dag: number; vd: number; tim: number } {
-  const f = new Intl.DateTimeFormat("sv-SE", {
-    timeZone: TIDSZON, year: "numeric", month: "numeric", day: "numeric", hour: "numeric", hour12: false, weekday: "short",
+  const f = new Intl.DateTimeFormat("en-US", {
+    timeZone: TIDSZON, year: "numeric", month: "numeric", day: "numeric", hour: "numeric", hourCycle: "h23",
   }).formatToParts(d);
-  const v = (t: string) => f.find((p) => p.type === t)?.value ?? "";
-  const vdKort = v("weekday").replace(".", "");
-  const vd = ["sön", "mån", "tis", "ons", "tors", "fre", "lör"].indexOf(vdKort);
-  return { ar: +v("year"), man: +v("month"), dag: +v("day"), vd, tim: +v("hour") % 24 };
+  const v = (t: string) => Number(f.find((p) => p.type === t)?.value ?? 0);
+  const ar = v("year"), man = v("month"), dag = v("day");
+  const vd = new Date(Date.UTC(ar, man - 1, dag)).getUTCDay();
+  return { ar, man, dag, vd, tim: v("hour") % 24 };
 }
 
 function dagnummer(d: Date): number {
@@ -31,7 +34,8 @@ export function narSett(iso: string, nu: Date = new Date()): string {
   if (skillnad <= 0) return "i dag";
   if (skillnad === 1) return "i går";
   if (skillnad < 7) return `i ${VECKODAGAR[delar(d).vd]}s`;
-  return new Intl.DateTimeFormat("sv-SE", { timeZone: TIDSZON, day: "numeric", month: "short" }).format(d).replace(".", "");
+  const p = delar(d);
+  return `${p.dag} ${MANADER[p.man - 1]}`;
 }
 
 /** "Torsdag kväll" – överraden på Hem. */

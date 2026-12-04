@@ -44,3 +44,16 @@ test("mobil: avsnitt kvar i säsongen", () => {
   assert.equal(kvarText(10, 10), "sista");
   assert.equal(kvarText(null, 10), "");
 });
+
+test("mobil: datum fungerar utan svenska lokaldata (small-icu i omnibus-avbilden)", () => {
+  const Original = Intl.DateTimeFormat;
+  // Som i containern: alla språk faller tillbaka till engelska.
+  Intl.DateTimeFormat = function (_sprak, opt) { return new Original("en-US", opt); };
+  try {
+    assert.equal(dagOchTid(NU), "Fredag kväll");
+    assert.equal(narSett("2026-11-28T20:00:00", NU), "i lördags");
+    assert.equal(narSett("2026-11-20T20:00:00", NU), "20 nov");
+  } finally {
+    Intl.DateTimeFormat = Original;
+  }
+});
