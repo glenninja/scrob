@@ -1,0 +1,296 @@
+"""Scrob Mobil – Hyllan och Historik (fas 3). Fork-egen fil (grenen mobil).
+
+- GET /mobil/hyllan: allt jag sett, har i Jellyfin eller lagt i Att se, som
+  små poster (Y1–Y3). Filter och sortering sker i telefonen, så svaret har
+  med det som behövs för alla sorteringar.
+- GET /mobil/historik?manad=YYYY-MM: tidslinje per dag där avsnitt sedda i
+  rad blir en rad (D1), och en affisch per dag till månadskalendern (D2).
+  Dagar räknas i svensk tid.
+"""
+
+from __future__ import annotations
+
+import re
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from core.native_watchlist import get_watchlist
+from core.translations import get_media_translations, get_show_translations, get_user_metadata_language
+from db import get_db
+from dependencies import get_current_user_or_api_key
+from models.base import MediaType
+from models.collection import Collection
+from models.events import WatchEvent
+from models.lists import ListItem
+from models.media import Media
+from models.ratings import Rating
+from models.show import Show
+from models.users import User
+
+router = APIRouter()
+
+TZ = ZoneInfo("Europe/Stockholm")
+UTC = ZoneInfo("UTC")
+
+
+# ── Ren logik (testas i tests/test_mobil_hyllan.py) ──────────────────────────
+
+def ar_av(datum: str | None) -> int | None:
+    return int(datum[:4]) if datum and datum[:4].isdigit() else None
+
+
+def lokal(utc_naiv: datetime) -> datetime:
+    """Backend lagrar naiv UTC; dagar och klockslag visas i svensk tid."""
+    return utc_naiv.replace(tzinfo=UTC).astimezone(TZ)
+
+
+def tolka_manad(manad: str | None, idag: date) -> tuple[int, int]:
+    if not manad:
+        return idag.year, idag.month
+    m = re.fullmatch(r"(\d{4})-(\d{2})", manad)
+    if not m or not 1 <= int(m.group(2)) <= 12:
+        raise HTTPException(status_code=422, detail="manad ska vara YYYY-MM")
+    return int(m.group(1)), int(m.group(2))
+
+
+def manad_steg(ar: int, man: int, steg: int) -> tuple[int, int]:
+    i = ar * 12 + (man - 1) + steg
+    return i // 12, i % 12 + 1
+
+
+def avsnitt_text(sasong: int | None, nummer: list[int]) -> str:
+    """[5, 6, 7, 8] -> "Säsong 2, avsnitt 5–8"; [3] -> "Säsong 2, avsnitt 3"; [1, 3] -> "avsnitt 1 och 3"."""
+    n = sorted(set(nummer))
+    bas = f"Säsong {sasong}, " if sasong is not None else ""
+    if not n:
+        return bas.rstrip(", ")
+    if len(n) == 1:
+        return f"{bas}avsnitt {n[0]}"
+    if n == list(range(n[0], n[-1] + 1)):
+        return f"{bas}avsnitt {n[0]}–{n[-1]}"
+    return f"{bas}avsnitt {', '.join(map(str, n[:-1]))} och {n[-1]}"
+
+
+def sla_ihop(handelser: list[dict]) -> list[dict]:
+    """D1: händelser i tidsordning (senast först) -> rader där avsnitt av samma
+    serie och säsong i följd blir en rad."""
+    rader: list[dict] = []
+    for h in handelser:
+        forra = rader[-1] if rader else None
+        if (
+            h["typ"] == "avsnitt" and forra and forra["typ"] == "avsnitt"
+            and forra["serie_id"] == h["serie_id"] and forra["sasong"] == h["sasong"]
+        ):
+            forra["avsnitt"].append(h["avsnitt"])
+            forra["fran"] = h["tid"]  # tidigaste tiden i raden
+            continue
+        rad = dict(h)
+        if h["typ"] == "avsnitt":
+            rad["avsnitt"] = [h["avsnitt"]]
+        rad["fran"] = h["tid"]
+        rader.append(rad)
+    for r in rader:
+        if r["typ"] == "avsnitt":
+            r["text"] = avsnitt_text(r["sasong"], r["avsnitt"])
+    return rader
+
+
+# ── Hyllan ───────────────────────────────────────────────────────────────────
+
+def _iso(d: datetime | None) -> str | None:
+    return d.isoformat() if d else None
+
+
+def _senast(a: str | None, b: str | None) -> str | None:
+    return max(x for x in (a, b) if x) if (a or b) else None
+
+
+def _forst(a: str | None, b: str | None) -> str | None:
+    return min(x for x in (a, b) if x) if (a or b) else None
+
+
+@router.get("/hyllan")
+async def hyllan(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user_or_api_key),
+):
+    uid = current_user.id
+    lang = await get_user_metadata_language(db, uid)
+    poster: dict[tuple[str, str], dict] = {}
+
+    def post(typ: str, tmdb_id: int | None, tvdb_id: int | None, titel: str, ar: int | None, affisch: str | None) -> dict | None:
+        nyckel = (typ, f"t{tmdb_id}" if tmdb_id else f"v{tvdb_id}" if tvdb_id else "")
+        if not nyckel[1]:
+            return None
+        if nyckel not in poster:
+            poster[nyckel] = {
+                "typ": typ, "tmdb_id": tmdb_id, "tvdb_id": tvdb_id, "titel": titel, "ar": ar, "affisch": affisch,
+                "senast_sett": None, "tillagd": None, "mitt_betyg": None, "i_jellyfin": False, "att_se": False,
+            }
+        return poster[nyckel]
+
+    # Sedda filmer
+    filmer = (await db.execute(
+        select(Media, func.max(WatchEvent.watched_at), func.min(WatchEvent.watched_at))
+        .join(WatchEvent, WatchEvent.media_id == Media.id)
+        .where(WatchEvent.user_id == uid, WatchEvent.completed == True, Media.media_type == MediaType.movie)  # noqa: E712
+        .group_by(Media.id)
+    )).all()
+    film_ov = await get_media_translations(db, [m.id for m, _, _ in filmer], lang) if lang and filmer else {}
+    for m, senast, forst in filmer:
+        t = film_ov.get(m.id) or {}
+        p = post("film", m.tmdb_id, m.tvdb_id, t.get("title") or m.title, ar_av(m.release_date), t.get("poster_path") or m.poster_path)
+        if p:
+            p["senast_sett"] = _senast(p["senast_sett"], _iso(senast))
+            p["tillagd"] = _forst(p["tillagd"], _iso(forst))
+
+    # Sedda serier (minst ett avsnitt)
+    serier = (await db.execute(
+        select(Show, func.max(WatchEvent.watched_at), func.min(WatchEvent.watched_at))
+        .join(Media, Media.show_id == Show.id)
+        .join(WatchEvent, WatchEvent.media_id == Media.id)
+        .where(WatchEvent.user_id == uid, WatchEvent.completed == True)  # noqa: E712
+        .group_by(Show.id)
+    )).all()
+    serie_ov = await get_show_translations(db, [s.id for s, _, _ in serier], lang) if lang and serier else {}
+    for s, senast, forst in serier:
+        t = serie_ov.get(s.id) or {}
+        p = post("serie", s.tmdb_id, s.tvdb_id, t.get("title") or s.title, ar_av(s.first_air_date), t.get("poster_path") or s.poster_path)
+        if p:
+            p["senast_sett"] = _senast(p["senast_sett"], _iso(senast))
+            p["tillagd"] = _forst(p["tillagd"], _iso(forst))
+
+    # I Jellyfin (samlingen): filmer direkt, avsnitt räknas till sin serie
+    for m, show, tillagd in (await db.execute(
+        select(Media, Show, func.min(Collection.added_at))
+        .join(Collection, Collection.media_id == Media.id)
+        .outerjoin(Show, Show.id == Media.show_id)
+        .where(Collection.user_id == uid)
+        .group_by(Media.id, Show.id)
+    )).all():
+        if m.media_type == MediaType.movie:
+            p = post("film", m.tmdb_id, m.tvdb_id, m.title, ar_av(m.release_date), m.poster_path)
+        elif show is not None:
+            p = post("serie", show.tmdb_id, show.tvdb_id, show.title, ar_av(show.first_air_date), show.poster_path)
+        else:
+            continue
+        if p:
+            p["i_jellyfin"] = True
+            p["tillagd"] = _forst(p["tillagd"], _iso(tillagd))
+
+    # Att se
+    lista = await get_watchlist(db, uid)
+    if lista:
+        for m, tillagd in (await db.execute(
+            select(Media, ListItem.added_at).join(ListItem, ListItem.media_id == Media.id)
+            .where(ListItem.list_id == lista.id, ListItem.season_number.is_(None))
+        )).all():
+            if m.media_type not in (MediaType.movie, MediaType.series):
+                continue
+            typ = "film" if m.media_type == MediaType.movie else "serie"
+            p = post(typ, m.tmdb_id, m.tvdb_id, m.title, ar_av(m.release_date), m.poster_path)
+            if p:
+                p["att_se"] = True
+                p["tillagd"] = _senast(p["tillagd"], _iso(tillagd)) if not p["senast_sett"] else p["tillagd"]
+
+    # Mina betyg på film och hela serier
+    for mt, tmdb_id, tvdb_id, betyg in (await db.execute(
+        select(Media.media_type, Media.tmdb_id, Media.tvdb_id, Rating.rating)
+        .join(Rating, Rating.media_id == Media.id)
+        .where(Rating.user_id == uid, Rating.season_number.is_(None), Media.media_type.in_([MediaType.movie, MediaType.series]))
+    )).all():
+        typ = "film" if mt == MediaType.movie else "serie"
+        p = poster.get((typ, f"t{tmdb_id}" if tmdb_id else f"v{tvdb_id}"))
+        if p:
+            p["mitt_betyg"] = betyg
+
+    titlar = sorted(poster.values(), key=lambda p: p["senast_sett"] or p["tillagd"] or "", reverse=True)
+    return {"titlar": titlar}
+
+
+# ── Historik ─────────────────────────────────────────────────────────────────
+
+@router.get("/historik")
+async def historik(
+    manad: str | None = Query(None, max_length=7),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user_or_api_key),
+):
+    uid = current_user.id
+    idag = datetime.now(TZ).date()
+    ar, man = tolka_manad(manad, idag)
+    start = datetime(ar, man, 1, tzinfo=TZ)
+    na, nm = manad_steg(ar, man, 1)
+    slut = datetime(na, nm, 1, tzinfo=TZ)
+    lang = await get_user_metadata_language(db, uid)
+
+    rader = (await db.execute(
+        select(WatchEvent.watched_at, Media, Show)
+        .join(Media, Media.id == WatchEvent.media_id)
+        .outerjoin(Show, Show.id == Media.show_id)
+        .where(
+            WatchEvent.user_id == uid,
+            WatchEvent.completed == True,  # noqa: E712
+            WatchEvent.watched_at >= start.astimezone(UTC).replace(tzinfo=None),
+            WatchEvent.watched_at < slut.astimezone(UTC).replace(tzinfo=None),
+            Media.media_type.in_([MediaType.movie, MediaType.episode]),
+        )
+        .order_by(WatchEvent.watched_at.desc())
+    )).all()
+
+    film_ids = [m.id for _, m, _ in rader if m.media_type == MediaType.movie]
+    show_ids = list({s.id for _, _, s in rader if s is not None})
+    film_ov = await get_media_translations(db, film_ids, lang) if lang and film_ids else {}
+    serie_ov = await get_show_translations(db, show_ids, lang) if lang and show_ids else {}
+    betyg = {
+        mid: r for mid, r in (await db.execute(
+            select(Rating.media_id, Rating.rating).where(
+                Rating.user_id == uid, Rating.media_id.in_(film_ids), Rating.season_number.is_(None),
+            )
+        )).all()
+    } if film_ids else {}
+
+    per_dag: dict[str, list[dict]] = {}
+    for sett, m, s in rader:
+        if sett is None:
+            continue
+        lt = lokal(sett)
+        if m.media_type == MediaType.movie:
+            t = film_ov.get(m.id) or {}
+            h = {
+                "typ": "film", "tmdb_id": m.tmdb_id, "titel": t.get("title") or m.title,
+                "affisch": t.get("poster_path") or m.poster_path, "ar": ar_av(m.release_date),
+                "mitt_betyg": betyg.get(m.id), "betyg_for": {"media_type": "movie", "media_id": m.id, "tmdb_id": m.tmdb_id},
+            }
+        elif s is not None:
+            t = serie_ov.get(s.id) or {}
+            h = {
+                "typ": "avsnitt", "serie_id": s.id, "tmdb_id": s.tmdb_id, "tvdb_id": s.tvdb_id,
+                "titel": t.get("title") or s.title, "affisch": t.get("poster_path") or s.poster_path,
+                "sasong": m.season_number, "avsnitt": m.episode_number,
+            }
+        else:
+            continue
+        h["tid"] = lt.strftime("%H.%M")
+        per_dag.setdefault(lt.date().isoformat(), []).append(h)
+
+    dagar = [{"datum": d, "rader": sla_ihop(h)} for d, h in sorted(per_dag.items(), reverse=True)]
+    # D2: den senast sedda titelns affisch per dag
+    kalender = {d["datum"]: d["rader"][0]["affisch"] for d in dagar if d["rader"]}
+    fa, fm = manad_steg(ar, man, -1)
+    nasta = f"{na:04d}-{nm:02d}" if (na, nm) <= (idag.year, idag.month) else None
+    return {
+        "manad": f"{ar:04d}-{man:02d}",
+        "foregaende": f"{fa:04d}-{fm:02d}",
+        "nasta": nasta,
+        "dagar": dagar,
+        "kalender": kalender,
+        "summa": {
+            "filmer": sum(1 for _, m, _ in rader if m.media_type == MediaType.movie),
+            "avsnitt": sum(1 for _, m, _ in rader if m.media_type == MediaType.episode),
+        },
+    }

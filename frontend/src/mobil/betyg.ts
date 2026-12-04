@@ -30,6 +30,8 @@ const nyckel = (k: HTMLElement) => `${k.dataset.mediaTyp}:${k.dataset.tmdb}:${k.
 
 /** Uppdatera alla knappar för samma titel/säsong. */
 function visa(n: string, betyg: number | null): void {
+  const [mediaTyp, tmdb, sasong] = n.split(":");
+  document.dispatchEvent(new CustomEvent("mobil:betyg", { detail: { mediaTyp, tmdb, sasong: sasong || null, betyg } }));
   for (const k of document.querySelectorAll<HTMLElement>("[data-betygsatt]")) {
     if (nyckel(k) !== n) continue;
     const et = k.querySelector<HTMLElement>("[data-etikett]");

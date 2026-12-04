@@ -73,3 +73,16 @@ test("mobil: decimaltal, längd och datum på svenska", async () => {
   assert.deepEqual(kallor({ imdb: 8.2, rt: 93, rt_publik: null }).map((k) => `${k.namn} ${k.varde}`), ["IMDb 8,2", "RT 93 %"]);
   assert.deepEqual(kallor(null), []);
 });
+
+test("mobil: Historik – månad, dagrubriker och kalender", async () => {
+  const { manadRubrik, dagRubrik, kalenderCeller } = await import("../src/mobil/format.ts");
+  assert.equal(manadRubrik("2026-11", NU), "November");
+  assert.equal(manadRubrik("2025-03", NU), "Mars 2025");
+  assert.equal(dagRubrik("2026-12-04", NU), "I dag");
+  assert.equal(dagRubrik("2026-12-03", NU), "I går");
+  assert.equal(dagRubrik("2026-11-22", NU), "Söndag 22 nov");
+  const celler = kalenderCeller("2026-12"); // 1 december 2026 är en tisdag
+  assert.equal(celler[0], null);
+  assert.equal(celler[1], "2026-12-01");
+  assert.equal(celler.length, 1 + 31);
+});

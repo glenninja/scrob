@@ -141,6 +141,42 @@ export interface Titel {
   imdb_id: string | null;
 }
 
+export interface HyllPost {
+  typ: Typ;
+  tmdb_id: number | null;
+  tvdb_id: number | null;
+  titel: string;
+  ar: number | null;
+  affisch: string | null;
+  senast_sett: string | null;
+  tillagd: string | null;
+  mitt_betyg: number | null;
+  i_jellyfin: boolean;
+  att_se: boolean;
+}
+
+export interface HistorikRad {
+  typ: "film" | "avsnitt";
+  tmdb_id: number | null;
+  tvdb_id?: number | null;
+  titel: string;
+  affisch: string | null;
+  ar?: number | null;
+  tid: string;
+  fran: string;
+  text?: string;
+  mitt_betyg?: number | null;
+}
+
+export interface Historik {
+  manad: string;
+  foregaende: string;
+  nasta: string | null;
+  dagar: { datum: string; rader: HistorikRad[] }[];
+  kalender: Record<string, string | null>;
+  summa: { filmer: number; avsnitt: number };
+}
+
 async function hamta<T>(token: string, sokvag: string): Promise<T> {
   const res = await fetch(`${BAS}${sokvag}`, { headers: { Authorization: `Bearer ${token}` } });
   if (!res.ok) throw new Error(`${sokvag} ${res.status}`);
@@ -150,6 +186,9 @@ async function hamta<T>(token: string, sokvag: string): Promise<T> {
 export const hamtaHem = (token: string) => hamta<Hem>(token, "/mobil/hem");
 export const hamtaUtforska = (token: string) => hamta<Utforska>(token, "/mobil/utforska");
 export const hamtaPerson = (token: string, id: number) => hamta<Person>(token, `/mobil/person/${id}`);
+export const hamtaHyllan = (token: string) => hamta<{ titlar: HyllPost[] }>(token, "/mobil/hyllan");
+export const hamtaHistorik = (token: string, manad?: string) =>
+  hamta<Historik>(token, `/mobil/historik${manad ? `?manad=${encodeURIComponent(manad)}` : ""}`);
 export const hamtaTitel = (token: string, typ: Typ, id: number) => hamta<Titel>(token, `/mobil/titel/${typ}/${id}`);
 
 /** Bild via backendens bildproxy (samma som tmdbImageUrl i lib/api.ts). */

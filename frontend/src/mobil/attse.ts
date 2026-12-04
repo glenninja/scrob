@@ -22,6 +22,8 @@ function knappar(typ: string, tmdb: string): HTMLButtonElement[] {
 
 function visa(typ: string, tmdb: string, pa: boolean): void {
   for (const b of knappar(typ, tmdb)) b.setAttribute("aria-pressed", String(pa));
+  // Andra delar av sidan (affischer i Hyllan, snabbmenyn) lyssnar på detta.
+  document.dispatchEvent(new CustomEvent("mobil:att-se", { detail: { typ, tmdb, pa } }));
 }
 
 async function vaxla(knapp: HTMLButtonElement): Promise<void> {

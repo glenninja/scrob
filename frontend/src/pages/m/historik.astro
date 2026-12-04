@@ -1,9 +1,247 @@
 ---
+// Scrob Mobil – Historik (D1, D2): månadskalender med en affisch per dag och
+// en tidslinje per dag där avsnitt sedda i rad är en rad.
 import MobilLayout from "../../mobil/MobilLayout.astro";
 import SidHuvud from "../../mobil/SidHuvud.astro";
-import Snart from "../../mobil/Snart.astro";
+import BetygPanel from "../../mobil/titel/BetygPanel.astro";
+import BetygKnapp from "../../mobil/titel/BetygKnapp.astro";
+import { arMobil, bild, hamtaHistorik, titelLank, type Historik } from "../../mobil/api";
+import { dagRubrik, kalenderCeller, manadRubrik } from "../../mobil/format";
+
+const manad = Astro.url.searchParams.get("manad") ?? undefined;
+let h: Historik | null = null;
+try {
+  h = await hamtaHistorik(Astro.locals.token!, manad && /^\d{4}-\d{2}$/.test(manad) ? manad : undefined);
+} catch (e) {
+  console.error("[mobil] Historik kunde inte hämtas:", e);
+}
+const rubrik = h ? manadRubrik(h.manad) : "";
+const lede = h
+  ? h.summa.filmer + h.summa.avsnitt === 0
+    ? `Inget sett i ${rubrik.toLowerCase()}${h.nasta ? "" : " än"}.`
+    : [
+        h.summa.filmer ? `${h.summa.filmer} ${h.summa.filmer === 1 ? "film" : "filmer"}` : "",
+        h.summa.avsnitt ? `${h.summa.avsnitt} avsnitt` : "",
+      ].filter(Boolean).join(" och ") + ` i ${rubrik.split(" ")[0].toLowerCase()}.`
+  : "";
 ---
 <MobilLayout titel="Historik">
   <SidHuvud titel="Historik" />
-  <Snart fas="FAS 3" text="En tidslinje per dag och en månadskalender." />
+  {h ? (
+    <>
+      <nav class="manad" aria-label="Månad">
+        <a href={`/m/historik?manad=${h.foregaende}`} aria-label="Föregående månad" class="pil">
+          <svg width="10" height="16" viewBox="0 0 12 20" aria-hidden="true"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </a>
+        <h2 class="serif" aria-live="polite">{rubrik}</h2>
+        {h.nasta ? (
+          <a href={`/m/historik?manad=${h.nasta}`} aria-label="Nästa månad" class="pil">
+            <svg width="10" height="16" viewBox="0 0 12 20" aria-hidden="true"><path d="M2 2l8 8-8 8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </a>
+        ) : <span class="pil" aria-hidden="true" />}
+      </nav>
+      <p class="lede">{lede}</p>
+
+      <div class="kalender" role="group" aria-label={`Kalender för ${rubrik}`}>
+        {["M", "T", "O", "T", "F", "L", "S"].map((d) => <span class="vd" aria-hidden="true">{d}</span>)}
+        {kalenderCeller(h.manad).map((dag) => {
+          if (!dag) return <span class="cell tom" aria-hidden="true" />;
+          const nr = Number(dag.slice(8));
+          const harDag = dag in h!.kalender;
+          const src = harDag ? bild(h!.kalender[dag], "w185") : null;
+          return harDag ? (
+            <a class="cell har" href={`#dag-${dag}`} aria-label={`${dagRubrik(dag)}, sett något`}>
+              {src && <img src={src} alt="" loading="lazy" decoding="async" />}
+              <span class="nr">{nr}</span>
+            </a>
+          ) : (
+            <span class="cell" aria-hidden="true"><span class="nr">{nr}</span></span>
+          );
+        })}
+      </div>
+
+      {h.dagar.length === 0 ? (
+        <p class="tomt">
+          Det du ser i Jellyfin och Infuse dyker upp här av sig själv.
+          {" "}<a href={`/m/historik?manad=${h.foregaende}`}>Visa {manadRubrik(h.foregaende).toLowerCase()}</a>
+        </p>
+      ) : (
+        h.dagar.map((d) => (
+          <section class="dag" id={`dag-${d.datum}`} aria-labelledby={`r-${d.datum}`}>
+            <h3 id={`r-${d.datum}`}>{dagRubrik(d.datum)}</h3>
+            <ul>
+              {d.rader.map((r) => {
+                const lank = titelLank(r.typ === "film" ? "film" : "serie", r.tmdb_id, r.tvdb_id);
+                const src = bild(r.affisch, "w185");
+                return (
+                  <li class="rad">
+                    <a href={lank ?? undefined} data-astro-reload={!arMobil(lank) || undefined}>
+                      <span class="tumme">{src && <img src={src} alt="" loading="lazy" decoding="async" width="40" height="60" />}</span>
+                      <span class="meta">
+                        <span class="t">{r.titel}</span>
+                        <span class="s">{r.typ === "film" ? (r.ar ? `Film från ${r.ar}` : "Film") : r.text}</span>
+                      </span>
+                      <span class="tid">{r.fran !== r.tid ? `${r.fran}–${r.tid}` : r.tid}</span>
+                    </a>
+                    {r.typ === "film" && r.tmdb_id && (
+                      <BetygKnapp mediaTyp="movie" tmdbId={r.tmdb_id} namn={r.titel} nuvarande={r.mitt_betyg ?? null} liten />
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ))
+      )}
+      <BetygPanel />
+    </>
+  ) : (
+    <p class="tomt" role="alert">Historiken gick inte att hämta. Försök igen om en stund.</p>
+  )}
 </MobilLayout>
+
+<script>
+  import "../../mobil/betyg";
+</script>
+
+<style>
+  .manad {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: -6px -10px 0;
+  }
+  .manad h2 {
+    margin: 0;
+    font-size: 28px;
+  }
+  .pil {
+    width: 44px;
+    height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-2);
+  }
+  .lede {
+    margin: 2px 0 14px;
+    text-align: center;
+    color: var(--text-2);
+    font-size: 15px;
+  }
+  .kalender {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 4px;
+    margin-bottom: 26px;
+  }
+  .vd {
+    text-align: center;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-3);
+    padding-bottom: 2px;
+  }
+  .cell {
+    position: relative;
+    aspect-ratio: 2 / 3;
+    border-radius: 6px;
+    background: var(--yta);
+    overflow: hidden;
+  }
+  .cell.tom {
+    background: none;
+  }
+  .cell img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .nr {
+    position: absolute;
+    left: 4px;
+    bottom: 3px;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--text-3);
+    font-variant-numeric: tabular-nums;
+  }
+  .har .nr {
+    color: #fff;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+  }
+  .har:active {
+    transform: scale(0.95);
+  }
+  .dag {
+    margin-bottom: 18px;
+    scroll-margin-top: calc(var(--sa-top) + 12px);
+  }
+  h3 {
+    margin: 0 0 4px;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text-2);
+  }
+  .dag ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .rad {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    border-bottom: 1px solid var(--linje);
+  }
+  .rad a {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 72px;
+    padding: 6px 0;
+  }
+  .rad a:active {
+    opacity: 0.7;
+  }
+  .tumme {
+    flex: none;
+    width: 40px;
+    height: 60px;
+    border-radius: 5px;
+    overflow: hidden;
+    background: var(--yta-2);
+  }
+  .tumme img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .meta {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .t {
+    font-weight: 600;
+  }
+  .s {
+    font-size: 14px;
+    color: var(--text-2);
+  }
+  .tid {
+    flex: none;
+    font-size: 13px;
+    color: var(--text-3);
+    font-variant-numeric: tabular-nums;
+  }
+  .tomt {
+    color: var(--text-2);
+  }
+  .tomt a {
+    color: var(--accent);
+    font-weight: 600;
+  }
+</style>

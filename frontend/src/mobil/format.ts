@@ -108,3 +108,36 @@ export function datumText(iso: string | null | undefined): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso ?? "");
   return m ? `${Number(m[3])} ${MANADER[Number(m[2]) - 1]}` : "";
 }
+
+const MANADER_LANG = ["januari", "februari", "mars", "april", "maj", "juni", "juli", "augusti", "september", "oktober", "november", "december"];
+
+/** "2026-11" -> "November 2026" (eller bara "November" i år). */
+export function manadRubrik(manad: string, nu: Date = new Date()): string {
+  const [ar, man] = manad.split("-").map(Number);
+  const namn = MANADER_LANG[man - 1] ?? "";
+  const iAr = delar(nu).ar === ar;
+  return `${namn.charAt(0).toUpperCase()}${namn.slice(1)}${iAr ? "" : ` ${ar}`}`;
+}
+
+/** Dagrubrik i Historik: "I dag", "I går", "Lördag 22 nov". */
+export function dagRubrik(datum: string, nu: Date = new Date()): string {
+  const [ar, man, dag] = datum.split("-").map(Number);
+  const d = Math.floor(Date.UTC(ar, man - 1, dag) / 86_400_000);
+  const skillnad = dagnummer(nu) - d;
+  if (skillnad === 0) return "I dag";
+  if (skillnad === 1) return "I går";
+  const vd = VECKODAGAR[new Date(Date.UTC(ar, man - 1, dag)).getUTCDay()];
+  return `${vd.charAt(0).toUpperCase()}${vd.slice(1)} ${dag} ${MANADER[man - 1]}`;
+}
+
+/** Celler i månadskalendern, måndag först: null för tomma rutor före den första. */
+export function kalenderCeller(manad: string): (string | null)[] {
+  const [ar, man] = manad.split("-").map(Number);
+  const forsta = new Date(Date.UTC(ar, man - 1, 1)).getUTCDay(); // 0 = söndag
+  const antal = new Date(Date.UTC(ar, man, 0)).getUTCDate();
+  const tomma = (forsta + 6) % 7;
+  return [
+    ...Array<null>(tomma).fill(null),
+    ...Array.from({ length: antal }, (_, i) => `${manad}-${String(i + 1).padStart(2, "0")}`),
+  ];
+}
