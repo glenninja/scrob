@@ -3,6 +3,7 @@ import { api } from "./lib/api";
 import { paraglideMiddleware } from "./paraglide/server.js";
 import { cookieMaxAge, cookieName, isLocale } from "./paraglide/runtime.js";
 import { setAccountLocale, withRequestRegion } from "./lib/ui-locale";
+import { mobilStart } from "./mobil/startsida"; // glenninja/scrob, grenen mobil
 
 const PUBLIC_ROUTES = ["/login", "/register", "/logout", "/oidc-callback", "/oidc-start", "/link", "/site.webmanifest", "/favicon.ico", "/favicon.svg", "/apple-touch-icon.png", "/sw.js", "/offline.html"];
 // /api/proxy/auth/device/code and /device/token are the RFC 8628 endpoints a
@@ -184,6 +185,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
       return context.redirect("/login", 302);
     }
   }
+
+  const mobilStartsida = mobilStart(pathname, context.cookies, !!context.locals.user); if (mobilStartsida) return context.redirect(mobilStartsida, 302); // glenninja/scrob, grenen mobil
 
   // Resolve the viewer's settings once per page (reused by the layout and the
   // pages that need them, e.g. the RPDB rating-poster toggle - #377). One
