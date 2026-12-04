@@ -1,0 +1,46 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { avsnittText, dagOchTid, forlopp, kvarText, narSett, nyssSettText, tolkaUtc } from "../src/mobil/format.ts";
+
+// Fredag 4 december 2026 kl. 20.30 i Stockholm (19.30 UTC).
+const NU = new Date("2026-12-04T19:30:00Z");
+
+test("mobil: naiva tider från backend tolkas som UTC", () => {
+  assert.equal(tolkaUtc("2026-12-04T19:30:00").toISOString(), "2026-12-04T19:30:00.000Z");
+  assert.equal(tolkaUtc("2026-12-04T19:30:00+00:00").toISOString(), "2026-12-04T19:30:00.000Z");
+});
+
+test("mobil: när något sågs, i svensk tid", () => {
+  assert.equal(narSett("2026-12-04T18:00:00", NU), "i dag");
+  assert.equal(narSett("2026-12-03T23:30:00", NU), "i dag"); // 00.30 svensk tid
+  assert.equal(narSett("2026-12-03T20:00:00", NU), "i går");
+  assert.equal(narSett("2026-11-29T20:00:00", NU), "i söndags");
+  assert.equal(narSett("2026-11-20T20:00:00", NU), "20 nov");
+});
+
+test("mobil: överraden på Hem", () => {
+  assert.equal(dagOchTid(NU), "Fredag kväll");
+  assert.equal(dagOchTid(new Date("2026-12-05T07:00:00Z")), "Lördag morgon");
+});
+
+test("mobil: texter på betygskortet och i Fortsätt", () => {
+  assert.equal(nyssSettText("sasong", 2, 2025, "2026-12-03T20:00:00", NU), "Säsong 2, sedd klart i går");
+  assert.equal(nyssSettText("film", null, 2024, "2026-12-04T18:00:00", NU), "Film från 2024, sedd i dag");
+  assert.equal(avsnittText(2, 5, "Harvest"), "Säsong 2, avsnitt 5: Harvest");
+  assert.equal(avsnittText(2, 5, "Episode 5"), "Säsong 2, avsnitt 5");
+  assert.equal(avsnittText(1, 1, null), "Säsong 1, avsnitt 1");
+});
+
+test("mobil: förlopp i säsongen", () => {
+  assert.equal(forlopp(1, 10), 0);
+  assert.equal(forlopp(6, 10), 0.5);
+  assert.equal(forlopp(12, 10), 1);
+  assert.equal(forlopp(null, 10), 0);
+});
+
+test("mobil: avsnitt kvar i säsongen", () => {
+  assert.equal(kvarText(5, 10), "6 kvar");
+  assert.equal(kvarText(10, 10), "sista");
+  assert.equal(kvarText(null, 10), "");
+});

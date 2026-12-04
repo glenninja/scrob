@@ -147,3 +147,41 @@ a {
     scroll-behavior: auto !important;
   }
 }
+
+/* Meddelande med Ångra (toast.ts) – ovanför flikraden. */
+.toast {
+  position: fixed;
+  z-index: 60;
+  left: calc(16px + var(--sa-left));
+  right: calc(16px + var(--sa-right));
+  bottom: calc(var(--sa-bottom) + var(--flikrad-h) + 12px);
+  min-height: 52px;
+  padding: 4px 6px 4px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-radius: 16px;
+  background: #2a2724;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+  font-size: 15px;
+  transform: translateY(16px);
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 0.25s var(--ease-ut), opacity 0.25s var(--ease-ut);
+}
+.toast.visas {
+  transform: none;
+  opacity: 1;
+  pointer-events: auto;
+}
+.toast-knapp {
+  flex: none;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 12px;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-weight: 700;
+}

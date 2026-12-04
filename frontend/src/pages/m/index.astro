@@ -1,10 +1,58 @@
 ---
-// Scrob Mobil – Hem (startfliken). Byggs ut i fas 1.
+// Scrob Mobil – Hem (startfliken): Nyss sett, Fortsätt och Att se (fas 1).
 import MobilLayout from "../../mobil/MobilLayout.astro";
 import SidHuvud from "../../mobil/SidHuvud.astro";
-import Snart from "../../mobil/Snart.astro";
+import NyssSett from "../../mobil/hem/NyssSett.astro";
+import Fortsatt from "../../mobil/hem/Fortsatt.astro";
+import AttSe from "../../mobil/hem/AttSe.astro";
+import { hamtaHem, type Hem } from "../../mobil/api";
+import { dagOchTid } from "../../mobil/format";
+
+let hem: Hem | null = null;
+try {
+  hem = await hamtaHem(Astro.locals.token!);
+} catch (e) {
+  console.error("[mobil] Hem kunde inte hämtas:", e);
+}
 ---
 <MobilLayout titel="Hem">
-  <SidHuvud titel="Hem" />
-  <Snart fas="FAS 1" text="Här kommer Nyss sett, Fortsätt och Att se." />
+  <SidHuvud titel="Hem" overrad={dagOchTid()} />
+  {hem ? (
+    <>
+      <NyssSett ko={hem.nyss_sett} />
+      <Fortsatt rader={hem.fortsatt} />
+      <AttSe poster={hem.att_se.poster} />
+    </>
+  ) : (
+    <section class="fel" role="alert">
+      <p>Hem gick inte att hämta från Scrob. Kontrollera att servern är igång.</p>
+      <a href="/m" data-astro-reload class="knapp">Försök igen</a>
+    </section>
+  )}
 </MobilLayout>
+
+<script>
+  import "../../mobil/hem/klient";
+</script>
+
+<style>
+  .fel {
+    padding: 22px 20px;
+    border-radius: var(--radie-l);
+    background: var(--yta);
+  }
+  .fel p {
+    margin: 0 0 14px;
+    color: var(--text-2);
+  }
+  .knapp {
+    display: inline-flex;
+    align-items: center;
+    height: 44px;
+    padding: 0 18px;
+    border-radius: 22px;
+    background: var(--accent);
+    color: var(--accent-text);
+    font-weight: 700;
+  }
+</style>
