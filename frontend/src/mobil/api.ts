@@ -47,11 +47,110 @@ export interface Hem {
   att_se: { list_id: number | null; poster: AttSe[] };
 }
 
-export async function hamtaHem(token: string): Promise<Hem> {
-  const res = await fetch(`${BAS}/mobil/hem`, { headers: { Authorization: `Bearer ${token}` } });
-  if (!res.ok) throw new Error(`mobil/hem ${res.status}`);
+export type Typ = "film" | "serie";
+export type Status = "jellyfin" | "begard" | "hamtas" | null;
+
+export interface Externa {
+  imdb: number | null;
+  rt: number | null;
+  rt_publik: number | null;
+}
+
+/** Ett kort i Utforska, sök och på personsidor. */
+export interface Kort {
+  typ: Typ;
+  tmdb_id: number;
+  titel: string;
+  ar: number | null;
+  datum: string | null;
+  affisch: string | null;
+  bakgrund: string | null;
+  oversikt?: string;
+  varfor?: string;
+  status: Status;
+  att_se: boolean;
+  sett: boolean;
+  mitt_betyg: number | null;
+  betyg: Externa | null;
+}
+
+export interface Utforska {
+  utvalda: Kort[];
+  for_dig: Kort[];
+  filmer: Kort[];
+  serier: Kort[];
+  har_froer: boolean;
+}
+
+export interface Person {
+  id: number;
+  namn: string;
+  bild: string | null;
+  yrke: string | null;
+  titlar: Kort[];
+}
+
+export interface Avsnitt {
+  nummer: number;
+  titel: string;
+  datum: string | null;
+  sant: boolean;
+  sett: boolean;
+  langd: number | null;
+}
+
+export interface Sasong {
+  nummer: number;
+  namn: string | null;
+  ar: number | null;
+  antal: number;
+  sedda: number;
+  i_jellyfin: boolean;
+  mitt_betyg: number | null;
+  avsnitt: Avsnitt[];
+}
+
+export interface Titel {
+  typ: Typ;
+  tmdb_id: number;
+  tvdb_id?: number | null;
+  media_id: number | null;
+  titel: string;
+  originaltitel: string | null;
+  ar: number | null;
+  ar_slut?: number | null;
+  pagar?: boolean;
+  datum?: string | null;
+  langd?: number | null;
+  genrer: string[];
+  oversikt: string;
+  tagline: string | null;
+  affisch: string | null;
+  bakgrund: string | null;
+  regi?: string[];
+  skapad_av?: string[];
+  skadespelare: string[];
+  betyg: Externa | null;
+  tmdb_betyg: number | null;
+  mitt_betyg: number | null;
+  status: Status;
+  sett: boolean;
+  senast_sett: string | null;
+  sasonger?: Sasong[];
+  att_se: { list_id: number | null; item_id: number | null };
+  imdb_id: string | null;
+}
+
+async function hamta<T>(token: string, sokvag: string): Promise<T> {
+  const res = await fetch(`${BAS}${sokvag}`, { headers: { Authorization: `Bearer ${token}` } });
+  if (!res.ok) throw new Error(`${sokvag} ${res.status}`);
   return res.json();
 }
+
+export const hamtaHem = (token: string) => hamta<Hem>(token, "/mobil/hem");
+export const hamtaUtforska = (token: string) => hamta<Utforska>(token, "/mobil/utforska");
+export const hamtaPerson = (token: string, id: number) => hamta<Person>(token, `/mobil/person/${id}`);
+export const hamtaTitel = (token: string, typ: Typ, id: number) => hamta<Titel>(token, `/mobil/titel/${typ}/${id}`);
 
 /** Bild via backendens bildproxy (samma som tmdbImageUrl i lib/api.ts). */
 export function bild(path: string | null | undefined, storlek = "w342"): string | null {
@@ -66,9 +165,11 @@ export function bild(path: string | null | undefined, storlek = "w342"): string 
   return `/api/proxy/media/image/${storlek}${path.startsWith("/") ? path : `/${path}`}`;
 }
 
-/** Länk till titeln. Titelsidan byggs i fas 2; till dess öppnas gamla Scrob. */
-export function titelLank(typ: "film" | "serie", tmdbId: number | null, tvdbId?: number | null): string | null {
-  if (typ === "film") return tmdbId ? `/media/movie/${tmdbId}` : null;
-  if (tmdbId) return `/show/${tmdbId}`;
-  return tvdbId ? `/show/tvdb/${tvdbId}` : null;
+/** Länk till titelsidan. Serier som bara finns hos TheTVDB öppnas i gamla Scrob. */
+export function titelLank(typ: Typ, tmdbId: number | null, tvdbId?: number | null): string | null {
+  if (tmdbId) return `/m/titel/${typ}/${tmdbId}`;
+  return typ === "serie" && tvdbId ? `/show/tvdb/${tvdbId}` : null;
 }
+
+/** Gamla Scrob-sidor laddas om helt; sidor i mobilappen byter vy utan omladdning. */
+export const arMobil = (href: string | null | undefined) => !!href && href.startsWith("/m/");

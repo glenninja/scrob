@@ -1,0 +1,93 @@
+"""Scrob Mobil – ren logik för Utforska (routers/mobil_utforska.py). Fork-egen fil."""
+import os
+import unittest
+from datetime import date
+
+os.environ.setdefault("SECRET_KEY", "test-secret")
+os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://test:test@localhost/test")
+
+from routers.mobil_utforska import (
+    betyg_text, blanda_rattvist, bra_forslag, externa_betyg, kort_fran_tmdb, motivering, status_for,
+)
+
+
+def _k(typ, tid):
+    return {"typ": typ, "tmdb_id": tid, "titel": f"{typ}{tid}"}
+
+
+class KortTests(unittest.TestCase):
+    def test_film_ur_trending(self):
+        k = kort_fran_tmdb({"id": 1, "title": "Dune", "release_date": "2021-09-15", "poster_path": "/p.jpg"}, "film")
+        self.assertEqual((k["typ"], k["titel"], k["ar"], k["affisch"]), ("film", "Dune", 2021, "/p.jpg"))
+
+    def test_serie_ur_multisok(self):
+        k = kort_fran_tmdb({"id": 2, "media_type": "tv", "name": "Andor", "first_air_date": "2022-09-21"})
+        self.assertEqual((k["typ"], k["titel"], k["ar"]), ("serie", "Andor", 2022))
+
+    def test_person_blir_inget_kort(self):
+        self.assertIsNone(kort_fran_tmdb({"id": 3, "media_type": "person", "name": "X"}))
+
+
+class BetygTests(unittest.TestCase):
+    def test_hela_och_halva(self):
+        self.assertEqual(betyg_text(9.0), "9")
+        self.assertEqual(betyg_text(7.5), "7,5")
+
+    def test_externa_betyg(self):
+        r = {"imdb": {"value": 8.0}, "tomatometer": {"value": 83.0}, "popcornmeter": {"value": 90.0}, "trakt": {"value": 81}}
+        self.assertEqual(externa_betyg(r), {"imdb": 8.0, "rt": 83.0, "rt_publik": 90.0})
+
+    def test_bara_trakt_ger_inget(self):
+        self.assertIsNone(externa_betyg({"trakt": {"value": 72.0}}))
+        self.assertIsNone(externa_betyg({}))
+
+
+class ForslagTests(unittest.TestCase):
+    def test_kvalitetsgrans(self):
+        self.assertTrue(bra_forslag({"vote_count": 500, "vote_average": 7.1}))
+        self.assertFalse(bra_forslag({"vote_count": 20, "vote_average": 8.0}))
+        self.assertFalse(bra_forslag({"vote_count": 500, "vote_average": 5.9}))
+
+    def test_pratshow_uteslutas(self):
+        self.assertFalse(bra_forslag({"vote_count": 900, "vote_average": 7.5, "genre_ids": [10767]}))
+
+    def test_turordning_mellan_froer(self):
+        per_fro = [
+            ("Eftersom du gav A 10", [_k("film", 1), _k("film", 2), _k("film", 3)]),
+            ("Eftersom du gav B 9", [_k("film", 4), _k("film", 5)]),
+        ]
+        ut = blanda_rattvist(per_fro, 4, set())
+        self.assertEqual([k["tmdb_id"] for k in ut], [1, 4, 2, 5])
+        self.assertEqual(ut[1]["varfor"], "Eftersom du gav B 9")
+
+    def test_sett_och_dubbletter_hoppas_over(self):
+        per_fro = [
+            ("A", [_k("film", 1), _k("film", 2)]),
+            ("B", [_k("film", 2), _k("serie", 2), _k("film", 3)]),
+        ]
+        ut = blanda_rattvist(per_fro, 10, {("film", 1)})
+        self.assertEqual([(k["typ"], k["tmdb_id"]) for k in ut], [("film", 2), ("serie", 2), ("film", 3)])
+
+
+class MotiveringTests(unittest.TestCase):
+    IDAG = date(2026, 12, 4)
+
+    def test_premiar(self):
+        self.assertEqual(motivering({"typ": "film", "datum": "2026-12-16"}, self.IDAG), "Premiär 16 dec")
+
+    def test_ny(self):
+        self.assertEqual(motivering({"typ": "serie", "datum": "2026-11-20"}, self.IDAG), "Ny serie, populär just nu")
+
+    def test_aldre(self):
+        self.assertEqual(motivering({"typ": "film", "datum": "2020-01-01"}, self.IDAG), "Populär just nu")
+
+
+class StatusTests(unittest.TestCase):
+    def test_status(self):
+        self.assertEqual(status_for({"collection_pct": 50}), "jellyfin")
+        self.assertEqual(status_for({"collection_pct": 0, "is_monitored": True}), "begard")
+        self.assertIsNone(status_for({}))
+
+
+if __name__ == "__main__":
+    unittest.main()

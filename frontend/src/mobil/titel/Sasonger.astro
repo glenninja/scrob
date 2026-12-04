@@ -1,0 +1,216 @@
+---
+// T4: säsonger med förlopp. Avsnitten bockas av av synken och kan inte
+// ändras här. Säsongsbyte och betyg sköts av titel/klient.ts och betyg.ts.
+import type { Sasong } from "../api";
+import BetygKnapp from "./BetygKnapp.astro";
+import { datumText } from "../format";
+
+interface Props { sasonger: Sasong[]; tmdbId: number; namn: string; gammalLank: string }
+const { sasonger, tmdbId, namn, gammalLank } = Astro.props;
+// Börja på den säsong man är mitt i, annars den sista man sett något av, annars den första.
+const pagaende = sasonger.find((s) => s.sedda > 0 && s.sedda < s.avsnitt.filter((a) => a.sant).length);
+const senast = [...sasonger].reverse().find((s) => s.sedda > 0);
+const start = (pagaende ?? senast ?? sasonger[0])?.nummer;
+---
+{sasonger.length > 0 && (
+  <section class="sasonger" aria-labelledby="sasong-rubrik" data-sasonger>
+    <h2 id="sasong-rubrik" class="serif">Säsonger</h2>
+    {sasonger.length > 1 && (
+      <div class="val" role="tablist" aria-label="Välj säsong">
+        {sasonger.map((s) => (
+          <button
+            type="button"
+            role="tab"
+            id={`flik-s${s.nummer}`}
+            aria-controls={`panel-s${s.nummer}`}
+            aria-selected={s.nummer === start ? "true" : "false"}
+            tabindex={s.nummer === start ? 0 : -1}
+            data-sasong-flik={s.nummer}
+          >
+            S{s.nummer}
+            {s.sedda > 0 && s.sedda >= s.antal && <span class="klar" aria-label=", sedd">✓</span>}
+          </button>
+        ))}
+      </div>
+    )}
+    {sasonger.map((s) => {
+      const sanda = s.avsnitt.filter((a) => a.sant).length;
+      const pct = s.antal ? Math.round((s.sedda / s.antal) * 100) : 0;
+      return (
+        <div
+          class="panel"
+          role={sasonger.length > 1 ? "tabpanel" : undefined}
+          id={`panel-s${s.nummer}`}
+          aria-labelledby={sasonger.length > 1 ? `flik-s${s.nummer}` : undefined}
+          hidden={s.nummer !== start}
+        >
+          <div class="huvud">
+            <div>
+              <h3>Säsong {s.nummer}{s.ar ? <span class="ar">, {s.ar}</span> : null}</h3>
+              <p class="forlopp-text">{`${s.sedda} av ${s.antal} sedda${sanda < s.antal ? `, ${s.antal - sanda} inte sända än` : ""}`}{s.i_jellyfin && <span class="jf">, i Jellyfin</span>}</p>
+            </div>
+            {s.sedda > 0 && (
+              <BetygKnapp mediaTyp="series" tmdbId={tmdbId} sasong={s.nummer} namn={`${namn} säsong ${s.nummer}`} nuvarande={s.mitt_betyg} liten />
+            )}
+          </div>
+          <div class="stapel" role="progressbar" aria-label={`Säsong ${s.nummer}`} aria-valuemin="0" aria-valuemax={s.antal} aria-valuenow={s.sedda}>
+            <span style={`width:${pct}%`} />
+          </div>
+          <ol class="avsnitt">
+            {s.avsnitt.map((a) => (
+              <li class:list={{ sett: a.sett, osand: !a.sant }}>
+                <span class="bock" aria-hidden="true">{a.sett ? "✓" : ""}</span>
+                <span class="nr">{a.nummer}</span>
+                <span class="t">{a.titel}</span>
+                <span class="visuellt-dold">{a.sett ? ", sett" : a.sant ? ", inte sett" : ", inte sänt än"}</span>
+                {!a.sant && <span class="nar" aria-hidden="true">{datumText(a.datum) || "kommer"}</span>}
+              </li>
+            ))}
+          </ol>
+        </div>
+      );
+    })}
+    <p class="fot">
+      Bockas av automatiskt från Jellyfin och Infuse.
+      <a href={gammalLank} data-astro-reload>Sett någon annanstans?</a>
+    </p>
+  </section>
+)}
+
+<style>
+  .sasonger {
+    margin-top: 30px;
+  }
+  h2 {
+    margin: 0 0 12px;
+    font-size: 28px;
+    line-height: 1.1;
+  }
+  .val {
+    display: flex;
+    gap: 8px;
+    margin: 0 calc(-1 * var(--sida-x)) 14px;
+    padding: 0 var(--sida-x);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .val::-webkit-scrollbar {
+    display: none;
+  }
+  .val button {
+    flex: none;
+    min-width: 52px;
+    height: 40px;
+    padding: 0 14px;
+    border-radius: 20px;
+    border: 1px solid var(--linje-2);
+    background: none;
+    font-weight: 600;
+    color: var(--text-2);
+  }
+  .val button[aria-selected="true"] {
+    background: var(--text);
+    border-color: var(--text);
+    color: var(--bg);
+  }
+  .klar {
+    margin-left: 4px;
+    font-size: 12px;
+  }
+  .huvud {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  h3 {
+    margin: 0;
+    font-size: 18px;
+  }
+  .ar {
+    font-weight: 400;
+    color: var(--text-2);
+  }
+  .forlopp-text {
+    margin: 2px 0 0;
+    font-size: 14px;
+    color: var(--text-2);
+  }
+  .jf {
+    color: #4ade80;
+  }
+  .stapel {
+    height: 3px;
+    margin: 12px 0 4px;
+    border-radius: 2px;
+    background: var(--linje-2);
+    overflow: hidden;
+  }
+  .stapel span {
+    display: block;
+    height: 100%;
+    background: var(--text);
+  }
+  .avsnitt {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .avsnitt li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 46px;
+    border-bottom: 1px solid var(--linje);
+    font-size: 15px;
+  }
+  .bock {
+    flex: none;
+    width: 22px;
+    height: 22px;
+    border-radius: 11px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    font-weight: 800;
+    border: 1.5px solid var(--linje-2);
+  }
+  .sett .bock {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--accent-text);
+  }
+  .nr {
+    flex: none;
+    width: 22px;
+    color: var(--text-3);
+    font-variant-numeric: tabular-nums;
+  }
+  .t {
+    flex: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .sett .t {
+    color: var(--text-2);
+  }
+  .osand .t,
+  .nar {
+    color: var(--text-3);
+  }
+  .nar {
+    font-size: 13px;
+  }
+  .fot {
+    margin: 14px 0 0;
+    font-size: 14px;
+    color: var(--text-2);
+  }
+  .fot a {
+    color: var(--accent);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+</style>

@@ -73,3 +73,38 @@ export function kvarText(avsnitt: number | null, antal: number | null): string {
   const kvar = Math.max(0, antal - avsnitt + 1);
   return kvar === 1 ? "sista" : `${kvar} kvar`;
 }
+
+/** Svenskt decimaltal: 8.2 -> "8,2", 9 -> "9". */
+export function decimal(v: number, siffror = 1): string {
+  return Number.isInteger(v) ? String(v) : v.toFixed(siffror).replace(".", ",");
+}
+
+/** 155 -> "2 h 35 min", 45 -> "45 min". */
+export function langdText(min: number | null | undefined): string {
+  if (!min || min <= 0) return "";
+  const h = Math.floor(min / 60), m = min % 60;
+  return h ? (m ? `${h} h ${m} min` : `${h} h`) : `${m} min`;
+}
+
+export interface Kalla { namn: string; varde: string; etikett: string }
+
+/** IMDb och RT som visas på kort och titelsidan (U4, T2). Tomma källor hoppas över. */
+export function kallor(b: { imdb: number | null; rt: number | null; rt_publik: number | null } | null): Kalla[] {
+  if (!b) return [];
+  const ut: Kalla[] = [];
+  if (b.imdb != null) ut.push({ namn: "IMDb", varde: decimal(b.imdb), etikett: `IMDb ${decimal(b.imdb)} av 10` });
+  if (b.rt != null) ut.push({ namn: "RT", varde: `${Math.round(b.rt)} %`, etikett: `Rotten Tomatoes kritiker ${Math.round(b.rt)} procent` });
+  if (b.rt_publik != null) ut.push({ namn: "Publik", varde: `${Math.round(b.rt_publik)} %`, etikett: `Rotten Tomatoes publik ${Math.round(b.rt_publik)} procent` });
+  return ut;
+}
+
+/** Statusen på en affisch (U5). */
+export function statusText(s: string | null | undefined): string {
+  return s === "jellyfin" ? "I Jellyfin" : s === "hamtas" ? "Hämtas" : s === "begard" ? "Begärd" : "";
+}
+
+/** Ett datum utan tid ("2026-12-16") som "16 dec". */
+export function datumText(iso: string | null | undefined): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso ?? "");
+  return m ? `${Number(m[3])} ${MANADER[Number(m[2]) - 1]}` : "";
+}

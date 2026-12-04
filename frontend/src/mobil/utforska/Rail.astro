@@ -1,0 +1,65 @@
+---
+// U3: en rad affischer med titel och IMDb/RT under (U4).
+import type { Kort } from "../api";
+import Affisch from "../Affisch.astro";
+import Kallor from "../Kallor.astro";
+
+interface Props { rubrik: string; id: string; kort: Kort[] }
+const { rubrik, id, kort } = Astro.props;
+---
+{kort.length > 0 && (
+  <section class="rail-sektion" aria-labelledby={id}>
+    <h2 id={id} class="serif">{rubrik}</h2>
+    <ul class="spar">
+      {kort.map((k) => (
+        <li>
+          <Affisch kort={k} />
+          <span class="t" aria-hidden="true">{k.titel}</span>
+          <Kallor betyg={k.betyg} max={2} />
+        </li>
+      ))}
+    </ul>
+  </section>
+)}
+
+<style>
+  .rail-sektion {
+    margin-bottom: 30px;
+  }
+  h2 {
+    margin: 0 0 12px;
+    font-size: 28px;
+    line-height: 1.1;
+  }
+  .spar {
+    list-style: none;
+    display: flex;
+    gap: 10px;
+    margin: 0 calc(-1 * var(--sida-x));
+    padding: 0 var(--sida-x) 4px;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: var(--sida-x);
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+  }
+  .spar::-webkit-scrollbar {
+    display: none;
+  }
+  li {
+    flex: none;
+    width: 112px;
+    scroll-snap-align: start;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .t {
+    margin-top: 5px;
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+</style>

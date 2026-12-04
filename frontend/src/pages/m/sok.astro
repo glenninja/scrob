@@ -1,0 +1,191 @@
+---
+// Scrob Mobil – Sök i helskärm (U6): titlar och personer, med status och
+// senaste sökningar. Sökningen sker i klienten (mobil/sok.ts).
+import MobilLayout from "../../mobil/MobilLayout.astro";
+---
+<MobilLayout titel="Sök" flikrad={false}>
+  <div class="sokrad">
+    <label class="falt">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5 21 21"/></svg>
+      <span class="visuellt-dold">Sök</span>
+      <input
+        id="sok"
+        type="search"
+        inputmode="search"
+        enterkeyhint="search"
+        placeholder="Film, serie eller person"
+        autocomplete="off"
+        autocorrect="off"
+        autocapitalize="off"
+        spellcheck="false"
+        autofocus
+        data-sok
+      />
+    </label>
+    <a class="avbryt" href="/m/utforska" data-avbryt>Avbryt</a>
+  </div>
+
+  <section class="senaste" data-senaste hidden>
+    <div class="rubrikrad">
+      <h2>Senaste sökningar</h2>
+      <button type="button" class="rensa" data-rensa>Rensa</button>
+    </div>
+    <ul data-senaste-lista></ul>
+  </section>
+
+  <p class="besked" data-besked role="status" aria-live="polite"></p>
+  <ul class="traffar" data-traffar></ul>
+</MobilLayout>
+
+<script>
+  import "../../mobil/sok";
+  import "../../mobil/attse";
+</script>
+
+<style>
+  .sokrad {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: calc(-1 * (var(--sa-top) + 8px)) calc(-1 * var(--sida-x)) 12px;
+    padding: calc(var(--sa-top) + 8px) var(--sida-x) 10px;
+    background: rgba(13, 12, 11, 0.92);
+    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
+  }
+  .falt {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 44px;
+    padding: 0 14px;
+    border-radius: 22px;
+    background: var(--yta-2);
+    color: var(--text-2);
+  }
+  input {
+    flex: 1;
+    height: 100%;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: var(--text);
+  }
+  input::placeholder {
+    color: var(--text-3);
+  }
+  input::-webkit-search-cancel-button {
+    -webkit-appearance: none;
+  }
+  .avbryt {
+    flex: none;
+    height: 44px;
+    padding: 0 6px 0 8px;
+    display: inline-flex;
+    align-items: center;
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .rubrikrad {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  h2 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text-2);
+  }
+  .rensa {
+    height: 44px;
+    border: 0;
+    background: none;
+    color: var(--accent);
+    font-weight: 600;
+    padding: 0;
+  }
+  .senaste ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .senaste :global(li button) {
+    width: 100%;
+    height: 48px;
+    border: 0;
+    background: none;
+    text-align: left;
+    padding: 0;
+    font-size: 17px;
+    border-bottom: 1px solid var(--linje-2);
+  }
+  .besked {
+    margin: 16px 0;
+    color: var(--text-2);
+  }
+  .besked:empty {
+    display: none;
+  }
+  .traffar {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .traffar :global(.rubrik) {
+    margin: 18px 0 4px;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text-2);
+  }
+  .traffar :global(a.rad) {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 76px;
+    padding: 6px 0;
+  }
+  .traffar :global(li + li a.rad) {
+    border-top: 1px solid var(--linje);
+  }
+  .traffar :global(a.rad:active) {
+    opacity: 0.7;
+  }
+  .traffar :global(.tumme) {
+    flex: none;
+    width: 44px;
+    height: 66px;
+    border-radius: 6px;
+    overflow: hidden;
+    background: var(--yta-2);
+  }
+  .traffar :global(.tumme.rund) {
+    height: 44px;
+    border-radius: 22px;
+  }
+  .traffar :global(.tumme img) {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .traffar :global(.meta) {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .traffar :global(.t) {
+    font-weight: 600;
+  }
+  .traffar :global(.s) {
+    font-size: 14px;
+    color: var(--text-2);
+  }
+  .traffar :global(.s .jf) {
+    color: #4ade80;
+  }
+</style>

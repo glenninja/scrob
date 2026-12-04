@@ -1,0 +1,81 @@
+---
+// Scrob Mobil – en person från sökningen: deras titlar som affischer (U6).
+import MobilLayout from "../../../mobil/MobilLayout.astro";
+import Tillbaka from "../../../mobil/Tillbaka.astro";
+import Affisch from "../../../mobil/Affisch.astro";
+import { bild, hamtaPerson, type Person } from "../../../mobil/api";
+
+const id = Number(Astro.params.id);
+if (!Number.isInteger(id) || id <= 0) return Astro.redirect("/m/sok");
+let p: Person | null = null;
+try {
+  p = await hamtaPerson(Astro.locals.token!, id);
+} catch (e) {
+  console.error("[mobil] Personen kunde inte hämtas:", e);
+}
+const YRKE: Record<string, string> = { Acting: "Skådespelare", Directing: "Regissör", Writing: "Manus", Production: "Producent" };
+---
+<MobilLayout titel={p?.namn ?? "Person"} flikrad={false}>
+  <header class="topp">
+    <Tillbaka reserv="/m/sok" />
+  </header>
+  {p ? (
+    <>
+      <div class="namnrad">
+        {p.bild && <img class="portratt" src={bild(p.bild, "w185")} alt="" width="72" height="72" />}
+        <div>
+          <h1 class="serif">{p.namn}</h1>
+          {p.yrke && <p class="yrke">{YRKE[p.yrke] ?? p.yrke}</p>}
+        </div>
+      </div>
+      {p.titlar.length ? (
+        <ul class="vagg">
+          {p.titlar.map((k) => <li><Affisch kort={k} fyll /></li>)}
+        </ul>
+      ) : (
+        <p class="tomt">TMDB har inga filmer eller serier för {p.namn}.</p>
+      )}
+    </>
+  ) : (
+    <p class="tomt" role="alert">Personen gick inte att hämta. Gå tillbaka och försök igen.</p>
+  )}
+</MobilLayout>
+
+<style>
+  .topp {
+    margin: 0 0 14px -6px;
+  }
+  .namnrad {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 20px;
+  }
+  .portratt {
+    width: 72px;
+    height: 72px;
+    border-radius: 36px;
+    object-fit: cover;
+    background: var(--yta-2);
+  }
+  h1 {
+    margin: 0;
+    font-size: 38px;
+    line-height: 1;
+  }
+  .yrke {
+    margin: 4px 0 0;
+    color: var(--text-2);
+  }
+  .vagg {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .tomt {
+    color: var(--text-2);
+  }
+</style>

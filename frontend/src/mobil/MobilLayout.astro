@@ -68,6 +68,7 @@ const startskarmar = [
 
     document.addEventListener("astro:before-preparation", (e) => {
       sessionStorage.setItem(nyckel(location.pathname), String(Math.round(scrollY)));
+      sessionStorage.setItem("mobil:inne", "1"); // för Tillbaka.astro
       viaHistorik = e.navigationType === "traverse";
     });
 

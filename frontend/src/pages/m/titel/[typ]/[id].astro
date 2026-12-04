@@ -1,0 +1,290 @@
+---
+// Scrob Mobil – titelsidan (T1–T5). Alla vägar i appen leder hit.
+// Begäran (Radarr/Sonarr) kopplas in i ett senare steg; till dess är
+// huvudknappen Att se eller Sätt betyg.
+import MobilLayout from "../../../../mobil/MobilLayout.astro";
+import Tillbaka from "../../../../mobil/Tillbaka.astro";
+import Kallor from "../../../../mobil/Kallor.astro";
+import AttSeKnapp from "../../../../mobil/AttSeKnapp.astro";
+import BetygKnapp from "../../../../mobil/titel/BetygKnapp.astro";
+import BetygPanel from "../../../../mobil/titel/BetygPanel.astro";
+import Sasonger from "../../../../mobil/titel/Sasonger.astro";
+import { bild, hamtaTitel, type Titel, type Typ } from "../../../../mobil/api";
+import { decimal, langdText, narSett, statusText } from "../../../../mobil/format";
+
+const typ = Astro.params.typ as Typ;
+const id = Number(Astro.params.id);
+if ((typ !== "film" && typ !== "serie") || !Number.isInteger(id) || id <= 0) return Astro.redirect("/m/utforska");
+
+let t: Titel | null = null;
+try {
+  t = await hamtaTitel(Astro.locals.token!, typ, id);
+} catch (e) {
+  console.error("[mobil] Titeln kunde inte hämtas:", e);
+}
+
+const film = typ === "film";
+const gammalLank = film ? `/media/movie/${id}` : `/show/${id}`;
+let meta: string[] = [];
+let sedd = false;
+if (t) {
+  if (film) meta = [String(t.ar ?? ""), langdText(t.langd)].filter(Boolean);
+  else {
+    const ar = t.ar ? (t.ar_slut && t.ar_slut !== t.ar ? `${t.ar}–${t.ar_slut}` : t.pagar ? `${t.ar}–` : String(t.ar)) : "";
+    const n = t.sasonger?.length ?? 0;
+    meta = [ar, n ? `${n} ${n === 1 ? "säsong" : "säsonger"}` : ""].filter(Boolean);
+  }
+  sedd = film ? t.sett : (t.sasonger ?? []).some((s) => s.sedda > 0);
+}
+const lage = t
+  ? [
+      statusText(t.status),
+      t.senast_sett ? `sedd ${narSett(t.senast_sett)}` : "",
+    ].filter(Boolean)
+  : [];
+const folk = t
+  ? [
+      ...(film && t.regi?.length ? [["Regi", t.regi.join(", ")]] : []),
+      ...(!film && t.skapad_av?.length ? [["Skapad av", t.skapad_av.join(", ")]] : []),
+      ...(t.skadespelare.length ? [["Med", t.skadespelare.join(", ")]] : []),
+      ...(t.originaltitel && t.originaltitel !== t.titel ? [["Originaltitel", t.originaltitel]] : []),
+    ]
+  : [];
+---
+<MobilLayout titel={t?.titel ?? "Titel"} flikrad={false}>
+  {t ? (
+    <article class="titel">
+      <div class="topp">
+        {t.bakgrund && <img class="bakgrund" src={bild(t.bakgrund, "w1280")} alt="" width="1280" height="720" fetchpriority="high" />}
+        <div class="tillbaka-plats"><Tillbaka reserv="/m/utforska" glas /></div>
+      </div>
+
+      <header class="huvud">
+        <div class="affisch">{t.affisch && <img src={bild(t.affisch, "w342")} alt="" width="120" height="180" />}</div>
+        <div class="text">
+          <h1 class="serif">{t.titel}</h1>
+          <p class="meta">{[film ? "Film" : "Serie", ...meta].join(", ")}</p>
+          {t.genrer.length > 0 && <p class="genrer">{t.genrer.slice(0, 3).join(", ")}</p>}
+        </div>
+      </header>
+
+      {lage.length > 0 && (
+        <p class:list={["lage", { jf: t.status === "jellyfin" }]}>{lage.join(", ").replace(/^./, (c) => c.toUpperCase())}</p>
+      )}
+
+      <div class="kallrad">
+        <Kallor betyg={t.betyg} storlek="stor" />
+        {t.tmdb_betyg ? (
+          <span class="tmdb" aria-label={`TMDB ${decimal(t.tmdb_betyg)} av 10`}>
+            <span class="v" aria-hidden="true">{decimal(t.tmdb_betyg)}</span><span class="n" aria-hidden="true">TMDB</span>
+          </span>
+        ) : null}
+      </div>
+
+      {t.tagline && <p class="tagline serif">{t.tagline}</p>}
+      {t.oversikt && <p class="oversikt">{t.oversikt}</p>}
+
+      {folk.length > 0 && (
+        <dl class="fakta">
+          {folk.map(([dt, dd]) => (<><dt>{dt}</dt><dd>{dd}</dd></>))}
+        </dl>
+      )}
+
+      {!film && t.sasonger && <Sasonger sasonger={t.sasonger} tmdbId={id} namn={t.titel} gammalLank={gammalLank} />}
+      {film && (
+        <p class="fot">
+          {t.sett ? "Synkas från Jellyfin och Infuse." : "Inte sedd än."}
+          {!t.sett && <a href={gammalLank} data-astro-reload>Sett någon annanstans?</a>}
+        </p>
+      )}
+
+      <div class="handling">
+        {sedd ? (
+          <>
+            <BetygKnapp mediaTyp={film ? "movie" : "series"} tmdbId={id} namn={t.titel} nuvarande={t.mitt_betyg} class="huvudknapp" />
+            <AttSeKnapp typ={typ} tmdbId={id} namn={t.titel} pa={!!t.att_se.item_id} variant="kontur" />
+          </>
+        ) : (
+          <AttSeKnapp typ={typ} tmdbId={id} namn={t.titel} pa={!!t.att_se.item_id} variant="fylld" class="huvudknapp" />
+        )}
+      </div>
+    </article>
+    <BetygPanel />
+  ) : (
+    <>
+      <div class="felhuvud"><Tillbaka reserv="/m/utforska" /></div>
+      <p class="fel" role="alert">Titeln gick inte att hämta. Gå tillbaka och försök igen.</p>
+    </>
+  )}
+</MobilLayout>
+
+<script>
+  import "../../../../mobil/titel/klient";
+  import "../../../../mobil/betyg";
+  import "../../../../mobil/attse";
+</script>
+
+<style>
+  .titel {
+    padding-bottom: 84px;
+  }
+  /* T1: bakgrundsbilden går hela vägen upp under notchen. */
+  .topp {
+    position: relative;
+    height: calc(var(--sa-top) + 250px);
+    margin: calc(-1 * (var(--sa-top) + 8px)) calc(-1 * var(--sida-x)) 0;
+    background: var(--yta);
+  }
+  .bakgrund {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: 50% 25%;
+  }
+  .topp::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background:
+      linear-gradient(180deg, rgba(13, 12, 11, 0.55) 0%, rgba(13, 12, 11, 0) 30%),
+      linear-gradient(180deg, rgba(13, 12, 11, 0) 45%, var(--bg) 100%);
+  }
+  .tillbaka-plats {
+    position: absolute;
+    z-index: 2;
+    top: calc(var(--sa-top) + 4px);
+    left: 14px;
+  }
+  .huvud {
+    position: relative;
+    display: flex;
+    align-items: flex-end;
+    gap: 16px;
+    margin-top: -96px;
+  }
+  .affisch {
+    flex: none;
+    width: 112px;
+    aspect-ratio: 2 / 3;
+    border-radius: var(--radie-s);
+    overflow: hidden;
+    background: var(--yta-2);
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  }
+  .affisch img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .text {
+    padding-bottom: 2px;
+  }
+  h1 {
+    margin: 0;
+    font-size: 36px;
+    line-height: 1;
+    text-wrap: balance;
+  }
+  .meta,
+  .genrer {
+    margin: 6px 0 0;
+    font-size: 14px;
+    color: var(--text-2);
+  }
+  .genrer {
+    margin-top: 2px;
+  }
+  .lage {
+    margin: 16px 0 0;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-2);
+  }
+  .lage.jf {
+    color: #4ade80;
+  }
+  .kallrad {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 16px;
+  }
+  .tmdb {
+    display: inline-flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 72px;
+    padding: 10px 12px;
+    border-radius: var(--radie-m);
+    background: var(--yta);
+  }
+  .tmdb .v {
+    font-size: 22px;
+    font-weight: 700;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+  .tmdb .n {
+    font-size: 12px;
+    color: var(--text-2);
+  }
+  .tagline {
+    margin: 22px 0 0;
+    font-size: 22px;
+    line-height: 1.15;
+  }
+  .oversikt {
+    margin: 10px 0 0;
+    font-size: 16px;
+    line-height: 1.5;
+    color: #d6d0c6;
+  }
+  .fakta {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 6px 14px;
+    margin: 18px 0 0;
+    font-size: 15px;
+  }
+  .fakta dt {
+    color: var(--text-2);
+  }
+  .fakta dd {
+    margin: 0;
+  }
+  .fot {
+    margin: 22px 0 0;
+    font-size: 14px;
+    color: var(--text-2);
+  }
+  .fot a {
+    margin-left: 4px;
+    color: var(--accent);
+    font-weight: 600;
+  }
+  /* T3: huvudknappen ligger fast längst ner, inom tummens räckvidd. */
+  .handling {
+    position: fixed;
+    z-index: 10;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    display: flex;
+    gap: 10px;
+    padding: 12px calc(var(--sida-x) + var(--sa-right)) calc(var(--sa-bottom) + 6px) calc(var(--sida-x) + var(--sa-left));
+    background: linear-gradient(180deg, rgba(13, 12, 11, 0) 0%, rgba(13, 12, 11, 0.92) 30%);
+  }
+  .handling :global(.huvudknapp) {
+    flex: 1;
+    height: 52px;
+  }
+  .handling :global(.att-se-knapp) {
+    height: 52px;
+  }
+  .felhuvud {
+    margin-bottom: 16px;
+  }
+  .fel {
+    color: var(--text-2);
+  }
+</style>

@@ -1,0 +1,79 @@
+---
+// Knappen Att se (T5, U1). Klienten finns i attse.ts och uppdaterar alla
+// knappar för samma titel på sidan.
+import type { Typ } from "./api";
+
+interface Props {
+  typ: Typ;
+  tmdbId: number;
+  namn: string;
+  pa: boolean;
+  variant?: "fylld" | "glas" | "kontur";
+  class?: string;
+}
+const { typ, tmdbId, namn, pa, variant = "kontur", class: klass } = Astro.props;
+---
+<button
+  type="button"
+  class:list={["att-se-knapp", variant, klass]}
+  data-att-se
+  data-typ={typ}
+  data-tmdb={tmdbId}
+  data-namn={namn}
+  aria-pressed={pa ? "true" : "false"}
+>
+  <span class="pa" aria-hidden={pa ? undefined : "true"}>
+    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    I Att se
+  </span>
+  <span class="av" aria-hidden={pa ? "true" : undefined}>
+    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>
+    Att se
+  </span>
+</button>
+
+<style>
+  .att-se-knapp {
+    height: 48px;
+    padding: 0 18px;
+    border-radius: 24px;
+    border: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: 16px;
+    white-space: nowrap;
+    transition: transform 0.12s var(--ease-ut), background-color 0.2s;
+  }
+  .att-se-knapp:active {
+    transform: scale(0.97);
+  }
+  .att-se-knapp span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .att-se-knapp[aria-pressed="true"] .av,
+  .att-se-knapp[aria-pressed="false"] .pa {
+    display: none;
+  }
+  .fylld {
+    background: var(--accent);
+    color: var(--accent-text);
+  }
+  .fylld[aria-pressed="true"],
+  .glas {
+    background: rgba(255, 255, 255, 0.16);
+    color: var(--text);
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
+  }
+  .kontur {
+    background: var(--yta-2);
+    color: var(--text);
+  }
+  .att-se-knapp:disabled {
+    opacity: 0.6;
+  }
+</style>

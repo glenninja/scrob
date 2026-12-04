@@ -1,0 +1,80 @@
+---
+// IMDb och Rotten Tomatoes (U4, T2). Visar inget om inga värden finns.
+import { kallor } from "./format";
+import type { Externa } from "./api";
+
+interface Props {
+  betyg: Externa | null;
+  /** "liten" under affischer, "stor" på titelsidan. */
+  storlek?: "liten" | "mellan" | "stor";
+  /** Högst så många källor, så att raden får plats under en liten affisch. */
+  max?: number;
+}
+const { betyg, storlek = "liten", max = 3 } = Astro.props;
+const lista = kallor(betyg).slice(0, max);
+---
+{lista.length > 0 && (
+  <ul class:list={["kallor", storlek]}>
+    {lista.map((k) => (
+      <li aria-label={k.etikett}>
+        <span class="varde" aria-hidden="true">{k.varde}</span>
+        <span class="namn" aria-hidden="true">{k.namn}</span>
+      </li>
+    ))}
+  </ul>
+)}
+
+<style>
+  .kallor {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    font-variant-numeric: tabular-nums;
+  }
+  li {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 4px;
+  }
+  .liten {
+    font-size: 12px;
+    color: var(--text-3);
+  }
+  .liten .varde {
+    color: var(--text-2);
+    font-weight: 600;
+  }
+  .mellan {
+    font-size: 13px;
+    color: rgba(243, 239, 232, 0.72);
+    gap: 4px 14px;
+  }
+  .mellan .varde {
+    color: var(--text);
+    font-weight: 700;
+  }
+  .stor {
+    gap: 10px;
+  }
+  .stor li {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    min-width: 72px;
+    padding: 10px 12px;
+    border-radius: var(--radie-m);
+    background: var(--yta);
+  }
+  .stor .varde {
+    font-size: 22px;
+    font-weight: 700;
+    line-height: 1;
+  }
+  .stor .namn {
+    font-size: 12px;
+    color: var(--text-2);
+  }
+</style>

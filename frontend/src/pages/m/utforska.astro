@@ -1,9 +1,78 @@
 ---
+// Scrob Mobil – Utforska (fas 2): sök, Utvalt, För dig och Populärt just nu.
 import MobilLayout from "../../mobil/MobilLayout.astro";
 import SidHuvud from "../../mobil/SidHuvud.astro";
-import Snart from "../../mobil/Snart.astro";
+import Utvalda from "../../mobil/utforska/Utvalda.astro";
+import ForDig from "../../mobil/utforska/ForDig.astro";
+import Rail from "../../mobil/utforska/Rail.astro";
+import { hamtaUtforska, type Utforska } from "../../mobil/api";
+
+let data: Utforska | null = null;
+try {
+  data = await hamtaUtforska(Astro.locals.token!);
+} catch (e) {
+  console.error("[mobil] Utforska kunde inte hämtas:", e);
+}
 ---
 <MobilLayout titel="Utforska">
   <SidHuvud titel="Utforska" />
-  <Snart fas="FAS 2" text="Utvalt, För dig, Populärt just nu och sök. Begäran till Radarr och Sonarr." />
+  <a class="sokfalt" href="/m/sok">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5 21 21"/></svg>
+    Sök film, serie eller person
+  </a>
+  {data ? (
+    <>
+      <Utvalda kort={data.utvalda} />
+      <ForDig kort={data.for_dig} harFroer={data.har_froer} />
+      <Rail rubrik="Populära filmer" id="pop-filmer" kort={data.filmer} />
+      <Rail rubrik="Populära serier" id="pop-serier" kort={data.serier} />
+    </>
+  ) : (
+    <section class="fel" role="alert">
+      <p>Utforska gick inte att hämta. Kontrollera att Scrob är igång och har en TMDB-nyckel.</p>
+      <a href="/m/utforska" data-astro-reload class="knapp">Försök igen</a>
+    </section>
+  )}
 </MobilLayout>
+
+<script>
+  import "../../mobil/utforska/klient";
+  import "../../mobil/attse";
+</script>
+
+<style>
+  .sokfalt {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 48px;
+    margin: -6px 0 20px;
+    padding: 0 16px;
+    border-radius: 24px;
+    background: var(--yta);
+    border: 1px solid var(--linje-2);
+    color: var(--text-2);
+  }
+  .sokfalt:active {
+    background: var(--yta-2);
+  }
+  .fel {
+    padding: 22px 20px;
+    border-radius: var(--radie-l);
+    background: var(--yta);
+  }
+  .fel p {
+    margin: 0 0 14px;
+    color: var(--text-2);
+  }
+  .knapp {
+    display: inline-flex;
+    align-items: center;
+    height: 44px;
+    padding: 0 18px;
+    border-radius: 22px;
+    background: var(--accent);
+    color: var(--accent-text);
+    font-weight: 700;
+  }
+</style>

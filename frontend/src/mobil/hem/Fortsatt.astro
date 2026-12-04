@@ -1,7 +1,7 @@
 ---
 // H2: serier med nästa avsnitt. Svep åt vänster för att dölja (klient.ts).
 import type { Fortsatt } from "../api";
-import { bild, titelLank } from "../api";
+import { arMobil, bild, titelLank } from "../api";
 import { avsnittText, forlopp, kvarText } from "../format";
 
 interface Props { rader: Fortsatt[] }
@@ -21,7 +21,7 @@ const { rader } = Astro.props;
         return (
           <li class="rad" data-rad data-show-id={r.show_id} data-namn={r.titel}>
             <div class="under" aria-hidden="true">Dölj</div>
-            <a class="over" href={lank ?? undefined} data-astro-reload>
+            <a class="over" href={lank ?? undefined} data-astro-reload={!arMobil(lank) || undefined}>
               <span class="tumme">
                 {r.affisch && <img src={bild(r.affisch, "w185")} alt="" loading="lazy" decoding="async" width="46" height="69" />}
               </span>

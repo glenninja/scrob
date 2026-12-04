@@ -1,0 +1,161 @@
+// Scrob Mobil – sök i webbläsaren (U6). Söker medan man skriver och sparar
+// de senaste sökningarna i localStorage på telefonen.
+import { bild, titelLank } from "./api";
+import { statusText } from "./format";
+
+interface Traff {
+  typ: "film" | "serie";
+  tmdb_id: number;
+  titel: string;
+  ar: number | null;
+  affisch: string | null;
+  status: string | null;
+  att_se: boolean;
+  sett: boolean;
+}
+interface PersonTraff { id: number; namn: string; bild: string | null; kand_for: string[]; yrke: string | null }
+
+const NYCKEL = "mobil:sok:senaste";
+const MAX_SENASTE = 8;
+
+const senaste = (): string[] => {
+  try { return JSON.parse(localStorage.getItem(NYCKEL) || "[]"); } catch { return []; }
+};
+function sparaSenaste(q: string): void {
+  const lista = [q, ...senaste().filter((x) => x.toLowerCase() !== q.toLowerCase())].slice(0, MAX_SENASTE);
+  localStorage.setItem(NYCKEL, JSON.stringify(lista));
+}
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, klass?: string, text?: string): HTMLElementTagNameMap[K] {
+  const e = document.createElement(tag);
+  if (klass) e.className = klass;
+  if (text) e.textContent = text;
+  return e;
+}
+
+function tumme(src: string | null, rund = false): HTMLElement {
+  const t = el("span", rund ? "tumme rund" : "tumme");
+  if (src) {
+    const img = el("img");
+    img.src = src;
+    img.alt = "";
+    img.loading = "lazy";
+    img.decoding = "async";
+    t.append(img);
+  }
+  return t;
+}
+
+const YRKE: Record<string, string> = { Acting: "Skådespelare", Directing: "Regissör", Writing: "Manus", Production: "Producent" };
+
+function rad(href: string, tum: HTMLElement, titel: string, under: (string | HTMLElement)[]): HTMLLIElement {
+  const li = el("li");
+  const a = el("a", "rad");
+  a.href = href;
+  const meta = el("span", "meta");
+  meta.append(el("span", "t", titel));
+  const s = el("span", "s");
+  under.forEach((u, i) => {
+    if (i) s.append(", ");
+    s.append(u);
+  });
+  meta.append(s);
+  a.append(tum, meta);
+  li.append(a);
+  return li;
+}
+
+function visaTraffar(lista: HTMLElement, titlar: Traff[], personer: PersonTraff[], personerForst: boolean): void {
+  lista.replaceChildren();
+  const personRader = personer.map((p) => {
+    const under = [YRKE[p.yrke ?? ""] ?? "Person", ...(p.kand_for.length ? [`känd för ${p.kand_for.slice(0, 2).join(" och ")}`] : [])];
+    return rad(`/m/person/${p.id}`, tumme(bild(p.bild, "w185"), true), p.namn, under);
+  });
+  if (personerForst) lista.append(...personRader);
+  for (const t of titlar) {
+    const under: (string | HTMLElement)[] = [t.typ === "film" ? "Film" : "Serie"];
+    if (t.ar) under[0] = `${under[0]} ${t.ar}`;
+    const st = statusText(t.status);
+    if (st) under.push(el("span", t.status === "jellyfin" ? "jf" : "", st.toLowerCase()));
+    else if (t.sett) under.push("sedd");
+    if (t.att_se) under.push("i Att se");
+    lista.append(rad(titelLank(t.typ, t.tmdb_id) ?? "#", tumme(bild(t.affisch, "w185")), t.titel, under));
+  }
+  if (!personerForst) lista.append(...personRader);
+}
+
+function init(): void {
+  const falt = document.querySelector<HTMLInputElement>("[data-sok]");
+  if (!falt || falt.dataset.init) return;
+  falt.dataset.init = "1";
+  const traffar = document.querySelector<HTMLElement>("[data-traffar]")!;
+  const besked = document.querySelector<HTMLElement>("[data-besked]")!;
+  const senasteSek = document.querySelector<HTMLElement>("[data-senaste]")!;
+  const senasteLista = document.querySelector<HTMLElement>("[data-senaste-lista]")!;
+  let timer: number | undefined;
+  let styrning: AbortController | null = null;
+
+  function visaSenaste(): void {
+    const s = senaste();
+    senasteSek.hidden = !!falt!.value.trim() || s.length === 0;
+    senasteLista.replaceChildren(...s.map((q) => {
+      const li = el("li");
+      const b = el("button", "", q);
+      b.type = "button";
+      b.onclick = () => { falt!.value = q; void sok(q, true); };
+      li.append(b);
+      return li;
+    }));
+  }
+
+  async function sok(q: string, spara: boolean): Promise<void> {
+    q = q.trim();
+    visaSenaste();
+    styrning?.abort();
+    if (q.length < 2) {
+      traffar.replaceChildren();
+      besked.textContent = "";
+      return;
+    }
+    styrning = new AbortController();
+    try {
+      const res = await fetch(`/api/proxy/mobil/sok?q=${encodeURIComponent(q)}`, { signal: styrning.signal, credentials: "same-origin" });
+      if (!res.ok) throw new Error(String(res.status));
+      const d = (await res.json()) as { titlar: Traff[]; personer: PersonTraff[]; personer_forst?: boolean };
+      visaTraffar(traffar, d.titlar, d.personer, !!d.personer_forst);
+      besked.textContent = d.titlar.length + d.personer.length ? "" : `Inget hittades för "${q}". Prova originaltiteln.`;
+      if (spara) sparaSenaste(q);
+    } catch (e) {
+      if ((e as Error).name === "AbortError") return;
+      besked.textContent = "Sökningen gick inte att göra. Kontrollera anslutningen och försök igen.";
+    }
+  }
+
+  falt.addEventListener("input", () => {
+    clearTimeout(timer);
+    timer = window.setTimeout(() => void sok(falt.value, false), 250);
+  });
+  falt.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      clearTimeout(timer);
+      void sok(falt.value, true);
+      falt.blur();
+    }
+  });
+  // En träff man öppnar räknas som en sökning värd att spara.
+  traffar.addEventListener("click", () => falt.value.trim().length >= 2 && sparaSenaste(falt.value.trim()));
+  document.querySelector("[data-rensa]")?.addEventListener("click", () => {
+    localStorage.removeItem(NYCKEL);
+    visaSenaste();
+  });
+  document.querySelector<HTMLAnchorElement>("[data-avbryt]")?.addEventListener("click", (e) => {
+    if (history.length > 1) {
+      e.preventDefault();
+      history.back();
+    }
+  });
+  visaSenaste();
+  falt.focus();
+}
+
+document.addEventListener("astro:page-load", init);

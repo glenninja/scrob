@@ -57,3 +57,19 @@ test("mobil: datum fungerar utan svenska lokaldata (small-icu i omnibus-avbilden
     Intl.DateTimeFormat = Original;
   }
 });
+
+test("mobil: decimaltal, längd och datum på svenska", async () => {
+  const { decimal, langdText, datumText, statusText, kallor } = await import("../src/mobil/format.ts");
+  assert.equal(decimal(8.2), "8,2");
+  assert.equal(decimal(9), "9");
+  assert.equal(langdText(155), "2 h 35 min");
+  assert.equal(langdText(120), "2 h");
+  assert.equal(langdText(45), "45 min");
+  assert.equal(langdText(null), "");
+  assert.equal(datumText("2026-12-16"), "16 dec");
+  assert.equal(datumText(null), "");
+  assert.equal(statusText("jellyfin"), "I Jellyfin");
+  assert.equal(statusText(null), "");
+  assert.deepEqual(kallor({ imdb: 8.2, rt: 93, rt_publik: null }).map((k) => `${k.namn} ${k.varde}`), ["IMDb 8,2", "RT 93 %"]);
+  assert.deepEqual(kallor(null), []);
+});

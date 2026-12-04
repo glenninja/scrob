@@ -1,7 +1,7 @@
 ---
 // H3: Att se som en rad affischer, senast tillagt först.
 import type { AttSe } from "../api";
-import { bild, titelLank } from "../api";
+import { arMobil, bild, titelLank } from "../api";
 
 interface Props { poster: AttSe[] }
 const { poster } = Astro.props;
@@ -21,7 +21,7 @@ const { poster } = Astro.props;
         const src = bild(p.affisch, "w342");
         return (
           <li>
-            <a href={lank ?? undefined} data-astro-reload aria-label={namn}>
+            <a href={lank ?? undefined} data-astro-reload={!arMobil(lank) || undefined} aria-label={namn}>
               {src ? <img src={src} alt="" loading="lazy" decoding="async" width="112" height="168" /> : <span class="utan">{p.titel}</span>}
             </a>
           </li>
