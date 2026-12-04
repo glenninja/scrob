@@ -40,6 +40,7 @@ function oppna(el: HTMLElement): void {
 
   const lank = el.closest("a")?.getAttribute("href") ?? el.getAttribute("href") ?? "#";
   meny.querySelector<HTMLAnchorElement>("[data-snabb-oppna]")!.href = lank;
+  window.getSelection()?.removeAllRanges();
   meny.showModal();
   navigator.vibrate?.(10);
 }
@@ -68,6 +69,13 @@ document.addEventListener("pointerup", () => {
   avbryt();
 });
 document.addEventListener("pointercancel", avbryt);
+// Safaris egen meny och textmarkering ska inte starta på en affisch.
+const iAffisch = (e: Event) => e.target instanceof Element && !!e.target.closest("[data-snabb]");
+document.addEventListener("contextmenu", (e) => { if (iAffisch(e)) e.preventDefault(); });
+document.addEventListener("selectstart", (e) => {
+  const mal = e.target instanceof Node ? (e.target instanceof Element ? e.target : e.target.parentElement) : null;
+  if (mal?.closest("[data-snabb]")) e.preventDefault();
+});
 document.addEventListener("scroll", avbryt, { passive: true, capture: true });
 // Klicket som kommer när fingret släpps efter ett långtryck ska varken öppna
 // titeln eller stänga menyn (det landar ofta på menyns bakgrund).

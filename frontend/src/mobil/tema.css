@@ -154,6 +154,15 @@ a {
   color: inherit;
   text-decoration: none;
 }
+/* Långtryck på en affisch öppnar snabbmenyn (snabbmeny.ts). Utan detta tar
+   Safari på iPhone över gesten: markerar text eller visar sin länkmeny, och
+   avbryter då trycket innan menyn hinner öppnas. */
+[data-snabb],
+[data-snabb] * {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
 
 :focus-visible {
   outline: 2px solid var(--accent);

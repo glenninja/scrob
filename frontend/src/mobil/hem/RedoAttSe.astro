@@ -25,7 +25,17 @@ const { poster, ensam = false } = Astro.props;
           const src = bild(p.affisch, "w342");
           return (
             <li>
-              <a href={lank ?? undefined} data-astro-reload={!arMobil(lank) || undefined} aria-label={namn}>
+              <a
+                href={lank ?? undefined}
+                data-astro-reload={!arMobil(lank) || undefined}
+                aria-label={namn}
+                data-snabb
+                data-typ={p.typ}
+                data-tmdb={p.tmdb_id ?? undefined}
+                data-namn={p.titel}
+                data-under={[p.typ === "film" ? "Film" : "Serie", p.ar].filter(Boolean).join(", ")}
+                data-att-se="1"
+              >
                 {src ? <img src={src} alt="" loading="lazy" decoding="async" width="112" height="168" /> : <span class="utan">{p.titel}</span>}
                 {p.ny && <span class="ny" aria-hidden="true">Nytt</span>}
               </a>

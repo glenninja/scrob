@@ -21,7 +21,8 @@ const LEVERANS = { jellyfin: "", laddas: "Laddas ner", saknas: "Saknas" } as con
         const etikett = [k.titel, k.text, leverans, k.ny ? "nytt" : ""].filter(Boolean).join(", ");
         return (
           <li>
-            <a href={lank ?? undefined} data-astro-reload={!arMobil(lank) || undefined} aria-label={etikett} class:list={{ ej: k.status !== "jellyfin" }}>
+            <a href={lank ?? undefined} data-astro-reload={!arMobil(lank) || undefined} aria-label={etikett} class:list={{ ej: k.status !== "jellyfin" }}
+              data-snabb data-typ={k.typ} data-tmdb={k.tmdb_id ?? undefined} data-namn={k.titel} data-under={k.text}>
               <span class="affisch">
                 {src && <img src={src} alt="" loading="lazy" decoding="async" width="112" height="168" />}
                 {leverans && <span class="leverans">{leverans}</span>}
