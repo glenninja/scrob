@@ -8,22 +8,21 @@ Appen ligger på `http://10.1.0.10:7350/m`.
 
 ## Första gången: kopia av scrob-test
 
-Databasen är en kopia av `scrob-test` (beslut 2026-12-04). Kopian görs innan `scrob-mobil` startar första gången.
-`scrob-test` stoppas under tiden som kopieringen pågår, några sekunder.
+Databasen är en kopia av `scrob-test` (beslut 2026-12-04). Kopian görs med `pg_dump` och kräver varken sudo eller att `scrob-test` stoppas.
+Den skriver över databasen i `scrob-mobil`, så kör den bara när du vill börja om från `scrob-test`.
+Installera appen först (nästa avsnitt) och kör sedan:
 
 ```sh
-# 1. Se var scrob-test har sina data (raderna för /app/backend/data och /app/postgres/data)
-docker inspect scrob-test --format '{{range .Mounts}}{{.Source}} -> {{.Destination}}{{println}}{{end}}'
-
-# 2. Kopiera, med sökvägarna från steg 1 i stället för <...>
-sudo mkdir -p /DATA/AppData/scrob-mobil
-docker stop scrob-test
-sudo cp -a <data-sökväg> /DATA/AppData/scrob-mobil/data
-sudo cp -a <postgres-sökväg> /DATA/AppData/scrob-mobil/postgres
-docker start scrob-test
-
-# 3. Installera appen, se nästa avsnitt
+export DOCKER_CONFIG=/tmp/.dcfg-ro
+F=/tmp/scrob-test.dump; umask 077
+docker exec scrob-test pg_dump -h 127.0.0.1 -U scrob -d scrob -Fc > $F
+docker exec scrob-mobil psql -h 127.0.0.1 -U scrob -d scrob -qc "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
+docker exec -i scrob-mobil pg_restore -h 127.0.0.1 -U scrob -d scrob --no-owner --exit-on-error < $F
+rm $F
+docker restart scrob-mobil
 ```
+
+Bara databasen behöver kopieras. `/app/backend/data` innehåller bara bildcache.
 
 Inloggningen är densamma som i `scrob-test`, eftersom användarna följer med i kopian.
 Den nya `SECRET_KEY` gör bara att man behöver logga in en gång.
@@ -33,9 +32,9 @@ Det betyder att ingen ny tittarhistorik kommer in förrän Jellyfin kopplas på 
 
 ## Installera via ZimaOS
 
-1. Gör kopian ovan först. Annars startar appen med en tom databas.
-2. Öppna [zimaos.yml](zimaos.yml) och byt `SECRET_KEY` mot en ny nyckel från `openssl rand -hex 32`. Spara nyckeln i Bitwarden.
-3. Gå till **Appar → + → Installera en anpassad app → Importera** i ZimaOS och klistra in filen. Kontrollera porten 7350 och sökvägarna och installera.
+1. Öppna [zimaos.yml](zimaos.yml) och byt `SECRET_KEY` mot en ny nyckel från `openssl rand -hex 32`. Spara nyckeln i Bitwarden.
+2. Gå till **Appar → + → Installera en anpassad app → Importera** i ZimaOS och klistra in filen. Kontrollera porten 7350 och sökvägarna och installera.
+3. Kopiera databasen enligt avsnittet ovan. Innan dess är databasen tom och inloggningen ger 401.
 
 Det finns också [docker-compose.yml](docker-compose.yml) för den som hellre kör `docker compose` direkt. Där ligger nyckeln i en `.env` bredvid filen.
 Välj ett av sätten, inte båda.

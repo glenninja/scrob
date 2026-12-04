@@ -1,11 +1,9 @@
 # Scrob Mobil – extern app för ZimaOS (Appar → + → Installera en anpassad app → Importera).
 # Testcontainer för grenen mobil i glenninja/scrob. Rör inte scrob eller scrob-test.
 #
-# FÖRE importen:
-#   1. Kopiera databasen från scrob-test till /DATA/AppData/scrob-mobil/ (se README.md).
-#      Görs det efteråt startar appen med en tom databas.
-#   2. Byt SECRET_KEY nedan mot en ny nyckel (openssl rand -hex 32) och spara den i Bitwarden.
-#      Skriv aldrig in den riktiga nyckeln i repot.
+# Före importen: byt SECRET_KEY nedan mot en ny nyckel (openssl rand -hex 32) och spara den i Bitwarden.
+# Skriv aldrig in den riktiga nyckeln i repot.
+# Efter importen: kopiera databasen från scrob-test med pg_dump (se README.md).
 #
 # Uppdatera (docker restart räcker inte):
 #   docker pull ghcr.io/glenninja/scrob:mobil-omnibus && \
