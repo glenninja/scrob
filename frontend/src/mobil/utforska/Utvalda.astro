@@ -1,10 +1,12 @@
 ---
 // U1: 3–5 utvalda titlar i full bredd, som man sveper mellan.
 // Staplarna överst visar var man är; klienten (klient.ts) håller dem i takt.
+// Det som inte finns i Jellyfin får Begär och Att se; resten Att se och Om.
 import type { Kort } from "../api";
 import { bild, titelLank } from "../api";
 import Kallor from "../Kallor.astro";
 import AttSeKnapp from "../AttSeKnapp.astro";
+import BegarKnapp from "../BegarKnapp.astro";
 
 interface Props { kort: Kort[] }
 const { kort } = Astro.props;
@@ -38,8 +40,17 @@ const { kort } = Astro.props;
               </p>
               <Kallor betyg={k.betyg} storlek="mellan" />
               <div class="knappar">
-                <AttSeKnapp typ={k.typ} tmdbId={k.tmdb_id} namn={k.titel} pa={k.att_se} variant="fylld" class="huvud" />
-                <a class="mer" href={lank ?? undefined}>Om {k.typ === "film" ? "filmen" : "serien"}</a>
+                {k.status === "jellyfin" || k.sett ? (
+                  <>
+                    <AttSeKnapp typ={k.typ} tmdbId={k.tmdb_id} namn={k.titel} pa={k.att_se} variant="fylld" class="huvud" />
+                    <a class="mer" href={lank ?? undefined}>Om {k.typ === "film" ? "filmen" : "serien"}</a>
+                  </>
+                ) : (
+                  <>
+                    <BegarKnapp typ={k.typ} tmdbId={k.tmdb_id} namn={k.titel} status={k.status} class="huvud" />
+                    <AttSeKnapp typ={k.typ} tmdbId={k.tmdb_id} namn={k.titel} pa={k.att_se} variant="glas" />
+                  </>
+                )}
               </div>
             </div>
           </li>
@@ -133,6 +144,15 @@ const { kort } = Astro.props;
   }
   .knappar :global(.huvud) {
     flex: 1;
+  }
+  .knappar :global(.begar-knapp) {
+    height: 48px;
+    font-size: 16px;
+  }
+  .knappar :global(.begar-knapp:not([data-steg="ingen"])) {
+    background: rgba(255, 255, 255, 0.16);
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
   }
   .mer {
     height: 48px;

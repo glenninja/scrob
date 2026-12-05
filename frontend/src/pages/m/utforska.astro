@@ -9,6 +9,7 @@ import Rail from "../../mobil/utforska/Rail.astro";
 import Filter from "../../mobil/utforska/Filter.astro";
 import Snabbmeny from "../../mobil/Snabbmeny.astro";
 import BetygPanel from "../../mobil/titel/BetygPanel.astro";
+import BegaranPanel from "../../mobil/titel/BegaranPanel.astro";
 import { hamtaUtforska, type Kort, type Utforska } from "../../mobil/api";
 import { datumText } from "../../mobil/format";
 
@@ -38,6 +39,7 @@ try {
       <Rail rubrik="Nya serier" id="nya-serier" kort={data.nya_serier ?? []} />
       <Snabbmeny />
       <BetygPanel />
+      <BegaranPanel />
     </>
   ) : (
     <section class="fel" role="alert">
@@ -54,6 +56,7 @@ try {
   import "../../mobil/betyg";
   import "../../mobil/snabbmeny";
   import "../../mobil/ejintresserad";
+  import "../../mobil/begaran";
 </script>
 
 <style>
