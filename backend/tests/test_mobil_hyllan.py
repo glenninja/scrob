@@ -61,3 +61,22 @@ class ManadTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HyllanEllerSettTests(unittest.TestCase):
+    def _p(self, sett=None, jf=False, att_se=False):
+        return {"senast_sett": sett, "i_jellyfin": jf, "att_se": att_se}
+
+    def test_hyllan_ar_det_jag_har(self):
+        from routers.mobil_hyllan import pa_hyllan
+        self.assertTrue(pa_hyllan(self._p(jf=True)))
+        self.assertTrue(pa_hyllan(self._p(sett="2026-01-01", jf=True)))
+        self.assertTrue(pa_hyllan(self._p(att_se=True)))
+        self.assertFalse(pa_hyllan(self._p(sett="2026-01-01")))
+
+    def test_sett_ar_det_jag_sett_men_inte_har(self):
+        from routers.mobil_hyllan import bara_sett
+        self.assertTrue(bara_sett(self._p(sett="2026-01-01")))
+        self.assertTrue(bara_sett(self._p(sett="2026-01-01", att_se=True)))
+        self.assertFalse(bara_sett(self._p(sett="2026-01-01", jf=True)))
+        self.assertFalse(bara_sett(self._p(jf=True)))

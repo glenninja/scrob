@@ -36,7 +36,7 @@ const storBild = forsta ? bild(forsta.typ === "film" ? forsta.bakgrund : (forsta
     <span class="stor-bild">
       {storBild && <img src={storBild} alt="" decoding="async" fetchpriority="high" />}
       {(forsta.ny || f.leverans) && (
-        <span class="markor">{forsta.ny && <span class="ny">Nytt avsnitt</span>}{f.leverans && <span class="lev">{f.leverans}</span>}</span>
+        <span class="markor">{forsta.ny && <span class="marke ny">Nytt avsnitt</span>}{f.leverans && <span class="marke" data-prick={forsta.status === "saknas" ? "fara" : ""}>{f.leverans}</span>}</span>
       )}
     </span>
     <span class="stor-text">
@@ -89,7 +89,7 @@ const storBild = forsta ? bild(forsta.typ === "film" ? forsta.bakgrund : (forsta
   }
   h2 {
     margin: 0 0 12px;
-    font-size: 28px;
+    font-size: var(--t-rubrik);
     line-height: 1.1;
   }
   .stor {
@@ -127,25 +127,12 @@ const storBild = forsta ? bild(forsta.typ === "film" ? forsta.bakgrund : (forsta
     display: flex;
     gap: 6px;
   }
-  .ny,
-  .markor .lev {
-    padding: 4px 9px;
-    border-radius: 8px;
-    font-size: 12px;
-    font-weight: 700;
-  }
-  .ny {
-    background: var(--accent);
-    color: var(--accent-text);
+  .markor .marke {
+    position: static;
   }
   .av.lev {
-    color: var(--accent);
+    color: var(--text);
     font-weight: 600;
-  }
-  .markor .lev {
-    background: rgba(var(--bg-rgb), 0.72);
-    -webkit-backdrop-filter: blur(10px);
-    backdrop-filter: blur(10px);
   }
   .stor-text {
     display: flex;
@@ -154,13 +141,13 @@ const storBild = forsta ? bild(forsta.typ === "film" ? forsta.bakgrund : (forsta
     padding: 2px 18px 16px;
   }
   .stor-titel {
-    font-size: 30px;
+    font-size: var(--t-rubrik);
     line-height: 1.05;
     text-wrap: balance;
   }
   .stor-rad {
     margin-top: 4px;
-    font-size: 15px;
+    font-size: var(--t-fot);
     color: var(--text-2);
     display: -webkit-box;
     -webkit-line-clamp: 2;
@@ -210,7 +197,7 @@ const storBild = forsta ? bild(forsta.typ === "film" ? forsta.bakgrund : (forsta
     align-items: center;
     justify-content: flex-end;
     padding-right: 24px;
-    background: #3f3a35;
+    background: var(--yta-2);
     color: var(--text);
     font-weight: 700;
   }
@@ -234,7 +221,7 @@ const storBild = forsta ? bild(forsta.typ === "film" ? forsta.bakgrund : (forsta
     flex: none;
     width: 46px;
     height: 69px;
-    border-radius: 6px;
+    border-radius: var(--radie-s);
     overflow: hidden;
     background: var(--yta-2);
   }
@@ -256,7 +243,7 @@ const storBild = forsta ? bild(forsta.typ === "film" ? forsta.bakgrund : (forsta
     text-overflow: ellipsis;
   }
   .s {
-    font-size: 14px;
+    font-size: var(--t-fot);
     color: var(--text-2);
     display: -webkit-box;
     -webkit-line-clamp: 2;
@@ -283,7 +270,7 @@ const storBild = forsta ? bild(forsta.typ === "film" ? forsta.bakgrund : (forsta
   }
   .av {
     flex: none;
-    font-size: 12px;
+    font-size: var(--t-mikro);
     color: var(--text-3);
     font-variant-numeric: tabular-nums;
   }

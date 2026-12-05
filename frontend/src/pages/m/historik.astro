@@ -1,20 +1,39 @@
 ---
-// Scrob Mobil – Historik (D1, D2): månadskalender med en affisch per dag och
-// en tidslinje per dag där avsnitt sedda i rad är en rad.
+// Scrob Mobil – Historik. Två vyer:
+// Kalender (D1, D2): månadskalender med en affisch per dag och en tidslinje per
+// dag där avsnitt sedda i rad är en rad.
+// Sett: det jag sett men inte har på NAS:en, filmer och serier, per år.
 import MobilLayout from "../../mobil/MobilLayout.astro";
 import SidHuvud from "../../mobil/SidHuvud.astro";
 import BetygPanel from "../../mobil/titel/BetygPanel.astro";
 import BetygKnapp from "../../mobil/titel/BetygKnapp.astro";
-import { arMobil, bild, hamtaHistorik, titelLank, type Historik } from "../../mobil/api";
+import Snabbmeny from "../../mobil/Snabbmeny.astro";
+import VaggPost from "../../mobil/VaggPost.astro";
+import { arMobil, bild, hamtaHistorik, hamtaSett, titelLank, type Historik, type HyllPost } from "../../mobil/api";
 import { dagRubrik, kalenderCeller, manadRubrik } from "../../mobil/format";
 
+const vy = Astro.url.searchParams.get("vy") === "sett" ? "sett" : "kalender";
 const manad = Astro.url.searchParams.get("manad") ?? undefined;
 let h: Historik | null = null;
+let sett: HyllPost[] | null = null;
 try {
-  h = await hamtaHistorik(Astro.locals.token!, manad && /^\d{4}-\d{2}$/.test(manad) ? manad : undefined);
+  if (vy === "sett") sett = (await hamtaSett(Astro.locals.token!)).titlar;
+  else h = await hamtaHistorik(Astro.locals.token!, manad && /^\d{4}-\d{2}$/.test(manad) ? manad : undefined);
 } catch (e) {
   console.error("[mobil] Historik kunde inte hämtas:", e);
 }
+// Idag i svensk tid, för att markera dagen och tona ner dagar som inte kommit.
+const idag = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Stockholm" }).format(new Date());
+// Sett grupperat per år (senast sett); per månad blir det för glest.
+const settManader: [string, HyllPost[]][] = [];
+for (const t of sett ?? []) {
+  const m = (t.senast_sett ?? "").slice(0, 4);
+  const sista = settManader[settManader.length - 1];
+  if (sista && sista[0] === m) sista[1].push(t);
+  else settManader.push([m, [t]]);
+}
+const antalFilmer = (sett ?? []).filter((t) => t.typ === "film").length;
+const antalSerier = (sett ?? []).length - antalFilmer;
 const rubrik = h ? manadRubrik(h.manad) : "";
 const lede = h
   ? h.summa.filmer + h.summa.avsnitt === 0
@@ -27,7 +46,40 @@ const lede = h
 ---
 <MobilLayout titel="Historik">
   <SidHuvud titel="Historik" />
-  {h ? (
+  <nav class="vaxlare" aria-label="Visa">
+    <a href="/m/historik" aria-current={vy === "kalender" ? "page" : undefined}>Kalender</a>
+    <a href="/m/historik?vy=sett" aria-current={vy === "sett" ? "page" : undefined}>Sett</a>
+  </nav>
+  {vy === "sett" ? (
+    sett ? (
+      <>
+        <div class="sett-huvud">
+          <p class="lede vanster">
+            {sett.length === 0
+              ? "Allt du sett finns på NAS:en."
+              : [antalFilmer ? `${antalFilmer} ${antalFilmer === 1 ? "film" : "filmer"}` : "", antalSerier ? `${antalSerier} ${antalSerier === 1 ? "serie" : "serier"}` : ""].filter(Boolean).join(" och ") + " som du sett men inte har på NAS:en."}
+          </p>
+          {antalFilmer > 0 && antalSerier > 0 && (
+            <div class="typfilter" role="group" aria-label="Visa">
+              <button type="button" data-settfilter="allt" aria-pressed="true">Allt</button>
+              <button type="button" data-settfilter="film" aria-pressed="false">Filmer</button>
+              <button type="button" data-settfilter="serie" aria-pressed="false">Serier</button>
+            </div>
+          )}
+        </div>
+        {settManader.map(([m, titlar]) => (
+          <section class="sett-manad" data-settmanad aria-labelledby={`sm-${m}`}>
+            <h3 id={`sm-${m}`}>{m || "Okänt datum"}</h3>
+            <ul class="vagg">{titlar.map((t) => <VaggPost t={t} />)}</ul>
+          </section>
+        ))}
+        <Snabbmeny />
+        <BetygPanel />
+      </>
+    ) : (
+      <p class="tomt" role="alert">Det gick inte att hämta det du sett. Försök igen om en stund.</p>
+    )
+  ) : h ? (
     <>
       <nav class="manad" aria-label="Månad">
         <a href={`/m/historik?manad=${h.foregaende}`} aria-label="Föregående månad" class="pil">
@@ -49,13 +101,14 @@ const lede = h
           const nr = Number(dag.slice(8));
           const harDag = dag in h!.kalender;
           const src = harDag ? bild(h!.kalender[dag], "w185") : null;
+          const klass = { idag: dag === idag, framtid: dag > idag };
           return harDag ? (
-            <a class="cell har" href={`#dag-${dag}`} aria-label={`${dagRubrik(dag)}, sett något`}>
+            <a class:list={["cell har", klass]} href={`#dag-${dag}`} aria-label={`${dagRubrik(dag)}, sett något`}>
               {src && <img src={src} alt="" loading="lazy" decoding="async" />}
               <span class="nr">{nr}</span>
             </a>
           ) : (
-            <span class="cell" aria-hidden="true"><span class="nr">{nr}</span></span>
+            <span class:list={["cell", klass]} aria-hidden="true"><span class="nr">{nr}</span></span>
           );
         })}
       </div>
@@ -102,6 +155,27 @@ const lede = h
 
 <script>
   import "../../mobil/betyg";
+  import "../../mobil/snabbmeny";
+  import "../../mobil/attse";
+
+  // Sett: Allt, Filmer eller Serier, utan att ladda om.
+  document.addEventListener("astro:page-load", () => {
+    const knappar = [...document.querySelectorAll<HTMLButtonElement>("[data-settfilter]")];
+    for (const k of knappar) {
+      k.addEventListener("click", () => {
+        const val = k.dataset.settfilter!;
+        knappar.forEach((x) => x.setAttribute("aria-pressed", String(x === k)));
+        for (const sek of document.querySelectorAll<HTMLElement>("[data-settmanad]")) {
+          let synliga = 0;
+          for (const p of sek.querySelectorAll<HTMLElement>("[data-post]")) {
+            p.hidden = val !== "allt" && p.dataset.typ !== val;
+            if (!p.hidden) synliga++;
+          }
+          sek.hidden = synliga === 0;
+        }
+      });
+    }
+  });
 </script>
 
 <style>
@@ -113,7 +187,7 @@ const lede = h
   }
   .manad h2 {
     margin: 0;
-    font-size: 28px;
+    font-size: var(--t-rubrik);
   }
   .pil {
     width: 44px;
@@ -127,17 +201,82 @@ const lede = h
     margin: 2px 0 14px;
     text-align: center;
     color: var(--text-2);
-    font-size: 15px;
+    font-size: var(--t-fot);
+  }
+  .vaxlare {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    padding: 3px;
+    margin: -8px 0 18px;
+    border-radius: var(--radie-kapsel);
+    background: var(--yta);
+  }
+  .vaxlare a {
+    height: 38px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--radie-kapsel);
+    font-size: var(--t-fot);
+    font-weight: 600;
+    color: var(--text-2);
+  }
+  .vaxlare a[aria-current="page"] {
+    background: var(--yta-2);
+    color: var(--text);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+  }
+  .sett-huvud {
+    margin-bottom: 16px;
+  }
+  .lede.vanster {
+    text-align: left;
+    margin: 0 0 12px;
+  }
+  .typfilter {
+    display: flex;
+    gap: 8px;
+  }
+  .typfilter button {
+    height: 36px;
+    padding: 0 14px;
+    border: 1px solid var(--linje-2);
+    border-radius: var(--radie-kapsel);
+    background: none;
+    color: var(--text-2);
+    font-size: var(--t-fot);
+    font-weight: 600;
+  }
+  .typfilter button[aria-pressed="true"] {
+    border-color: var(--text);
+    color: var(--text);
+  }
+  .sett-manad {
+    margin-bottom: 22px;
+  }
+  .sett-manad[hidden] {
+    display: none;
+  }
+  .sett-manad h3 {
+    margin: 0 0 8px;
+  }
+  .vagg {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
   }
   .kalender {
     display: grid;
     grid-template-columns: repeat(7, minmax(0, 1fr));
-    gap: 4px;
+    gap: 3px;
     margin-bottom: 26px;
   }
   .vd {
     text-align: center;
-    font-size: 12px;
+    font-size: var(--t-mikro);
     font-weight: 600;
     color: var(--text-3);
     padding-bottom: 2px;
@@ -145,12 +284,25 @@ const lede = h
   .cell {
     position: relative;
     aspect-ratio: 2 / 3;
-    border-radius: 6px;
+    border-radius: var(--radie-s);
     background: var(--yta);
     overflow: hidden;
   }
   .cell.tom {
     background: none;
+  }
+  /* Dagar som inte kommit än: bara siffran, svagt. */
+  .cell.framtid {
+    background: none;
+  }
+  .cell.framtid .nr {
+    opacity: 0.45;
+  }
+  .cell.idag {
+    box-shadow: inset 0 0 0 1.5px var(--text);
+  }
+  .cell.idag .nr {
+    color: var(--text);
   }
   .cell img {
     width: 100%;
@@ -161,7 +313,7 @@ const lede = h
     position: absolute;
     left: 4px;
     bottom: 3px;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 700;
     color: var(--text-3);
     font-variant-numeric: tabular-nums;
@@ -179,7 +331,7 @@ const lede = h
   }
   h3 {
     margin: 0 0 4px;
-    font-size: 15px;
+    font-size: var(--t-fot);
     font-weight: 600;
     color: var(--text-2);
   }
@@ -209,7 +361,7 @@ const lede = h
     flex: none;
     width: 40px;
     height: 60px;
-    border-radius: 5px;
+    border-radius: var(--radie-s);
     overflow: hidden;
     background: var(--yta-2);
   }
@@ -228,12 +380,12 @@ const lede = h
     font-weight: 600;
   }
   .s {
-    font-size: 14px;
+    font-size: var(--t-fot);
     color: var(--text-2);
   }
   .tid {
     flex: none;
-    font-size: 13px;
+    font-size: var(--t-liten);
     color: var(--text-3);
     font-variant-numeric: tabular-nums;
   }
@@ -241,7 +393,10 @@ const lede = h
     color: var(--text-2);
   }
   .tomt a {
-    color: var(--accent);
+    color: var(--text);
+    text-decoration: underline;
+    text-decoration-color: var(--text-3);
+    text-underline-offset: 3px;
     font-weight: 600;
   }
 </style>

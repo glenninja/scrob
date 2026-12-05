@@ -53,10 +53,10 @@ const etikett = status === "begard" ? "Begärd" : status === "hamtas" ? "Hämtas
   .fylld {
     height: 52px;
     padding: 0 20px;
-    border-radius: 26px;
+    border-radius: var(--radie-kapsel);
     background: var(--accent);
     color: var(--accent-text);
-    font-size: 17px;
+    font-size: var(--t-brod);
   }
   /* När något redan är begärt är knappen lugn; accenten är för att begära. */
   .fylld:not([data-steg="ingen"]) {
@@ -76,10 +76,10 @@ const etikett = status === "begard" ? "Begärd" : status === "hamtas" ? "Hämtas
   .liten {
     height: 44px;
     padding: 0 16px;
-    border-radius: 22px;
+    border-radius: var(--radie-kapsel);
     background: var(--yta-2);
     color: var(--text);
-    font-size: 15px;
+    font-size: var(--t-fot);
   }
   @media (prefers-reduced-motion: reduce) {
     .fyllning {

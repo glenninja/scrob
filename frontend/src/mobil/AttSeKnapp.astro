@@ -36,13 +36,13 @@ const { typ, tmdbId, namn, pa, variant = "kontur", class: klass } = Astro.props;
   .att-se-knapp {
     height: 48px;
     padding: 0 18px;
-    border-radius: 24px;
+    border-radius: var(--radie-kapsel);
     border: 0;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     font-weight: 700;
-    font-size: 16px;
+    font-size: var(--t-brod);
     white-space: nowrap;
     transition: transform 0.12s var(--ease-ut), background-color 0.2s;
   }

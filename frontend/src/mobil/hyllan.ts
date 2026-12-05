@@ -5,7 +5,7 @@ type Sortering = "sett" | "tillagd" | "ao" | "betyg";
 const NYCKEL = "mobil:hyllan";
 
 const TOMT: Record<Filter, string> = {
-  allt: "Hyllan är tom. Det du ser i Jellyfin och Infuse hamnar här.",
+  allt: "Hyllan är tom. Det som finns i Jellyfin hamnar här.",
   film: "Inga filmer än.",
   serie: "Inga serier än.",
   "att-se": "Att se är tom. Håll inne på en affisch för att lägga till.",

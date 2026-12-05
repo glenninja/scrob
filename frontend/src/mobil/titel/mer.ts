@@ -1,5 +1,5 @@
 // Scrob Mobil – hämtar titelsidans nederdel (trailer, liknande, mer av regissören)
-// när sidan visats, och lägger trailern under handlingen.
+// när sidan visats, och lägger trailerknappen i sidhuvudet.
 async function init(): Promise<void> {
   const plats = document.querySelector<HTMLElement>("[data-mer]");
   if (!plats || plats.dataset.init) return;

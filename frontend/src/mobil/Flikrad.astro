@@ -4,6 +4,13 @@
 import { FLIKAR, aktivFlik } from "./flikar";
 
 const aktiv = aktivFlik(Astro.url.pathname);
+// Symboler i SF Symbols-anda: 24-rutnät, 1.8 linje, rundade hörn.
+const IKON: Record<string, string> = {
+  hem: '<path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/>',
+  utforska: '<circle cx="12" cy="12" r="8.5"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>',
+  hyllan: '<rect x="4" y="4" width="6.5" height="9" rx="1.2"/><rect x="13.5" y="4" width="6.5" height="9" rx="1.2"/><path d="M4 17h16M4 20h16"/>',
+  historik: '<rect x="4" y="5.5" width="16" height="14.5" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>',
+};
 ---
 <nav class="flikrad" aria-label="Huvudmeny" data-flikrad>
   {FLIKAR.map((f) => (
@@ -11,7 +18,10 @@ const aktiv = aktivFlik(Astro.url.pathname);
       href={f.href}
       data-flik={f.id}
       aria-current={f.id === aktiv ? "page" : undefined}
-    >{f.namn}</a>
+    >
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" set:html={IKON[f.id]} />
+      <span>{f.namn}</span>
+    </a>
   ))}
 </nav>
 
@@ -38,12 +48,15 @@ const aktiv = aktivFlik(Astro.url.pathname);
   }
   .flikrad a {
     display: flex;
+    flex-direction: column;
     align-items: center;
     justify-content: center;
+    gap: 1px;
     min-height: 44px;
-    border-radius: 24px;
-    color: #cfc8bd;
-    font-size: 14px;
+    border-radius: var(--radie-kapsel);
+    color: var(--text-2);
+    /* Fast storlek: flikraden ska inte växa med textstorleken. */
+    font-size: 11px;
     font-weight: 600;
     letter-spacing: 0.1px;
     -webkit-user-select: none;
@@ -54,8 +67,11 @@ const aktiv = aktivFlik(Astro.url.pathname);
     transform: scale(0.96);
   }
   .flikrad a[aria-current="page"] {
-    background: var(--text);
-    color: var(--bg);
+    background: rgba(255, 255, 255, 0.09);
+    color: var(--text);
+  }
+  .flikrad a[aria-current="page"] svg {
+    stroke-width: 2.1;
   }
 </style>
 

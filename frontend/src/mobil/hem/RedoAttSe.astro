@@ -37,7 +37,7 @@ const { poster, ensam = false } = Astro.props;
                 data-att-se="1"
               >
                 {src ? <img src={src} alt="" loading="lazy" decoding="async" width="112" height="168" /> : <span class="utan">{p.titel}</span>}
-                {p.ny && <span class="ny" aria-hidden="true">Nytt</span>}
+                {p.ny && <span class="marke ny" aria-hidden="true">Nytt</span>}
               </a>
             </li>
           );
@@ -66,7 +66,7 @@ const { poster, ensam = false } = Astro.props;
   }
   h2 {
     margin: 0;
-    font-size: 28px;
+    font-size: var(--t-rubrik);
     line-height: 1.1;
   }
   .alla {
@@ -74,9 +74,9 @@ const { poster, ensam = false } = Astro.props;
     align-items: center;
     min-height: 44px;
     margin: -12px 0;
-    font-size: 15px;
+    font-size: var(--t-fot);
     font-weight: 600;
-    color: var(--accent);
+    color: var(--text-2);
   }
   .tomt {
     margin: 0;
@@ -119,24 +119,13 @@ const { poster, ensam = false } = Astro.props;
     height: 100%;
     object-fit: cover;
   }
-  .ny {
-    position: absolute;
-    top: 6px;
-    left: 6px;
-    padding: 3px 7px;
-    border-radius: 6px;
-    background: var(--accent);
-    color: var(--accent-text);
-    font-size: 11px;
-    font-weight: 700;
-  }
   .utan {
     display: flex;
     align-items: flex-end;
     height: 100%;
     padding: 8px;
     font-family: var(--typ-rubrik);
-    font-size: 16px;
+    font-size: var(--t-brod);
     line-height: 1.05;
   }
 </style>

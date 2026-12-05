@@ -3,7 +3,7 @@
 // länkar till gamla Scrob. Länkar till gamla Scrob laddar om sidan, eftersom de
 // ligger utanför mobilappen.
 import MobilLayout from "../../mobil/MobilLayout.astro";
-import { TEMAN, arTema, hamtaInstallningar, type Tema } from "../../mobil/api";
+import { BETYGSSTILAR, TEMAN, arTema, betygStil, hamtaInstallningar, type Tema } from "../../mobil/api";
 
 const user = Astro.locals.user;
 // Temat i preferences gäller; cookien är en kopia som MobilLayout läser.
@@ -17,6 +17,8 @@ try {
 } catch (e) {
   console.error("[mobil] Inställningarna kunde inte hämtas:", e);
 }
+// Betygsstilen prövas bara i telefonen (kakan), tills en av dem är vald.
+const stil = betygStil(Astro.cookies.get("mobil_betyg")?.value);
 const namn = user?.display_name || user?.username || "";
 ---
 <MobilLayout titel="Inställningar" flikrad={false}>
@@ -48,6 +50,21 @@ const namn = user?.display_name || user?.username || "";
       </label>
     ))}
   </div>
+
+  <p class="rubrik" id="betyg-rubrik">Betyg från IMDb och RT</p>
+  <div class="grupp teman" role="radiogroup" aria-labelledby="betyg-rubrik" data-betygsstil>
+    {BETYGSSTILAR.map((b) => (
+      <label class="tema">
+        <input type="radio" name="betygsstil" value={b.id} checked={b.id === stil} />
+        <span class="tema-text">
+          <span class="tema-namn">{b.namn}</span>
+          <span class="tema-besk">{b.beskrivning}</span>
+        </span>
+        <svg class="bock" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5 10 17.5 19 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </label>
+    ))}
+  </div>
+  <p class="not">Prova en stil och gå till Utforska eller en titel. Den du väljer blir kvar; de andra tas bort.</p>
 
   <p class="rubrik">Scrob</p>
   <ul class="grupp">
@@ -91,9 +108,23 @@ const namn = user?.display_name || user?.username || "";
     });
   }
   document.addEventListener("astro:page-load", init);
+  document.addEventListener("astro:page-load", () => {
+    const grupp = document.querySelector<HTMLElement>("[data-betygsstil]");
+    if (!grupp || grupp.dataset.init) return;
+    grupp.dataset.init = "1";
+    grupp.addEventListener("change", (e) => {
+      const v = (e.target as HTMLInputElement).value;
+      document.cookie = `mobil_betyg=${v}; path=/; max-age=${60 * 60 * 24 * 400}; samesite=lax`;
+    });
+  });
 </script>
 
 <style>
+  .not {
+    margin: -4px 4px 0;
+    font-size: var(--t-fot);
+    color: var(--text-3);
+  }
   .topp {
     display: flex;
     align-items: center;
@@ -106,16 +137,16 @@ const namn = user?.display_name || user?.username || "";
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    color: var(--accent);
+    color: var(--text);
   }
   h1 {
     margin: 0;
-    font-size: 34px;
+    font-size: var(--t-rubrik-l);
     line-height: 1;
   }
   .rubrik {
     margin: 22px 4px 8px;
-    font-size: 13px;
+    font-size: var(--t-liten);
     font-weight: 600;
     letter-spacing: 0.6px;
     text-transform: uppercase;
@@ -158,7 +189,7 @@ const namn = user?.display_name || user?.username || "";
     color: var(--text-2);
   }
   .pil {
-    font-size: 22px;
+    font-size: var(--t-rubrik-s);
     line-height: 1;
   }
   .teman .tema {
@@ -184,7 +215,7 @@ const namn = user?.display_name || user?.username || "";
     position: relative;
     width: 44px;
     height: 44px;
-    border-radius: 10px;
+    border-radius: var(--radie-m);
     background: var(--p-bg);
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
     overflow: hidden;
@@ -204,7 +235,7 @@ const namn = user?.display_name || user?.username || "";
     bottom: 7px;
     width: 18px;
     height: 9px;
-    border-radius: 5px;
+    border-radius: var(--radie-s);
     background: var(--p-acc);
   }
   .tema-text {
@@ -216,7 +247,7 @@ const namn = user?.display_name || user?.username || "";
     font-weight: 600;
   }
   .tema-besk {
-    font-size: 14px;
+    font-size: var(--t-fot);
     color: var(--text-2);
   }
   .bock {
@@ -231,6 +262,6 @@ const namn = user?.display_name || user?.username || "";
     outline-offset: -2px;
   }
   .fara {
-    color: #ff8a7a;
+    color: var(--fara);
   }
 </style>

@@ -1,8 +1,10 @@
 """Scrob Mobil – Hyllan och Historik (fas 3). Fork-egen fil (grenen mobil).
 
-- GET /mobil/hyllan: allt jag sett, har i Jellyfin eller lagt i Att se, som
-  små poster (Y1–Y3). Filter och sortering sker i telefonen, så svaret har
-  med det som behövs för alla sorteringar.
+- GET /mobil/hyllan: det jag har på NAS:en (i Jellyfin) och det jag lagt i
+  Att se, som små poster (Y1–Y3). Filter och sortering sker i telefonen, så
+  svaret har med det som behövs för alla sorteringar.
+- GET /mobil/historik/sett: det jag sett men inte har på NAS:en, filmer och
+  serier, senast sett först. Visas under Sett i Historik.
 - GET /mobil/historik?manad=YYYY-MM: tidslinje per dag där avsnitt sedda i
   rad blir en rad (D1), och en affisch per dag till månadskalendern (D2).
   Dagar räknas i svensk tid.
@@ -113,12 +115,37 @@ def _forst(a: str | None, b: str | None) -> str | None:
     return min(x for x in (a, b) if x) if (a or b) else None
 
 
+def pa_hyllan(p: dict) -> bool:
+    """Hyllan är det jag har på NAS:en; Att se är ett eget filter där."""
+    return bool(p["i_jellyfin"] or p["att_se"])
+
+
+def bara_sett(p: dict) -> bool:
+    """Sett i Historik: sett någon gång, men finns inte på NAS:en."""
+    return bool(p["senast_sett"] and not p["i_jellyfin"])
+
+
 @router.get("/hyllan")
 async def hyllan(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user_or_api_key),
 ):
-    uid = current_user.id
+    titlar = [p for p in await _poster(db, current_user.id) if pa_hyllan(p)]
+    return {"titlar": titlar}
+
+
+@router.get("/historik/sett")
+async def historik_sett(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user_or_api_key),
+):
+    titlar = sorted((p for p in await _poster(db, current_user.id) if bara_sett(p)),
+                    key=lambda p: p["senast_sett"] or "", reverse=True)
+    return {"titlar": titlar}
+
+
+async def _poster(db: AsyncSession, uid: int) -> list[dict]:
+    """Allt jag sett, har i Jellyfin eller lagt i Att se, en post per titel."""
     lang = await get_user_metadata_language(db, uid)
     poster: dict[tuple[str, str], dict] = {}
 
@@ -208,8 +235,7 @@ async def hyllan(
         if p:
             p["mitt_betyg"] = betyg
 
-    titlar = sorted(poster.values(), key=lambda p: p["senast_sett"] or p["tillagd"] or "", reverse=True)
-    return {"titlar": titlar}
+    return sorted(poster.values(), key=lambda p: p["senast_sett"] or p["tillagd"] or "", reverse=True)
 
 
 # ── Historik ─────────────────────────────────────────────────────────────────

@@ -1,80 +1,222 @@
 ---
 // IMDb och Rotten Tomatoes (U4, T2). Visar inget om inga värden finns.
-import { kallor } from "./format";
-import type { Externa } from "./api";
+// Tre stilar prövas (kakan mobil_betyg, väljs i Inställningar):
+//   tyst    – A: siffror i en tyst rad
+//   marke   – B: under affischer inget (Affisch visar IMDb som märke);
+//                på titelsidan stora siffror i kolumner
+//   staplar – C: staplar
+import { decimal, kallor, type Kalla } from "./format";
+import { betygStil, type Externa } from "./api";
 
 interface Props {
   betyg: Externa | null;
-  /** "liten" under affischer, "stor" på titelsidan. */
+  /** "liten" under affischer, "mellan" på Utvaldas stora kort, "stor" på titelsidan. */
   storlek?: "liten" | "mellan" | "stor";
   /** Högst så många källor, så att raden får plats under en liten affisch. */
   max?: number;
+  /** Bara på titelsidan: TMDB och mitt eget betyg. */
+  tmdb?: number | null;
+  mitt?: number | null;
+  /** Raden står i text, inte under en affisch (För dig): B visar då en tyst rad. */
+  iText?: boolean;
 }
-const { betyg, storlek = "liten", max = 3 } = Astro.props;
-const lista = kallor(betyg).slice(0, max);
+const { betyg, storlek = "liten", max = 3, tmdb = null, mitt = null, iText = false } = Astro.props;
+const stil = betygStil(Astro.cookies.get("mobil_betyg")?.value);
+const lista: (Kalla & { mitt?: boolean })[] = kallor(betyg).slice(0, max);
+// TMDB får bara plats när varje källa har en egen kolumn eller rad.
+if (storlek === "stor" && tmdb && stil !== "tyst") lista.push({ namn: "TMDB", varde: decimal(tmdb), etikett: `TMDB ${decimal(tmdb)} av 10`, andel: tmdb / 10 });
+if (storlek === "stor" && mitt && stil !== "tyst") lista.push({ namn: "Ditt betyg", varde: String(mitt), etikett: `Ditt betyg ${mitt} av 10`, andel: mitt / 10, mitt: true });
+// Under en liten affisch räcker IMDb och kritikerna.
+const visa = !(stil === "marke" && storlek === "liten" && !iText);
+const procent = (v: string) => v.replace(/\s?%$/, "");
 ---
-{lista.length > 0 && (
-  <ul class:list={["kallor", storlek]}>
-    {lista.map((k) => (
-      <li aria-label={k.etikett}>
-        <span class="varde" aria-hidden="true">{k.varde}</span>
-        <span class="namn" aria-hidden="true">{k.namn}</span>
-      </li>
-    ))}
-  </ul>
+{visa && lista.length > 0 && (
+  stil === "staplar" && storlek !== "mellan" ? (
+    storlek === "liten" ? (
+      <span class="mini" role="img" aria-label={lista[0].etikett}>
+        <span class="mini-stapel"><span style={`width:${Math.round(lista[0].andel * 100)}%`} /></span>
+        <span class="mini-v">{lista[0].varde}</span>
+      </span>
+    ) : (
+      <dl class="staplar">
+        {lista.map((k) => (
+          <div class:list={{ mitt: k.mitt }} aria-label={k.etikett} role="group">
+            <dt>{k.namn}</dt>
+            <dd>
+              <span class="stapel" aria-hidden="true"><span style={`width:${Math.round(k.andel * 100)}%`} /></span>
+              <b aria-hidden="true">{k.varde}</b>
+            </dd>
+          </div>
+        ))}
+      </dl>
+    )
+  ) : stil === "marke" && storlek === "stor" ? (
+    <ul class="kolumner">
+      {lista.map((k) => (
+        <li class:list={{ mitt: k.mitt }} aria-label={k.etikett}>
+          <span class="v serif" aria-hidden="true">{procent(k.varde)}{k.varde.endsWith("%") && <small>%</small>}</span>
+          <span class="n" aria-hidden="true">{k.namn}</span>
+        </li>
+      ))}
+    </ul>
+  ) : (
+    <p class:list={["rad", storlek]}>
+      {lista.map((k, i) => (
+        <>
+          {i > 0 && <span class="punkt" aria-hidden="true">·</span>}
+          <span class="k" aria-label={k.etikett}>
+            <b aria-hidden="true">{k.varde}</b>
+            {storlek !== "liten" && <span class="n" aria-hidden="true">{k.namn}</span>}
+          </span>
+        </>
+      ))}
+    </p>
+  )
 )}
 
 <style>
-  .kallor {
+  /* A: en tyst rad. */
+  .rad {
+    margin: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-2);
+  }
+  .rad b {
+    font-weight: 600;
+  }
+  .rad .n {
+    margin-left: 4px;
+  }
+  .k {
+    white-space: nowrap;
+  }
+  .punkt {
+    margin: 0 6px;
+    color: var(--text-3);
+  }
+  .rad.liten {
+    font-size: var(--t-mikro);
+  }
+  .rad.mellan {
+    font-size: var(--t-fot);
+    color: color-mix(in srgb, var(--text) 72%, transparent);
+  }
+  .rad.mellan b {
+    color: var(--text);
+  }
+  .rad.stor {
+    font-size: var(--t-fot);
+  }
+  .rad.stor b {
+    color: var(--text);
+  }
+
+  /* B: stora siffror i kolumner med tunna avdelare. */
+  .kolumner {
     list-style: none;
     margin: 0;
     padding: 0;
     display: flex;
-    flex-wrap: wrap;
-    gap: 4px 10px;
+  }
+  .kolumner li {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding-left: 14px;
+    border-left: 1px solid var(--linje-2);
+  }
+  .kolumner li:first-child {
+    padding-left: 0;
+    border-left: 0;
+  }
+  .kolumner .v {
+    font-size: var(--t-rubrik);
+    line-height: 1;
     font-variant-numeric: tabular-nums;
   }
-  li {
-    display: inline-flex;
-    align-items: baseline;
-    gap: 4px;
+  .kolumner small {
+    margin-left: 1px;
+    font-size: 0.6em;
+    color: var(--text-2);
   }
-  .liten {
-    font-size: 12px;
+  .kolumner .n {
+    font-size: var(--t-mikro);
     color: var(--text-3);
+    white-space: nowrap;
   }
-  .liten .varde {
-    color: var(--text-2);
+  .kolumner .mitt .v {
+    color: var(--accent);
+  }
+
+  /* C: staplar. */
+  .mini {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .mini-stapel {
+    flex: 1;
+    height: 3px;
+    border-radius: 2px;
+    background: var(--yta-2);
+    overflow: hidden;
+  }
+  .mini-stapel span,
+  .stapel span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--text-2);
+  }
+  .mini-v {
+    font-size: var(--t-mikro);
     font-weight: 600;
-  }
-  .mellan {
-    font-size: 13px;
-    color: rgba(243, 239, 232, 0.72);
-    gap: 4px 14px;
-  }
-  .mellan .varde {
-    color: var(--text);
-    font-weight: 700;
-  }
-  .stor {
-    gap: 10px;
-  }
-  .stor li {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 2px;
-    min-width: 72px;
-    padding: 10px 12px;
-    border-radius: var(--radie-m);
-    background: var(--yta);
-  }
-  .stor .varde {
-    font-size: 22px;
-    font-weight: 700;
-    line-height: 1;
-  }
-  .stor .namn {
-    font-size: 12px;
     color: var(--text-2);
+    font-variant-numeric: tabular-nums;
+  }
+  .staplar {
+    margin: 0;
+    display: grid;
+    gap: 9px;
+  }
+  .staplar > div {
+    display: grid;
+    grid-template-columns: 84px 1fr;
+    align-items: center;
+  }
+  .staplar dt {
+    font-size: var(--t-fot);
+    color: var(--text-2);
+  }
+  .staplar dd {
+    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .stapel {
+    flex: 1;
+    height: 6px;
+    border-radius: 3px;
+    background: var(--yta-2);
+    overflow: hidden;
+  }
+  .staplar b {
+    width: 44px;
+    text-align: right;
+    font-size: var(--t-fot);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .staplar .mitt .stapel span {
+    background: var(--accent);
+  }
+  .staplar .mitt b {
+    color: var(--accent);
   }
 </style>

@@ -70,7 +70,7 @@ test("mobil: decimaltal, längd och datum på svenska", async () => {
   assert.equal(datumText(null), "");
   assert.equal(statusText("jellyfin"), "I Jellyfin");
   assert.equal(statusText(null), "");
-  assert.deepEqual(kallor({ imdb: 8.2, rt: 93, rt_publik: null }).map((k) => `${k.namn} ${k.varde}`), ["IMDb 8,2", "RT 93 %"]);
+  assert.deepEqual(kallor({ imdb: 8.2, rt: 93, rt_publik: null }).map((k) => `${k.namn} ${k.varde}`), ["IMDb 8,2", "Kritiker 93 %"]);
   assert.deepEqual(kallor(null), []);
 });
 
