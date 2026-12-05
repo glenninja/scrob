@@ -1,13 +1,15 @@
 ---
 // Scrob Mobil – titelsidan (T1–T5). Alla vägar i appen leder hit.
-// Begäran (Radarr/Sonarr) kopplas in i ett senare steg; till dess är
-// huvudknappen Att se eller Sätt betyg.
+// Huvudknappen (T3) är Begär (Radarr/Sonarr) för det som inte finns i
+// Jellyfin, annars Att se, och Sätt betyg för det jag sett.
 import MobilLayout from "../../../../mobil/MobilLayout.astro";
 import Tillbaka from "../../../../mobil/Tillbaka.astro";
 import Kallor from "../../../../mobil/Kallor.astro";
 import AttSeKnapp from "../../../../mobil/AttSeKnapp.astro";
 import BetygKnapp from "../../../../mobil/titel/BetygKnapp.astro";
 import BetygPanel from "../../../../mobil/titel/BetygPanel.astro";
+import BegaranPanel from "../../../../mobil/titel/BegaranPanel.astro";
+import BegarKnapp from "../../../../mobil/BegarKnapp.astro";
 import Sasonger from "../../../../mobil/titel/Sasonger.astro";
 import Rail from "../../../../mobil/utforska/Rail.astro";
 import { bild, hamtaTitel, type Titel, type Typ } from "../../../../mobil/api";
@@ -37,9 +39,17 @@ if (t) {
   }
   sedd = film ? t.sett : (t.sasonger ?? []).some((s) => s.sedda > 0);
 }
+const iJellyfin = t?.status === "jellyfin";
+// Begär är huvudknappen för det jag inte sett och som inte finns i Jellyfin.
+const begarStor = !!t && !sedd && !iJellyfin;
+// Annars en liten knapp vid läget: en film jag sett någon annanstans, eller
+// en serie där någon säsong som sänts saknas i Jellyfin.
+const saknadeSasonger = !film && (t?.sasonger ?? []).some((s) => !s.i_jellyfin && s.avsnitt.some((a) => a.sant));
+const begarLiten = !!t && !begarStor && (film ? !iJellyfin : saknadeSasonger);
 const lage = t
   ? [
-      statusText(t.status),
+      // Begärd/Hämtas står på Begär-knappen, som håller det aktuellt.
+      begarStor || begarLiten ? (iJellyfin ? statusText(t.status) : "") : statusText(t.status),
       t.senast_sett ? `sedd ${narSett(t.senast_sett)}` : "",
     ].filter(Boolean)
   : [];
@@ -69,8 +79,15 @@ const folk = t
         </div>
       </header>
 
-      {lage.length > 0 && (
-        <p class:list={["lage", { jf: t.status === "jellyfin" }]}>{lage.join(", ").replace(/^./, (c) => c.toUpperCase())}</p>
+      {(lage.length > 0 || begarLiten) && (
+        <div class="lagerad">
+          {lage.length > 0 && (
+            <p class:list={["lage", { jf: t.status === "jellyfin" }]}>{lage.join(", ").replace(/^./, (c) => c.toUpperCase())}</p>
+          )}
+          {begarLiten && (
+            <BegarKnapp typ={typ} tmdbId={id} namn={t.titel} status={t.status} variant="liten" tom={film ? "Begär" : "Begär säsonger"} />
+          )}
+        </div>
       )}
 
       <div class="kallrad">
@@ -109,12 +126,18 @@ const folk = t
             <BetygKnapp mediaTyp={film ? "movie" : "series"} tmdbId={id} namn={t.titel} nuvarande={t.mitt_betyg} class="huvudknapp" />
             <AttSeKnapp typ={typ} tmdbId={id} namn={t.titel} pa={!!t.att_se.item_id} variant="kontur" />
           </>
+        ) : begarStor ? (
+          <>
+            <BegarKnapp typ={typ} tmdbId={id} namn={t.titel} status={t.status} class="huvudknapp" />
+            <AttSeKnapp typ={typ} tmdbId={id} namn={t.titel} pa={!!t.att_se.item_id} variant="kontur" />
+          </>
         ) : (
           <AttSeKnapp typ={typ} tmdbId={id} namn={t.titel} pa={!!t.att_se.item_id} variant="fylld" class="huvudknapp" />
         )}
       </div>
     </article>
     <BetygPanel />
+    <BegaranPanel />
   ) : (
     <>
       <div class="felhuvud"><Tillbaka reserv="/m/utforska" /></div>
@@ -127,6 +150,7 @@ const folk = t
   import "../../../../mobil/titel/klient";
   import "../../../../mobil/betyg";
   import "../../../../mobil/attse";
+  import "../../../../mobil/begaran";
   import "../../../../mobil/titel/mer";
 </script>
 
@@ -200,8 +224,15 @@ const folk = t
   .genrer {
     margin-top: 2px;
   }
+  .lagerad {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 16px;
+  }
   .lage {
-    margin: 16px 0 0;
+    margin: 0;
     font-size: 14px;
     font-weight: 600;
     color: var(--text-2);

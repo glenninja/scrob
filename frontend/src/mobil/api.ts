@@ -303,3 +303,18 @@ export function arTema(v: unknown): v is Tema {
 export function hamtaInstallningar(token: string): Promise<{ tema: Tema }> {
   return hamta(token, "/mobil/installningar");
 }
+
+// ── Begäran till Radarr/Sonarr (B1–B3) ──────────────────────────────────────
+export type BegaranSteg = "ingen" | "begard" | "vantar" | "hamtas" | "klar";
+export interface BegaranStatus { steg: BegaranSteg; procent?: number | null; kvar?: string | null }
+export type SasongsVal = "alla" | "kommande" | "valda";
+export interface BegaranPanel {
+  konfigurerad: boolean;
+  tjanst: "Radarr" | "Sonarr";
+  finns?: boolean;
+  status?: BegaranStatus;
+  profiler?: { id: number; namn: string }[];
+  rotmappar?: { sokvag: string; ledigt_gb: number | null }[];
+  forval?: { profil: number | null; rotmapp: string | null; sasonger: SasongsVal };
+  sasonger?: { nummer: number; bevakad: boolean; filer: number; avsnitt: number }[];
+}

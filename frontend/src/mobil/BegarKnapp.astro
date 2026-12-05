@@ -1,0 +1,89 @@
+---
+// Begär-knappen (T3, B1). Öppnar begäranpanelen; begaran.ts hämtar status
+// (B3) när sidan visats och skriver om etiketten: Begärd, Väntar på release,
+// Hämtas 42 % och så vidare.
+import type { Status, Typ } from "./api";
+
+interface Props {
+  typ: Typ;
+  tmdbId: number;
+  namn: string;
+  status: Status;
+  variant?: "fylld" | "liten";
+  /** Etikett när inget är begärt, t.ex. "Begär säsonger". */
+  tom?: string;
+  class?: string;
+}
+const { typ, tmdbId, namn, status, variant = "fylld", tom = "Begär", class: klass } = Astro.props;
+const etikett = status === "begard" ? "Begärd" : status === "hamtas" ? "Hämtas" : tom;
+---
+<button
+  type="button"
+  class:list={["begar-knapp", variant, klass]}
+  data-begar
+  data-typ={typ}
+  data-tmdb={tmdbId}
+  data-namn={namn}
+  data-tom={tom}
+  data-steg={status === "begard" ? "begard" : status === "hamtas" ? "hamtas" : "ingen"}
+  aria-haspopup="dialog"
+>
+  <span class="fyllning" aria-hidden="true"></span>
+  <span data-etikett>{etikett}</span>
+</button>
+
+<style>
+  .begar-knapp {
+    position: relative;
+    overflow: hidden;
+    border: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    white-space: nowrap;
+    transition: transform 0.12s var(--ease-ut), background-color 0.2s;
+  }
+  .begar-knapp:active {
+    transform: scale(0.97);
+  }
+  .begar-knapp span[data-etikett] {
+    position: relative;
+  }
+  .fylld {
+    height: 52px;
+    padding: 0 20px;
+    border-radius: 26px;
+    background: var(--accent);
+    color: var(--accent-text);
+    font-size: 17px;
+  }
+  /* När något redan är begärt är knappen lugn; accenten är för att begära. */
+  .fylld:not([data-steg="ingen"]) {
+    background: var(--yta-2);
+    color: var(--text);
+  }
+  .fyllning {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: calc(var(--pct, 0) * 1%);
+    background: rgba(255, 255, 255, 0.1);
+    transition: width 0.6s var(--ease-ut);
+  }
+  .begar-knapp:not([data-steg="hamtas"]) .fyllning {
+    display: none;
+  }
+  .liten {
+    height: 44px;
+    padding: 0 16px;
+    border-radius: 22px;
+    background: var(--yta-2);
+    color: var(--text);
+    font-size: 15px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .fyllning {
+      transition: none;
+    }
+  }
+</style>
