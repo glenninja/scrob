@@ -265,6 +265,7 @@ export const hamtaHem = (token: string) => hamta<Hem>(token, "/mobil/hem");
 export const hamtaUtforska = (token: string) => hamta<Utforska>(token, "/mobil/utforska");
 export const hamtaPerson = (token: string, id: number) => hamta<Person>(token, `/mobil/person/${id}`);
 export const hamtaHyllan = (token: string) => hamta<{ titlar: HyllPost[] }>(token, "/mobil/hyllan");
+export const hamtaSett = (token: string) => hamta<{ titlar: HyllPost[] }>(token, "/mobil/historik/sett");
 export const hamtaHistorik = (token: string, manad?: string) =>
   hamta<Historik>(token, `/mobil/historik${manad ? `?manad=${encodeURIComponent(manad)}` : ""}`);
 export const hamtaTitel = (token: string, typ: Typ, id: number) => hamta<Titel>(token, `/mobil/titel/${typ}/${id}`);
@@ -300,6 +301,15 @@ export const TEMAN: { id: Tema; namn: string; beskrivning: string; bg: string; y
 export function arTema(v: unknown): v is Tema {
   return v === "biograf" || v === "streaming" || v === "scrob";
 }
+/** Hur IMDb och RT visas. Prövas i Inställningar; bara en blir kvar. */
+export type BetygStil = "tyst" | "marke" | "staplar";
+export const BETYGSSTILAR: { id: BetygStil; namn: string; beskrivning: string }[] = [
+  { id: "tyst", namn: "A · Tyst rad", beskrivning: "Siffror i liten text under affischen" },
+  { id: "marke", namn: "B · Märke", beskrivning: "IMDb på affischen, stora siffror på titelsidan" },
+  { id: "staplar", namn: "C · Staplar", beskrivning: "Betygen som staplar" },
+];
+export const betygStil = (v: unknown): BetygStil => (v === "marke" || v === "staplar" ? v : "tyst");
+
 export function hamtaInstallningar(token: string): Promise<{ tema: Tema }> {
   return hamta(token, "/mobil/installningar");
 }

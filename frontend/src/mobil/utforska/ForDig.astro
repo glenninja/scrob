@@ -27,7 +27,7 @@ const { kort, harFroer } = Astro.props;
                 <span class="varfor">{k.varfor}</span>
                 <span class="t serif">{k.titel}</span>
                 <span class="d">{k.oversikt}</span>
-                <Kallor betyg={k.betyg} max={2} />
+                <Kallor betyg={k.betyg} max={2} iText />
               </span>
             </a>
           </li>
@@ -46,7 +46,7 @@ const { kort, harFroer } = Astro.props;
   }
   h2 {
     margin: 0 0 12px;
-    font-size: 28px;
+    font-size: var(--t-rubrik);
     line-height: 1.1;
   }
   .tomt {
@@ -76,7 +76,7 @@ const { kort, harFroer } = Astro.props;
     width: 312px;
     height: 168px;
     display: flex;
-    border-radius: 18px;
+    border-radius: var(--radie-l);
     background: var(--yta);
     overflow: hidden;
   }
@@ -101,17 +101,17 @@ const { kort, harFroer } = Astro.props;
     padding: 12px 14px;
   }
   .varfor {
-    font-size: 12px;
+    font-size: var(--t-mikro);
     font-weight: 600;
     line-height: 1.3;
-    color: var(--accent);
+    color: var(--text-2);
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
   }
   .t {
-    font-size: 22px;
+    font-size: var(--t-rubrik-s);
     line-height: 1;
     display: -webkit-box;
     -webkit-line-clamp: 2;
@@ -120,7 +120,7 @@ const { kort, harFroer } = Astro.props;
   }
   .d {
     flex: 1;
-    font-size: 13px;
+    font-size: var(--t-liten);
     line-height: 1.35;
     color: var(--text-2);
     display: -webkit-box;

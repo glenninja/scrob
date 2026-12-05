@@ -64,7 +64,7 @@
   }
   h2 {
     margin: 0;
-    font-size: 28px;
+    font-size: var(--t-rubrik);
     line-height: 1.05;
   }
   .nere {
@@ -75,9 +75,9 @@
   .nere button {
     height: 52px;
     border: 0;
-    border-radius: 26px;
+    border-radius: var(--radie-kapsel);
     font-weight: 700;
-    font-size: 17px;
+    font-size: var(--t-brod);
   }
   .stang {
     padding: 0 18px;
@@ -97,14 +97,14 @@
   .begaran-panel :global(.b-lage) {
     margin: 0 0 6px;
     color: var(--text-2);
-    font-size: 15px;
+    font-size: var(--t-fot);
   }
   .begaran-panel :global(.b-lage strong) {
     color: var(--text);
   }
   .begaran-panel :global(.b-rubrik) {
     margin: 14px 0 8px;
-    font-size: 13px;
+    font-size: var(--t-liten);
     font-weight: 700;
     letter-spacing: 0.04em;
     text-transform: uppercase;
@@ -119,16 +119,16 @@
     min-height: 44px;
     padding: 8px 16px;
     border: 1px solid transparent;
-    border-radius: 22px;
+    border-radius: var(--radie-kapsel);
     background: var(--yta-2);
     color: var(--text);
-    font-size: 15px;
+    font-size: var(--t-fot);
     font-weight: 600;
     text-align: left;
   }
   .begaran-panel :global(.b-val button small) {
     display: block;
-    font-size: 12px;
+    font-size: var(--t-mikro);
     font-weight: 500;
     color: var(--text-3);
   }
@@ -161,7 +161,10 @@
     line-height: 1.45;
   }
   .begaran-panel :global(.b-fel a) {
-    color: var(--accent);
+    color: var(--text);
+    text-decoration: underline;
+    text-decoration-color: var(--text-3);
+    text-underline-offset: 3px;
     font-weight: 600;
   }
 </style>

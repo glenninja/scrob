@@ -114,13 +114,13 @@ const { kort } = Astro.props;
   }
   .varfor {
     margin: 0;
-    font-size: 14px;
+    font-size: var(--t-fot);
     font-weight: 600;
-    color: var(--accent);
+    color: rgba(255, 255, 255, 0.86);
   }
   h2 {
     margin: 0;
-    font-size: 46px;
+    font-size: var(--t-display);
     line-height: 0.95;
     text-wrap: balance;
   }
@@ -132,8 +132,8 @@ const { kort } = Astro.props;
   }
   .meta {
     margin: 0;
-    font-size: 14px;
-    color: rgba(243, 239, 232, 0.72);
+    font-size: var(--t-fot);
+    color: color-mix(in srgb, var(--text) 72%, transparent);
   }
   .knappar {
     position: relative;
@@ -147,7 +147,7 @@ const { kort } = Astro.props;
   }
   .knappar :global(.begar-knapp) {
     height: 48px;
-    font-size: 16px;
+    font-size: var(--t-brod);
   }
   .knappar :global(.begar-knapp:not([data-steg="ingen"])) {
     background: rgba(255, 255, 255, 0.16);
@@ -157,7 +157,7 @@ const { kort } = Astro.props;
   .mer {
     height: 48px;
     padding: 0 18px;
-    border-radius: 24px;
+    border-radius: var(--radie-kapsel);
     display: inline-flex;
     align-items: center;
     font-weight: 600;
@@ -182,7 +182,7 @@ const { kort } = Astro.props;
     flex: 1;
     height: 3px;
     border-radius: 2px;
-    background: rgba(243, 239, 232, 0.28);
+    background: color-mix(in srgb, var(--text) 28%, transparent);
     transition: background-color 0.25s;
   }
   .staplar span.pa {

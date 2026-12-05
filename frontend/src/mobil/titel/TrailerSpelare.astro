@@ -1,0 +1,107 @@
+---
+// Trailern spelas i appen, i en panel nerifrån, så att man slipper hoppa till
+// YouTube. youtube-nocookie sätter inga kakor förrän man trycker på spela.
+// trailer.ts fyller i videon när panelen öppnas och tömmer den när den stängs,
+// så att ljudet slutar.
+---
+<dialog class="trailer-spelare" data-trailerspelare aria-labelledby="trailer-rubrik">
+  <div class="innehall">
+    <div class="rubrikrad">
+      <h2 id="trailer-rubrik" data-trailer-namn>Trailer</h2>
+      <form method="dialog"><button class="stang" aria-label="Stäng trailern">
+        <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 2l10 10M12 2 2 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button></form>
+    </div>
+    <div class="ruta" data-trailer-ruta></div>
+    <a class="extern" data-trailer-extern href="https://www.youtube.com" target="_blank" rel="noopener">Öppna i YouTube</a>
+  </div>
+</dialog>
+
+<style>
+  .trailer-spelare {
+    position: fixed;
+    inset: auto 0 0 0;
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radie-l) var(--radie-l) 0 0;
+    background: var(--yta);
+    color: var(--text);
+    transform: translateY(100%);
+    transition: transform 0.3s var(--ease-ut), overlay 0.3s allow-discrete, display 0.3s allow-discrete;
+  }
+  .trailer-spelare[open] {
+    transform: none;
+  }
+  @starting-style {
+    .trailer-spelare[open] {
+      transform: translateY(100%);
+    }
+  }
+  .trailer-spelare::backdrop {
+    background: rgba(0, 0, 0, 0.8);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .trailer-spelare {
+      transition: none;
+    }
+  }
+  .innehall {
+    padding: 14px calc(var(--sida-x) + var(--sa-right)) calc(var(--sa-bottom) + 14px) calc(var(--sida-x) + var(--sa-left));
+  }
+  .rubrikrad {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+  h2 {
+    margin: 0;
+    font-size: var(--t-brod);
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .stang {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    margin-right: -8px;
+    display: grid;
+    place-items: center;
+    border: 0;
+    background: none;
+    color: var(--text-2);
+  }
+  .stang svg {
+    width: 30px;
+    height: 30px;
+    padding: 8px;
+    border-radius: var(--radie-kapsel);
+    background: var(--yta-2);
+  }
+  .ruta {
+    aspect-ratio: 16 / 9;
+    margin: 0 calc(-1 * var(--sida-x));
+    background: #000;
+  }
+  .ruta :global(iframe) {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border: 0;
+  }
+  .extern {
+    display: inline-block;
+    margin-top: 12px;
+    font-size: var(--t-fot);
+    color: var(--text-2);
+    text-decoration: underline;
+    text-decoration-color: var(--text-3);
+    text-underline-offset: 3px;
+  }
+</style>

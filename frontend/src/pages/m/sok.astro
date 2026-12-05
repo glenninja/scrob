@@ -33,6 +33,11 @@ import MobilLayout from "../../mobil/MobilLayout.astro";
     <ul data-senaste-lista></ul>
   </section>
 
+  <section class="forslag" data-forslag hidden aria-labelledby="forslag-rubrik">
+    <h2 id="forslag-rubrik">Populärt just nu</h2>
+    <ul class="traffar" data-forslag-lista></ul>
+  </section>
+
   <p class="besked" data-besked role="status" aria-live="polite"></p>
   <ul class="traffar" data-traffar></ul>
 </MobilLayout>
@@ -63,7 +68,7 @@ import MobilLayout from "../../mobil/MobilLayout.astro";
     gap: 8px;
     height: 44px;
     padding: 0 14px;
-    border-radius: 22px;
+    border-radius: var(--radie-kapsel);
     background: var(--yta-2);
     color: var(--text-2);
   }
@@ -87,7 +92,7 @@ import MobilLayout from "../../mobil/MobilLayout.astro";
     padding: 0 6px 0 8px;
     display: inline-flex;
     align-items: center;
-    color: var(--accent);
+    color: var(--text);
     font-weight: 600;
   }
   .rubrikrad {
@@ -97,7 +102,7 @@ import MobilLayout from "../../mobil/MobilLayout.astro";
   }
   h2 {
     margin: 0;
-    font-size: 15px;
+    font-size: var(--t-fot);
     font-weight: 600;
     color: var(--text-2);
   }
@@ -105,7 +110,7 @@ import MobilLayout from "../../mobil/MobilLayout.astro";
     height: 44px;
     border: 0;
     background: none;
-    color: var(--accent);
+    color: var(--text-2);
     font-weight: 600;
     padding: 0;
   }
@@ -121,8 +126,14 @@ import MobilLayout from "../../mobil/MobilLayout.astro";
     background: none;
     text-align: left;
     padding: 0;
-    font-size: 17px;
+    font-size: var(--t-brod);
     border-bottom: 1px solid var(--linje-2);
+  }
+  .senaste + .forslag {
+    margin-top: 22px;
+  }
+  .forslag h2 {
+    margin-bottom: 2px;
   }
   .besked {
     margin: 16px 0;
@@ -131,6 +142,13 @@ import MobilLayout from "../../mobil/MobilLayout.astro";
   .besked:empty {
     display: none;
   }
+  .traffar :global(.nr) {
+    flex: none;
+    width: 18px;
+    color: var(--text-3);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
   .traffar {
     list-style: none;
     margin: 0;
@@ -138,7 +156,7 @@ import MobilLayout from "../../mobil/MobilLayout.astro";
   }
   .traffar :global(.rubrik) {
     margin: 18px 0 4px;
-    font-size: 15px;
+    font-size: var(--t-fot);
     font-weight: 600;
     color: var(--text-2);
   }
@@ -159,13 +177,13 @@ import MobilLayout from "../../mobil/MobilLayout.astro";
     flex: none;
     width: 44px;
     height: 66px;
-    border-radius: 6px;
+    border-radius: var(--radie-s);
     overflow: hidden;
     background: var(--yta-2);
   }
   .traffar :global(.tumme.rund) {
     height: 44px;
-    border-radius: 22px;
+    border-radius: var(--radie-kapsel);
   }
   .traffar :global(.tumme img) {
     width: 100%;
@@ -182,10 +200,10 @@ import MobilLayout from "../../mobil/MobilLayout.astro";
     font-weight: 600;
   }
   .traffar :global(.s) {
-    font-size: 14px;
+    font-size: var(--t-fot);
     color: var(--text-2);
   }
   .traffar :global(.s .jf) {
-    color: #4ade80;
+    color: var(--ok);
   }
 </style>

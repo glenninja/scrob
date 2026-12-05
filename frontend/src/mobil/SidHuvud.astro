@@ -27,20 +27,20 @@ const initial = (user?.display_name || user?.username || "?").trim().charAt(0).t
   }
   .overrad {
     margin: 0 0 2px;
-    font-size: 15px;
+    font-size: var(--t-fot);
     font-weight: 500;
     color: var(--text-2);
   }
   h1 {
     margin: 0;
-    font-size: 44px;
+    font-size: var(--t-display);
     line-height: 1;
   }
   .konto {
     flex: none;
     width: 44px;
     height: 44px;
-    border-radius: 22px;
+    border-radius: var(--radie-kapsel);
     background: var(--linje-2);
     display: inline-flex;
     align-items: center;

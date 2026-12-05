@@ -28,7 +28,7 @@ const { rubrik, id, kort, under } = Astro.props;
   }
   h2 {
     margin: 0 0 12px;
-    font-size: 28px;
+    font-size: var(--t-rubrik);
     line-height: 1.1;
   }
   .spar {
@@ -58,13 +58,13 @@ const { rubrik, id, kort, under } = Astro.props;
     display: none;
   }
   .u {
-    font-size: 12px;
+    font-size: var(--t-mikro);
     font-weight: 600;
-    color: var(--accent);
+    color: var(--text-2);
   }
   .t {
     margin-top: 5px;
-    font-size: 13px;
+    font-size: var(--t-liten);
     font-weight: 600;
     white-space: nowrap;
     overflow: hidden;

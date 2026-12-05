@@ -25,7 +25,7 @@ const LEVERANS = { jellyfin: "", laddas: "Laddas ner", saknas: "Saknas" } as con
               data-snabb data-typ={k.typ} data-tmdb={k.tmdb_id ?? undefined} data-namn={k.titel} data-under={k.text}>
               <span class="affisch">
                 {src && <img src={src} alt="" loading="lazy" decoding="async" width="112" height="168" />}
-                {leverans && <span class="leverans">{leverans}</span>}
+                {leverans && <span class="marke" data-prick={k.status === "saknas" ? "fara" : ""}>{leverans}</span>}
               </span>
               <span class="t" aria-hidden="true">{k.ny && <span class="prick" />}{k.titel}</span>
               <span class="s" aria-hidden="true">{k.text}</span>
@@ -43,7 +43,7 @@ const LEVERANS = { jellyfin: "", laddas: "Laddas ner", saknas: "Saknas" } as con
   }
   h2 {
     margin: 0 0 12px;
-    font-size: 28px;
+    font-size: var(--t-rubrik);
     line-height: 1.1;
   }
   .spar {
@@ -92,25 +92,11 @@ const LEVERANS = { jellyfin: "", laddas: "Laddas ner", saknas: "Saknas" } as con
   .ej img {
     filter: saturate(0.4) brightness(0.62);
   }
-  .leverans {
-    position: absolute;
-    left: 6px;
-    right: 6px;
-    bottom: 6px;
-    padding: 4px 6px;
-    border-radius: 6px;
-    background: rgba(var(--bg-rgb), 0.78);
-    -webkit-backdrop-filter: blur(8px);
-    backdrop-filter: blur(8px);
-    font-size: 12px;
-    font-weight: 600;
-    text-align: center;
-  }
   .t {
     display: flex;
     align-items: center;
     gap: 6px;
-    font-size: 13px;
+    font-size: var(--t-liten);
     font-weight: 600;
     white-space: nowrap;
     overflow: hidden;
@@ -124,7 +110,7 @@ const LEVERANS = { jellyfin: "", laddas: "Laddas ner", saknas: "Saknas" } as con
     background: var(--accent);
   }
   .s {
-    font-size: 12px;
+    font-size: var(--t-mikro);
     color: var(--text-2);
   }
 </style>

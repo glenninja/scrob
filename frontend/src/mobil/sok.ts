@@ -65,6 +65,16 @@ function rad(href: string, tum: HTMLElement, titel: string, under: (string | HTM
   return li;
 }
 
+function titelRad(t: Traff): HTMLLIElement {
+  const under: (string | HTMLElement)[] = [t.typ === "film" ? "Film" : "Serie"];
+  if (t.ar) under[0] = `${under[0]} ${t.ar}`;
+  const st = statusText(t.status);
+  if (st) under.push(el("span", t.status === "jellyfin" ? "jf" : "", st.charAt(0).toLowerCase() + st.slice(1)));
+  else if (t.sett) under.push("sedd");
+  if (t.att_se) under.push("i Att se");
+  return rad(titelLank(t.typ, t.tmdb_id) ?? "#", tumme(bild(t.affisch, "w185")), t.titel, under);
+}
+
 function visaTraffar(lista: HTMLElement, titlar: Traff[], personer: PersonTraff[], personerForst: boolean): void {
   lista.replaceChildren();
   const personRader = personer.map((p) => {
@@ -72,15 +82,7 @@ function visaTraffar(lista: HTMLElement, titlar: Traff[], personer: PersonTraff[
     return rad(`/m/person/${p.id}`, tumme(bild(p.bild, "w185"), true), p.namn, under);
   });
   if (personerForst) lista.append(...personRader);
-  for (const t of titlar) {
-    const under: (string | HTMLElement)[] = [t.typ === "film" ? "Film" : "Serie"];
-    if (t.ar) under[0] = `${under[0]} ${t.ar}`;
-    const st = statusText(t.status);
-    if (st) under.push(el("span", t.status === "jellyfin" ? "jf" : "", st.toLowerCase()));
-    else if (t.sett) under.push("sedd");
-    if (t.att_se) under.push("i Att se");
-    lista.append(rad(titelLank(t.typ, t.tmdb_id) ?? "#", tumme(bild(t.affisch, "w185")), t.titel, under));
-  }
+  for (const t of titlar) lista.append(titelRad(t));
   if (!personerForst) lista.append(...personRader);
 }
 
@@ -92,12 +94,43 @@ function init(): void {
   const besked = document.querySelector<HTMLElement>("[data-besked]")!;
   const senasteSek = document.querySelector<HTMLElement>("[data-senaste]")!;
   const senasteLista = document.querySelector<HTMLElement>("[data-senaste-lista]")!;
+  const forslagSek = document.querySelector<HTMLElement>("[data-forslag]")!;
+  const forslagLista = document.querySelector<HTMLElement>("[data-forslag-lista]")!;
   let timer: number | undefined;
   let styrning: AbortController | null = null;
+  let forslagHamtat = false;
+
+  // Tomläget: senaste sökningarna och det som är populärt just nu, varannan
+  // film och serie. Utforskas svar är cachat, så det här går fort.
+  async function hamtaForslag(): Promise<void> {
+    if (forslagHamtat) return;
+    forslagHamtat = true;
+    try {
+      const res = await fetch("/api/proxy/mobil/utforska", { credentials: "same-origin" });
+      if (!res.ok) return;
+      const d = (await res.json()) as { filmer?: Traff[]; serier?: Traff[] };
+      const f = d.filmer ?? [], s = d.serier ?? [];
+      const blandat: Traff[] = [];
+      for (let i = 0; blandat.length < 8 && (i < f.length || i < s.length); i++) {
+        if (f[i]) blandat.push(f[i]);
+        if (s[i] && blandat.length < 8) blandat.push(s[i]);
+      }
+      forslagLista.replaceChildren(...blandat.map((t, i) => {
+        const li = titelRad(t);
+        li.querySelector("a")!.prepend(el("span", "nr", String(i + 1)));
+        return li;
+      }));
+      visaSenaste();
+    } catch {
+      /* Förslagen är bara en hjälp; sökningen fungerar ändå. */
+    }
+  }
 
   function visaSenaste(): void {
     const s = senaste();
-    senasteSek.hidden = !!falt!.value.trim() || s.length === 0;
+    const tomt = !falt!.value.trim();
+    forslagSek.hidden = !tomt || forslagLista.childElementCount === 0;
+    senasteSek.hidden = !tomt || s.length === 0;
     senasteLista.replaceChildren(...s.map((q) => {
       const li = el("li");
       const b = el("button", "", q);
@@ -155,6 +188,7 @@ function init(): void {
     }
   });
   visaSenaste();
+  void hamtaForslag();
   falt.focus();
 }
 

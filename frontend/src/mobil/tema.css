@@ -32,10 +32,27 @@
   --accent: #f5b74a;      /* bärnsten, bara för viktigaste handlingen */
   --accent-text: #1a1208;
   --bra: #1f6b3a;
+  --ok: #4ade80;          /* I Jellyfin, nedladdat */
+  --fara: #ff8a7a;        /* ta bort, logga ut */
+  --text-brod: #d6d0c6;   /* längre löptext, t.ex. handlingen */
+  --toast: #2a2724;
   --glas: rgba(32, 30, 28, 0.86);
   --bg-rgb: 13, 12, 11;   /* för toningar över bilder */
   --rubrik-vikt: 400;
   --rubrik-spatie: 0;
+
+  /* Typskala (iOS-stegen). rem utgår från iPhonens textstorlek (se html nedan),
+     så texten växer med Inställningar > Skärm > Textstorlek (Q8).
+     Standard är 1rem = 17 px. De största stegen har ett tak, så att rubriker
+     inte spräcker layouten vid de största storlekarna. */
+  --t-mikro: 0.706rem;                 /* 12 – märken, veckodagar */
+  --t-liten: 0.765rem;                 /* 13 – metadata under affischer */
+  --t-fot: 0.882rem;                   /* 15 – sekundär text */
+  --t-brod: 1rem;                      /* 17 – brödtext och knappar */
+  --t-rubrik-s: min(1.294rem, 30px);   /* 22 – små rubriker, siffror */
+  --t-rubrik: min(1.647rem, 36px);     /* 28 – sektionsrubriker */
+  --t-rubrik-l: min(2rem, 42px);       /* 34 – titlar */
+  --t-display: min(2.588rem, 52px);    /* 44 – sidrubriker och Utvalt */
 
   --typ-rubrik: "Instrument Serif", Georgia, serif;
   --typ-text: -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, system-ui, sans-serif;
@@ -43,6 +60,7 @@
   --radie-s: 8px;
   --radie-m: 14px;
   --radie-l: 24px;
+  --radie-kapsel: 999px;              /* knappar och märken */
 
   /* Safe areas. Fallbackvärdena gäller i en vanlig Safari-flik och på datorn. */
   --sa-top: max(env(safe-area-inset-top), 12px);
@@ -70,6 +88,8 @@
   --accent-text: #080b12;
   --glas: rgba(28, 34, 48, 0.72);
   --bg-rgb: 8, 11, 18;
+  --text-brod: #cdd3de;
+  --toast: #262e3d;
   --typ-rubrik: -apple-system, BlinkMacSystemFont, "SF Pro Display", system-ui, sans-serif;
   --rubrik-vikt: 700;
   --rubrik-spatie: -0.02em;
@@ -91,6 +111,8 @@
   --accent-text: #1c0a2e;
   --glas: rgba(30, 30, 34, 0.86);
   --bg-rgb: 9, 9, 11;
+  --text-brod: #d4d4d8;
+  --toast: #2e2e33;
   --typ-rubrik: Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   --typ-text: Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   --rubrik-vikt: 700;
@@ -111,7 +133,12 @@
 html {
   background: var(--bg);
   color: var(--text);
-  font: 16px/1.45 var(--typ-text);
+  /* Q8: på iPhone ger -apple-system-body den textstorlek man valt i iOS
+     (17 px som standard). Andra webbläsare hoppar över raden och får 17 px. */
+  font: 17px/1.45 var(--typ-text);
+  font: -apple-system-body;
+  font-family: var(--typ-text);
+  line-height: 1.45;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
   -webkit-font-smoothing: antialiased;
@@ -219,9 +246,9 @@ a {
   justify-content: space-between;
   gap: 12px;
   border-radius: 16px;
-  background: #2a2724;
+  background: var(--toast);
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
-  font-size: 15px;
+  font-size: var(--t-fot);
   transform: translateY(16px);
   opacity: 0;
   pointer-events: none;
@@ -241,4 +268,43 @@ a {
   background: transparent;
   color: var(--accent);
   font-weight: 700;
+}
+
+/* Statusmärke uppe till vänster på en affisch: I Jellyfin, Hämtas, Begärd,
+   Laddas ner, Saknas, Nytt. Samma utseende överallt. */
+.marke {
+  position: absolute;
+  z-index: 1;
+  top: 6px;
+  left: 6px;
+  max-width: calc(100% - 12px);
+  height: 20px;
+  padding: 0 7px;
+  border-radius: var(--radie-kapsel);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  background: rgba(var(--bg-rgb), 0.78);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  color: var(--text);
+}
+.marke[data-prick]::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-2);
+}
+.marke[data-prick="ok"]::before { background: var(--ok); }
+.marke[data-prick="fara"]::before { background: var(--fara); }
+.marke.ny {
+  background: var(--accent);
+  color: var(--accent-text);
 }

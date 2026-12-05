@@ -21,9 +21,17 @@ if ((typ === "film" || typ === "serie") && /^\d+$/.test(id ?? "")) {
 {m && (
   <>
     {m.trailer && (
-      <a class="trailer" data-mer-trailer href={`https://www.youtube.com/watch?v=${encodeURIComponent(m.trailer.youtube)}`} target="_blank" rel="noopener">
-        <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/></svg>
-        Se trailern
+      <a
+        class="trailer"
+        data-mer-trailer
+        data-trailer={m.trailer.youtube}
+        data-trailer-namn={m.trailer.namn}
+        href={`https://www.youtube.com/watch?v=${encodeURIComponent(m.trailer.youtube)}`}
+        target="_blank"
+        rel="noopener"
+      >
+        <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/></svg>
+        Trailer
       </a>
     )}
     <Rail rubrik={typ === "film" ? "Liknande filmer" : "Liknande serier"} id="mer-liknande" kort={m.liknande} />

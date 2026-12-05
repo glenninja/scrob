@@ -11,9 +11,10 @@ import BetygPanel from "../../../../mobil/titel/BetygPanel.astro";
 import BegaranPanel from "../../../../mobil/titel/BegaranPanel.astro";
 import BegarKnapp from "../../../../mobil/BegarKnapp.astro";
 import Sasonger from "../../../../mobil/titel/Sasonger.astro";
+import TrailerSpelare from "../../../../mobil/titel/TrailerSpelare.astro";
 import Rail from "../../../../mobil/utforska/Rail.astro";
 import { bild, hamtaTitel, type Titel, type Typ } from "../../../../mobil/api";
-import { decimal, langdText, narSett, statusText } from "../../../../mobil/format";
+import { langdText, narSett, statusText } from "../../../../mobil/format";
 
 const typ = Astro.params.typ as Typ;
 const id = Number(Astro.params.id);
@@ -68,6 +69,7 @@ const folk = t
       <div class="topp">
         {t.bakgrund && <img class="bakgrund" src={bild(t.bakgrund, "w1280")} alt="" width="1280" height="720" fetchpriority="high" />}
         <div class="tillbaka-plats"><Tillbaka reserv="/m/utforska" glas /></div>
+        <div class="trailer-plats" data-trailer-plats></div>
       </div>
 
       <header class="huvud">
@@ -91,17 +93,11 @@ const folk = t
       )}
 
       <div class="kallrad">
-        <Kallor betyg={t.betyg} storlek="stor" />
-        {t.tmdb_betyg ? (
-          <span class="tmdb" aria-label={`TMDB ${decimal(t.tmdb_betyg)} av 10`}>
-            <span class="v" aria-hidden="true">{decimal(t.tmdb_betyg)}</span><span class="n" aria-hidden="true">TMDB</span>
-          </span>
-        ) : null}
+        <Kallor betyg={t.betyg} storlek="stor" tmdb={t.tmdb_betyg} mitt={t.mitt_betyg} />
       </div>
 
       {t.tagline && <p class="tagline serif">{t.tagline}</p>}
       {t.oversikt && <p class="oversikt">{t.oversikt}</p>}
-      <div data-trailer-plats></div>
 
       {folk.length > 0 && (
         <dl class="fakta">
@@ -138,6 +134,7 @@ const folk = t
     </article>
     <BetygPanel />
     <BegaranPanel />
+    <TrailerSpelare />
   ) : (
     <>
       <div class="felhuvud"><Tillbaka reserv="/m/utforska" /></div>
@@ -152,6 +149,7 @@ const folk = t
   import "../../../../mobil/attse";
   import "../../../../mobil/begaran";
   import "../../../../mobil/titel/mer";
+  import "../../../../mobil/titel/trailer";
 </script>
 
 <style>
@@ -211,14 +209,14 @@ const folk = t
   }
   h1 {
     margin: 0;
-    font-size: 36px;
+    font-size: var(--t-rubrik-l);
     line-height: 1;
     text-wrap: balance;
   }
   .meta,
   .genrer {
     margin: 6px 0 0;
-    font-size: 14px;
+    font-size: var(--t-fot);
     color: var(--text-2);
   }
   .genrer {
@@ -233,55 +231,33 @@ const folk = t
   }
   .lage {
     margin: 0;
-    font-size: 14px;
+    font-size: var(--t-fot);
     font-weight: 600;
     color: var(--text-2);
   }
   .lage.jf {
-    color: #4ade80;
+    color: var(--ok);
   }
   .kallrad {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-    margin-top: 16px;
-  }
-  .tmdb {
-    display: inline-flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 72px;
-    padding: 10px 12px;
-    border-radius: var(--radie-m);
-    background: var(--yta);
-  }
-  .tmdb .v {
-    font-size: 22px;
-    font-weight: 700;
-    line-height: 1;
-    font-variant-numeric: tabular-nums;
-  }
-  .tmdb .n {
-    font-size: 12px;
-    color: var(--text-2);
+    margin-top: 18px;
   }
   .tagline {
     margin: 22px 0 0;
-    font-size: 22px;
+    font-size: var(--t-rubrik-s);
     line-height: 1.15;
   }
   .oversikt {
     margin: 10px 0 0;
-    font-size: 16px;
+    font-size: var(--t-brod);
     line-height: 1.5;
-    color: #d6d0c6;
+    color: var(--text-brod);
   }
   .fakta {
     display: grid;
     grid-template-columns: auto 1fr;
     gap: 6px 14px;
     margin: 18px 0 0;
-    font-size: 15px;
+    font-size: var(--t-fot);
   }
   .fakta dt {
     color: var(--text-2);
@@ -291,20 +267,27 @@ const folk = t
   }
   .fot {
     margin: 22px 0 0;
-    font-size: 14px;
+    font-size: var(--t-fot);
     color: var(--text-2);
   }
   .fot a {
     margin-left: 4px;
-    color: var(--accent);
+    color: var(--text);
+    text-decoration: underline;
+    text-decoration-color: var(--text-3);
+    text-underline-offset: 3px;
     font-weight: 600;
   }
   /* T3: huvudknappen ligger fast längst ner, inom tummens räckvidd. */
   .mer {
     margin-top: 28px;
   }
-  [data-trailer-plats]:not(:empty) {
-    margin-top: 16px;
+  /* Trailern ligger på bakgrundsbilden, till höger om affischen. */
+  .trailer-plats {
+    position: absolute;
+    z-index: 2;
+    right: var(--sida-x);
+    bottom: 108px;
   }
   .mer[aria-busy="true"] {
     min-height: 220px;
@@ -312,17 +295,23 @@ const folk = t
   :global(.trailer) {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
-    height: 44px;
-    margin: 0 0 18px;
-    padding: 0 18px 0 14px;
-    border-radius: 22px;
-    border: 1px solid var(--linje-2);
+    gap: 7px;
+    height: 36px;
+    padding: 0 14px 0 12px;
+    border-radius: var(--radie-kapsel);
+    background: rgba(var(--bg-rgb), 0.5);
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
     color: var(--text);
+    font-size: var(--t-fot);
     font-weight: 600;
+    animation: tona-in 0.3s var(--ease-ut);
   }
   :global(.trailer:active) {
-    background: var(--yta-2);
+    transform: scale(0.96);
+  }
+  @keyframes tona-in {
+    from { opacity: 0; }
   }
   .handling {
     position: fixed;

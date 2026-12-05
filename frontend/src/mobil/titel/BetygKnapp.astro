@@ -50,10 +50,10 @@ const satt = liten ? "" : "Ditt betyg";
   .stor {
     height: 52px;
     padding: 0 20px;
-    border-radius: 26px;
+    border-radius: var(--radie-kapsel);
     background: var(--accent);
     color: var(--accent-text);
-    font-size: 17px;
+    font-size: var(--t-brod);
   }
   .stor[data-nuvarande] {
     background: var(--yta-2);
@@ -67,10 +67,10 @@ const satt = liten ? "" : "Ditt betyg";
     min-width: 64px;
     height: 36px;
     padding: 0 14px;
-    border-radius: 18px;
+    border-radius: var(--radie-kapsel);
     background: var(--yta-2);
     color: var(--text);
-    font-size: 15px;
+    font-size: var(--t-fot);
   }
   .liten[data-nuvarande] .stjarna {
     color: var(--accent);
