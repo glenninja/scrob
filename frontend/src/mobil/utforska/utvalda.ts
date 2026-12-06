@@ -1,9 +1,10 @@
 // Scrob Mobil – Utvalt i Utforska (Utvalda.astro): vilket kort som visas, sidans
 // färger och den ljudlösa trailern som tonar fram när man stannar på ett kort.
-const VANTA_MS = 2500; // så länge man ska ha stannat på ett kort innan trailern startar
-// Hur länge trailern spelar dold innan den tonar fram. 0: direkt när den spelar (YouTubes
-// pausknapp syns då en stund; Jacob ville hellre ha en snabb trailer).
-const DOLD_MS = 0;
+// YouTube-spelaren tar flera sekunder att ladda på telefonen. Den laddas därför dold nästan
+// direkt när kortet stannat, och tonar fram när den spelar, men tidigast VISA_MS efter att
+// kortet stannat (så att ett snabbt svep inte blinkar till en trailer).
+const VANTA_MS = 300;
+const VISA_MS = 2500;
 const GE_UPP_MS = 9000; // spelar den inte inom så här lång tid (till exempel strömsparläge) tas den bort
 const rorelseAv = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -16,6 +17,7 @@ function initProv(sektion: HTMLElement): void {
   let timer = 0;
   let geUpp = 0;
   let visas = 0;
+  let stannade = 0; // när kortet stannade (performance.now)
   let synlig = true;
   const slut = new AbortController();
   const signal = slut.signal;
@@ -79,6 +81,7 @@ function initProv(sektion: HTMLElement): void {
 
   function planera(): void {
     stoppaTrailer();
+    stannade = performance.now();
     timer = window.setTimeout(() => startaTrailer(kort[aktiv]), VANTA_MS);
   }
 
@@ -151,7 +154,7 @@ function initProv(sektion: HTMLElement): void {
       if (!iframe.isConnected) return;
       v.classList.add("spelar");
       k.querySelector<HTMLElement>("[data-ljud]")!.hidden = false;
-    }, DOLD_MS);
+    }, Math.max(0, stannade + VISA_MS - performance.now()));
   }, { signal });
 
   function satt(ljud: HTMLButtonElement, pa: boolean): void {
