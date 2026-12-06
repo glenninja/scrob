@@ -5,7 +5,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import Integer, and_, bindparam, case, column, delete, desc, func, or_, select, tuple_
+from sqlalchemy import Integer, and_, bindparam, case, column, delete, desc, false, func, or_, select, tuple_
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload, aliased
@@ -403,16 +403,119 @@ def format_event(event: WatchEvent | PlaybackProgress, media: Media) -> dict:
     return data
 
 
+async def _history_scope(
+    db: AsyncSession,
+    current_user: User,
+    show_tmdb_id: int | None,
+    show_tvdb_id: int | None,
+    season: int | None,
+    list_id: int | None,
+) -> tuple[list, dict | None]:
+    """Extra WHERE conditions (on WatchEvent/Media/Show) narrowing history to
+    one show, one season of it, or the titles of one list (#321), plus a small
+    description of that scope for the page header."""
+    conditions: list = []
+    scope: dict | None = None
+
+    if show_tmdb_id is not None or show_tvdb_id is not None:
+        show_cond = Show.tmdb_id == show_tmdb_id if show_tmdb_id is not None else Show.tvdb_id == show_tvdb_id
+        conditions.append(show_cond)
+        if season is not None:
+            conditions.append(Media.season_number == season)
+        show = (await db.execute(select(Show).where(show_cond).limit(1))).scalars().first()
+        # Seasons the user has plays in, for the page's season filter.
+        watched_seasons = (await db.execute(
+            select(Media.season_number)
+            .join(WatchEvent, WatchEvent.media_id == Media.id)
+            .join(Show, Show.id == Media.show_id)
+            .where(WatchEvent.user_id == current_user.id, WatchEvent.completed == True, show_cond)
+            .where(Media.season_number.is_not(None))
+            .distinct()
+        )).scalars().all()
+        scope = {
+            "kind": "show",
+            "title": show.title if show else None,
+            "poster_path": show.poster_path if show else None,
+            "show_tmdb_id": show_tmdb_id,
+            "show_tvdb_id": show_tvdb_id,
+            "season": season,
+            "seasons": sorted(watched_seasons),
+        }
+        if show:
+            lang = await get_user_metadata_language(db, current_user.id)
+            if lang:
+                t = (await get_show_translations(db, [show.id], lang)).get(show.id)
+                if t and t.get("title"):
+                    scope["title"] = t["title"]
+
+    if list_id is not None:
+        from models.lists import List as ListModel, ListItem
+        from routers.lists import _check_list_access
+
+        lst = (await db.execute(select(ListModel).where(ListModel.id == list_id))).scalar_one_or_none()
+        if not lst:
+            raise HTTPException(status_code=404, detail="List not found")
+        await _check_list_access(lst, current_user, db)
+
+        rows = (await db.execute(
+            select(ListItem.season_number, Media.id, Media.media_type, Media.tmdb_id, Media.tvdb_id)
+            .join(Media, Media.id == ListItem.media_id)
+            .where(ListItem.list_id == list_id)
+        )).all()
+        direct_ids: set[int] = set()
+        whole_tmdb: set[int] = set()
+        whole_tvdb: set[int] = set()
+        season_conds: list = []
+        for season_number, media_id, media_type, tmdb_id, tvdb_id in rows:
+            if media_type != MediaType.series:
+                # A movie or an episode: its own watch events.
+                direct_ids.add(media_id)
+                continue
+            # A show (or one season of it): every episode watch of that show.
+            if tmdb_id is not None:
+                show_cond = Show.tmdb_id == tmdb_id
+            elif tvdb_id is not None:
+                show_cond = Show.tvdb_id == tvdb_id
+            else:
+                continue
+            if season_number is None:
+                if tmdb_id is not None:
+                    whole_tmdb.add(tmdb_id)
+                else:
+                    whole_tvdb.add(tvdb_id)
+            else:
+                season_conds.append(and_(show_cond, Media.season_number == season_number))
+        member = []
+        if direct_ids:
+            member.append(Media.id.in_(direct_ids))
+        if whole_tmdb:
+            member.append(Show.tmdb_id.in_(whole_tmdb))
+        if whole_tvdb:
+            member.append(Show.tvdb_id.in_(whole_tvdb))
+        member.extend(season_conds)
+        conditions.append(or_(*member) if member else false())
+        scope = {"kind": "list", "title": lst.name, "list_id": lst.id, "is_watchlist": lst.is_watchlist}
+
+    return conditions, scope
+
+
 @router.get("")
 async def get_history(
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
     type: str | None = Query(None),
     q: str | None = Query(None),
+    show_tmdb_id: int | None = Query(None, description="Only this show's episodes (#321)"),
+    show_tvdb_id: int | None = Query(None, description="Only this TheTVDB show's episodes (#321)"),
+    season: int | None = Query(None, description="With a show filter: only this season"),
+    list_id: int | None = Query(None, description="Only titles on this list (#321)"),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user_or_api_key),
 ):
     offset = (page - 1) * page_size
+    scope_conditions, scope = await _history_scope(
+        db, current_user, show_tmdb_id, show_tvdb_id, season, list_id,
+    )
 
     # Watch history is movie/episode only. A watched show or season is a
     # derived state (all of its episodes watched), never a watch event of its
@@ -441,6 +544,8 @@ async def get_history(
         base_query = base_query.where(
             or_(Media.title.ilike(f"%{search_term}%"), Show.title.ilike(f"%{search_term}%"))
         )
+    if scope_conditions:
+        base_query = base_query.where(*scope_conditions)
 
     total_result = await db.execute(base_query)
     total_count = total_result.scalar_one()
@@ -460,6 +565,8 @@ async def get_history(
         query = query.where(
             or_(Media.title.ilike(f"%{search_term}%"), Show.title.ilike(f"%{search_term}%"))
         )
+    if scope_conditions:
+        query = query.where(*scope_conditions)
 
     query = query.offset(offset).limit(page_size)
 
@@ -490,13 +597,16 @@ async def get_history(
                 if t and t.get("title") and event["media"].get("show_title"):
                     event["media"]["show_title"] = t["title"]
 
-    return {
+    response = {
         "page": page,
         "page_size": page_size,
         "total_results": total_count,
         "total_pages": total_pages,
         "results": events,
     }
+    if scope:
+        response["scope"] = scope
+    return response
 
 
 @router.get("/now-playing")
@@ -939,6 +1049,17 @@ def _attach_show_last_watched(items: list[dict], last_watched_at: dict[int, date
     for item in items:
         show_last_watched_at = last_watched_at.get(item.get("show_id"))
         item["last_watched_at"] = show_last_watched_at.isoformat() if show_last_watched_at else None
+
+
+def _filter_completed_next_up(
+    next_per_show: dict[int, Media],
+    completed_ids: set[int],
+) -> dict[int, Media]:
+    return {
+        show_id: media
+        for show_id, media in next_per_show.items()
+        if media.id not in completed_ids
+    }
 
 
 def _last_watched_per_show_stmt(watch_filters: list, by_recent: bool = False):
@@ -1653,10 +1774,9 @@ async def get_next_up(
     if not next_per_show:
         return {"next_up": []}
 
-    # Remove episodes the user has already (re)watched. For a rewatching show
-    # this must check that rewatch's own progress, not full history - the
-    # candidate episode is very likely already in history from before the
-    # rewatch started, which shouldn't hide it again.
+    # For ordinary history, a previously completed next episode isn't a valid
+    # suggestion even when the position follows the most recent watch. During
+    # an explicit rewatch, use that cycle's progress instead of prior history.
     non_rewatch_ids = [m.id for m in next_per_show.values() if m.show_id not in active_rewatch_show_ids]
     rewatch_ids = [m.id for m in next_per_show.values() if m.show_id in active_rewatch_show_ids]
 
@@ -1681,6 +1801,9 @@ async def get_next_up(
             )
         )
         completed_ids |= {row[0] for row in rewatch_completed_result.all()}
+    next_per_show = _filter_completed_next_up(next_per_show, completed_ids)
+    if not next_per_show:
+        return {"next_up": []}
 
     hidden_set = set(settings.next_up_hidden_shows or []) if settings else set()
 
@@ -1690,8 +1813,7 @@ async def get_next_up(
     )
     next_up = [
         m for m in next_per_show.values()
-        if (by_recent or m.id not in completed_ids)
-        and (include_hidden or (m.show_id not in hidden_set and m.show_id not in dropped_show_ids))
+        if include_hidden or (m.show_id not in hidden_set and m.show_id not in dropped_show_ids)
         # Don't surface an episode that hasn't aired yet — the immediately-next
         # episode for the show, not a later one, so we simply show nothing for
         # this show until it airs rather than skipping ahead. An episode with
@@ -2493,6 +2615,37 @@ class ShowWatchRequest(BaseModel):
     watched_at: datetime | None = None  # omitted = now; explicit null = unknown date
 
 
+async def _existing_episode_after_conflict(db: AsyncSession, media: Media) -> Media | None:
+    """The row an episode INSERT collided with, matched only on ids the new
+    row actually has. Never compares against a missing id: `tvdb_id == None`
+    is `tvdb_id IS NULL` in SQL and finds an unrelated show's episode."""
+    conditions = []
+    if media.tmdb_id is not None:
+        conditions.append(Media.tmdb_id == media.tmdb_id)
+    if media.tvdb_id is not None:
+        conditions.append(Media.tvdb_id == media.tvdb_id)
+    for condition in conditions:
+        found = (await db.execute(
+            select(Media)
+            .where(condition, Media.media_type == MediaType.episode)
+            .order_by(Media.id)
+        )).scalars().first()
+        if found:
+            return found
+    if media.show_id is not None and media.season_number is not None and media.episode_number is not None:
+        return (await db.execute(
+            select(Media)
+            .where(
+                Media.media_type == MediaType.episode,
+                Media.show_id == media.show_id,
+                Media.season_number == media.season_number,
+                Media.episode_number == media.episode_number,
+            )
+            .order_by(Media.id)
+        )).scalars().first()
+    return None
+
+
 @router.post("", response_model=dict)
 async def mark_as_watched(
     event_in: schemas.WatchEventCreate,
@@ -2649,24 +2802,22 @@ async def mark_as_watched(
                         episode_number=event_in.episode_number,
                         show_id=show.id,
                     )
+                    # Enriched before the INSERT, like the other TVDB paths:
+                    # that sets the NOT NULL title (with a fallback for an
+                    # unnamed episode) and the ids the conflict lookup needs.
+                    # Inserting first failed on the missing title every time,
+                    # and the recovery below then matched `tvdb_id IS NULL`,
+                    # crediting the watch to some other show's episode.
+                    await enrich_episode_from_tvdb(media, tvdb_ep)
                     # Flushed inside a savepoint so a conflict with a
                     # concurrently-created row for this exact episode is caught
                     # right here instead of poisoning the whole transaction.
-                    resolved_tvdb_id = None
                     try:
                         async with db.begin_nested():
                             db.add(media)
                             await db.flush()
-                            await enrich_episode_from_tvdb(media, tvdb_ep)
-                            resolved_tvdb_id = media.tvdb_id
-                            await db.flush()
                     except IntegrityError:
-                        existing_result = await db.execute(
-                            select(Media)
-                            .where(Media.tvdb_id == resolved_tvdb_id, Media.media_type == MediaType.episode)
-                            .order_by(Media.id)
-                        )
-                        existing = existing_result.scalars().first()
+                        existing = await _existing_episode_after_conflict(db, media)
                         if not existing:
                             raise
                         media = existing
