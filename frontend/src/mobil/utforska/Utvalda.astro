@@ -31,7 +31,10 @@ function bilder(k: Kort): { src: string | null; srcset?: string; staende: boolea
   }
   return { src: null, staende: true };
 }
-const logoUrl = (p: string) => bild(p, p.endsWith(".svg") ? "original" : "w500");
+// SVG-logotyper hämtas som PNG (TMDB har båda). Safari ritar annars inte SVG i en canvas, så
+// ljusheten går inte att mäta, och många SVG-logotyper är svarta. Originalet är reserv.
+const logoUrl = (p: string) => bild(p.replace(/\.svg$/i, ".png"), "w500");
+const logoReserv = (p: string) => (/\.svg$/i.test(p) ? bild(p, "original") : undefined);
 
 // Kommande titlar: premiären står på betygsraden ("Premiär 16 dec · om 10 dagar").
 const idag = new Date();
@@ -103,7 +106,7 @@ function lankMedVarfor(k: Kort): string | undefined {
             <div class="skugga">
               <h2 class:list={["serif", { har_logo: k.logo }]}>
                 <a href={lank ?? undefined} {...snabbData(k)} data-ej="0">
-                  {k.logo && <img class="logo" src={logoUrl(k.logo)} alt={k.titel} decoding="async" data-logo />}
+                  {k.logo && <img class="logo" src={logoUrl(k.logo)} alt={k.titel} decoding="async" data-logo data-reserv={logoReserv(k.logo)} />}
                   <span class="titeltext" hidden={!!k.logo}>{k.titel}</span>
                 </a>
               </h2>
