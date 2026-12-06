@@ -11,8 +11,9 @@ import Filter from "../../mobil/utforska/Filter.astro";
 import { hamtaUtforska, type Kort, type Utforska } from "../../mobil/api";
 import { datumText } from "../../mobil/format";
 
-// /m/utforska?prov visar förhandsvisningen av ett nytt Utvalt (tillfällig, tas bort när Jacob bestämt sig).
-const prov = Astro.url.searchParams.has("prov");
+// Förhandsvisningen av ett nytt Utvalt: slås på under Inställningar › Prova (eller med ?prov).
+// Tillfällig, tas bort när Jacob bestämt sig.
+const prov = Astro.url.searchParams.has("prov") || Astro.cookies.get("mobil_prov_utvalt")?.value === "1";
 const premiar = (k: Kort) => (k.datum ? `Premiär ${datumText(k.datum)}` : null);
 
 let data: Utforska | null = null;

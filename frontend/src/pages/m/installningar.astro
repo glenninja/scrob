@@ -10,6 +10,8 @@ const user = Astro.locals.user;
 // Temat i preferences gäller; cookien är en kopia som MobilLayout läser.
 let tema: Tema = arTema(Astro.cookies.get("mobil_tema")?.value) ? (Astro.cookies.get("mobil_tema")!.value as Tema) : "biograf";
 let kallor: KallaId[] = lasKallor(Astro.cookies.get("mobil_kallor")?.value);
+// Prov: nytt Utvalt i Utforska (bara en kaka i den här webbläsaren, tills Jacob bestämt sig).
+const provUtvalt = Astro.cookies.get("mobil_prov_utvalt")?.value === "1";
 const KAKA = { path: "/", maxAge: 60 * 60 * 24 * 400, sameSite: "lax" } as const;
 try {
   const sparat = await hamtaInstallningar(Astro.locals.token!);
@@ -72,6 +74,20 @@ const namn = user?.display_name || user?.username || "";
     ))}
   </ul>
   <p class="fot">Gäller affischer, Utforska och titelsidan.</p>
+
+  <p class="rubrik" id="prov-rubrik">Prova</p>
+  <ul class="grupp kallor" aria-labelledby="prov-rubrik" data-prov>
+    <li>
+      <label class="kalla">
+        <span class="tema-text">
+          <span class="tema-namn">Nytt Utvalt i Utforska</span>
+          <span class="tema-besk">Logotyp, trailer i bakgrunden och färger som följer titeln</span>
+        </span>
+        <input type="checkbox" role="switch" class="vaxel" value="utvalt" checked={provUtvalt} />
+      </label>
+    </li>
+  </ul>
+  <p class="fot">Stäng av för att gå tillbaka till dagens Utvalt.</p>
 
   <p class="rubrik">Scrob</p>
   <ul class="grupp">
@@ -144,6 +160,16 @@ const namn = user?.display_name || user?.username || "";
     });
   }
   document.addEventListener("astro:page-load", initKallor);
+
+  document.addEventListener("astro:page-load", () => {
+    const grupp = document.querySelector<HTMLElement>("[data-prov]");
+    if (!grupp || grupp.dataset.init) return;
+    grupp.dataset.init = "1";
+    grupp.addEventListener("change", (e) => {
+      const pa = (e.target as HTMLInputElement).checked;
+      document.cookie = `mobil_prov_utvalt=${pa ? "1" : "0"}; path=/; max-age=${60 * 60 * 24 * 400}; samesite=lax`;
+    });
+  });
 </script>
 
 <style>
