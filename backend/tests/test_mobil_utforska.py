@@ -7,7 +7,7 @@ os.environ.setdefault("SECRET_KEY", "test-secret")
 os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://test:test@localhost/test")
 
 from routers.mobil_utforska import (
-    basta_bild, betyg_text, blanda_rattvist, bra_forslag, externa_betyg, kort_fran_tmdb, motivering, nyckel_for, ovilja,
+    basta_bild, betyg_text, bred_logo, blanda_rattvist, bra_forslag, externa_betyg, kort_fran_tmdb, motivering, nyckel_for, ovilja,
     regissorens_filmer, sortera_bort_ovilja, status_for,
 )
 
@@ -142,3 +142,15 @@ class BastaBildTests(unittest.TestCase):
     def test_inget_svar_utan_traff(self):
         self.assertIsNone(basta_bild(self.BILDER, ["sv"]))
         self.assertIsNone(basta_bild([], [None]))
+
+
+class BredLogoTests(unittest.TestCase):
+    def test_emblem_valjs_bort(self):
+        logos = [
+            {"file_path": "/emblem.png", "iso_639_1": "en", "vote_average": 9, "aspect_ratio": 1.05},
+            {"file_path": "/namn.png", "iso_639_1": "en", "vote_average": 4, "aspect_ratio": 3.2},
+        ]
+        self.assertEqual(bred_logo(logos, ["en"]), "/namn.png")
+
+    def test_bara_emblem_ger_ingen_logo(self):
+        self.assertIsNone(bred_logo([{"file_path": "/e.png", "iso_639_1": "en", "width": 500, "height": 480}], ["en", None]))

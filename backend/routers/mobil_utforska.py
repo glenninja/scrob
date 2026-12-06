@@ -442,6 +442,18 @@ def basta_bild(bilder: list[dict], sprak: list[str | None]) -> str | None:
     return None
 
 
+MIN_LOGO_FORMAT = 1.5  # bredd/höjd: emblem utan titelns namn är ungefär kvadratiska
+
+
+def bred_logo(logos: list[dict], sprak: list[str | None]) -> str | None:
+    """Bästa logotypen som är bred nog att vara titelns namn och inte bara ett emblem."""
+    def format_(b: dict) -> float:
+        if b.get("aspect_ratio"):
+            return float(b["aspect_ratio"])
+        return (b.get("width") or 0) / max(1, b.get("height") or 1)
+    return basta_bild([b for b in logos if format_(b) >= MIN_LOGO_FORMAT], sprak)
+
+
 async def _utvalda_extra(api_key: str | None, lang: str | None, kort: list[dict]) -> None:
     """Lägger till logo, textlös affisch och trailer på korten i Utvalt (cachas ett dygn)."""
     kod = (lang or "").split("-")[0].lower() or None
@@ -463,7 +475,7 @@ async def _utvalda_extra(api_key: str | None, lang: str | None, kort: list[dict]
             bilder, videor = bilder or {}, (videor or {}).get("results") or []
             trailer = (tmdb.pick_trailer(videor, lang) if lang else None) or tmdb.pick_trailer(videor)
             hit = (time.monotonic(), {
-                "logo": basta_bild(bilder.get("logos") or [], [kod, "en", None]),
+                "logo": bred_logo(bilder.get("logos") or [], [kod, "en", None]),
                 "affisch_textlos": basta_bild(bilder.get("posters") or [], [None]),
                 "trailer": trailer["key"] if trailer else None,
             })

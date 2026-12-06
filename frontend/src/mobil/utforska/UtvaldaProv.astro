@@ -16,15 +16,19 @@ import BegarKnapp from "../BegarKnapp.astro";
 interface Props { kort: Kort[] }
 const { kort } = Astro.props;
 
-/** Stående bild: affischen utan text om den finns, annars bakgrundsbilden i full storlek. */
+/**
+ * Stående bild i hög upplösning: affischen utan text om den finns, annars den vanliga affischen
+ * (skarp men med text). Bakgrundsbilden blir suddig när den beskärs till stående och används sist.
+ */
 function bilder(k: Kort): { src: string | null; srcset?: string; staende: boolean } {
-  if (k.affisch_textlos) {
-    return { src: bild(k.affisch_textlos, "w780"), srcset: `${bild(k.affisch_textlos, "w780")} 780w, ${bild(k.affisch_textlos, "original")} 2000w`, staende: true };
+  const affisch = k.affisch_textlos ?? k.affisch;
+  if (affisch) {
+    return { src: bild(affisch, "w780"), srcset: `${bild(affisch, "w780")} 780w, ${bild(affisch, "original")} 2000w`, staende: true };
   }
   if (k.bakgrund) {
     return { src: bild(k.bakgrund, "w1280"), srcset: `${bild(k.bakgrund, "w1280")} 1280w, ${bild(k.bakgrund, "original")} 3840w`, staende: false };
   }
-  return { src: bild(k.affisch, "w780"), staende: true };
+  return { src: null, staende: true };
 }
 const logoUrl = (p: string) => bild(p, p.endsWith(".svg") ? "original" : "w500");
 ---
@@ -69,8 +73,8 @@ const logoUrl = (p: string) => bild(p, p.endsWith(".svg") ? "original" : "w500")
             <button type="button" class="ljud" data-ljud aria-label="Slå på ljudet" aria-pressed="false" hidden>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path class="hogtalare" d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" /><path class="av" d="m16 9.5 5 5m0-5-5 5" /><path class="pa" d="M16 9a4.5 4.5 0 0 1 0 6m2.5-8.5a8 8 0 0 1 0 11" /></svg>
             </button>
+            {k.varfor && <p class="varfor">{k.varfor}</p>}
             <div class="skugga">
-              <p class="varfor">{k.varfor}</p>
               <h2 class:list={["serif", { har_logo: k.logo }]}>
                 <a href={lank ?? undefined} {...snabbData(k)} data-ej="0">
                   {k.logo ? <img class="logo" src={logoUrl(k.logo)} alt={k.titel} decoding="async" /> : k.titel}
@@ -285,11 +289,27 @@ const logoUrl = (p: string) => bild(p, p.endsWith(".svg") ? "original" : "w500")
       linear-gradient(180deg, rgba(var(--bg-rgb), 0.35) 0%, rgba(var(--bg-rgb), 0) 22%),
       linear-gradient(180deg, rgba(var(--bg-rgb), 0) 40%, rgba(var(--bg-rgb), 0.72) 66%, rgba(var(--bg-rgb), 0.96) 100%);
   }
+  /* Varför titeln visas: en liten etikett uppe i hörnet, utanför bildens fokus. */
   .varfor {
+    position: absolute;
+    z-index: 2;
+    top: 28px;
+    left: 14px;
+    max-width: calc(100% - 84px);
     margin: 0;
+    padding: 6px 11px;
+    border-radius: var(--radie-kapsel);
     font-size: var(--t-fot);
     font-weight: 600;
-    color: rgba(255, 255, 255, 0.86);
+    line-height: 1.25;
+    color: rgba(255, 255, 255, 0.92);
+    background: rgba(0, 0, 0, 0.32);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   h2 {
     margin: 0;
