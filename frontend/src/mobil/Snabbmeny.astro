@@ -18,7 +18,13 @@ const IKON = {
     <span class="grepp" aria-hidden="true"></span>
 
     <a class="huvud" href="#" data-snabb-oppna>
-      <span class="tumme" data-snabb-tumme><img alt="" data-snabb-bild /></span>
+      <span class="tumme" data-snabb-tumme>
+        <img alt="" data-snabb-bild />
+        <span class="bock">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5 10 17 19 7.5" /></svg>
+          <span class="visuellt-dold">I Jellyfin</span>
+        </span>
+      </span>
       <span class="text">
         <span id="snabb-namn" class="titel serif" data-snabb-namn></span>
         <span class="meta" data-snabb-under></span>
@@ -158,6 +164,37 @@ const IKON = {
   }
   .tumme[hidden] {
     display: none;
+  }
+  /* I Jellyfin: samma gröna bock som på affischerna i rutnäten. */
+  .tumme {
+    position: relative;
+  }
+  .bock {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    width: 20px;
+    height: 20px;
+    display: none;
+    place-items: center;
+    border-radius: 50%;
+    background: rgba(var(--bg-rgb), 0.62);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+    color: var(--ok);
+  }
+  .tumme[data-jellyfin] .bock {
+    display: grid;
+  }
+  .bock svg {
+    width: 13px;
+    height: 13px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
   .tumme img {
     width: 100%;
