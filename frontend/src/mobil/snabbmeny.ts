@@ -1,8 +1,12 @@
 // Scrob Mobil – långtryck på en affisch öppnar snabbmenyn (Y4).
 // En affisch deltar om den har data-snabb (typ, tmdb, namn, ev. betyg och att-se).
-// Vet affischen inte om titeln ligger i Att se (data-att-se saknas), hämtas
-// läget när menyn öppnas, så att menyn fungerar likadant överallt.
+// Menyn visar först det affischen vet och hämtar sedan titelns läge
+// (/mobil/meny): Att se, betyg, om den är sedd, Jellyfin och Radarr/Sonarr.
+// Valen följer läget: Begär, Sök igen nu, Ångra begäran, Ta bort från NAS:en
+// (med bekräftelse), betyg för det jag sett, Att se och Inte intresserad.
 import "./drapanel";
+import { sparaBetyg } from "./betyg";
+import { visaToast } from "./toast";
 const VANTA_MS = 450;
 const RORELSE_PX = 10;
 
@@ -11,71 +15,316 @@ let start: { x: number; y: number } | null = null;
 let utlost = false;
 let sluktTill = 0; // klick fram till denna tid hör till långtrycket
 
-function visaBetyg(knapp: HTMLButtonElement, betyg: string | undefined): void {
-  if (betyg) knapp.dataset.nuvarande = betyg; else delete knapp.dataset.nuvarande;
-  knapp.querySelector("[data-etikett]")!.textContent = betyg ? `Ändra betyg, nu ${betyg.replace(".", ",")}` : "Sätt betyg";
+interface ArrLage {
+  tjanst: string;
+  nare: boolean;
+  far_andra: boolean;
+  finns?: boolean;
+  status?: { steg: string; procent?: number | null; kvar?: string | null };
+  har_filer?: boolean;
+  saknade_sasonger?: number[];
+}
+interface MenyLage {
+  att_se: boolean;
+  betyg: number | null;
+  sett: boolean;
+  i_jellyfin: boolean;
+  sasonger: { nummer: number; betyg: number | null }[];
+  arr: ArrLage | null;
 }
 
-async function hamtaLage(el: HTMLElement, meny: HTMLDialogElement): Promise<void> {
-  const d = el.dataset;
-  const betyg = meny.querySelector<HTMLButtonElement>("[data-snabb-betyg]")!;
-  const attSe = meny.querySelector<HTMLButtonElement>("[data-snabb-att-se]")!;
-  betyg.disabled = attSe.disabled = true;
-  meny.setAttribute("aria-busy", "true");
+/** Titeln menyn just nu gäller, så att svar för en tidigare affisch ignoreras. */
+let aktuell: { el: HTMLElement; typ: string; tmdb: string; namn: string; lage: MenyLage | null } | null = null;
+
+const CHIP: Record<string, string> = {
+  bock: '<path d="M5 12.5 10 17.5 19 7"/>',
+  klocka: '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',
+  pil: '<path d="M12 5v12M6 12l6 6 6-6"/>',
+  saknas: '<circle cx="12" cy="12" r="8"/><path d="M12 8v5M12 16h.01"/>',
+  laddar: '<circle cx="12" cy="12" r="8" stroke-dasharray="4 4"/>',
+};
+
+type Chip = { text: string; ikon: keyof typeof CHIP; ton?: "ok" | "fara" | "aktiv"; procent?: number | null; kvar?: string | null };
+
+/** Läget i huvudet, ur det servern svarat. */
+export function chipFor(m: MenyLage): Chip {
+  const a = m.arr;
+  const s = a?.status;
+  if (s?.steg === "hamtas") return { text: `Hämtas · ${s.procent ?? 0} %`, ikon: "pil", ton: "aktiv", procent: s.procent ?? 0, kvar: s.kvar };
+  if (m.i_jellyfin || a?.har_filer || s?.steg === "klar") return { text: "I Jellyfin", ikon: "bock", ton: "ok" };
+  if (s?.steg === "vantar") return { text: "Begärd · väntar på release", ikon: "klocka" };
+  if (s?.steg === "begard") return { text: "Begärd · letar efter release", ikon: "klocka" };
+  if (a && !a.nare) return { text: `${a.tjanst} svarar inte`, ikon: "saknas", ton: "fara" };
+  return { text: "Finns inte på NAS:en", ikon: "saknas" };
+}
+
+/** Läget innan servern svarat: det affischens hörnikon redan visar. */
+function chipFranAffisch(el: HTMLElement): Chip {
+  const lage = el.querySelector<HTMLElement>("[data-lage]")?.dataset.lage ?? (el.dataset.har === "1" ? "jellyfin" : "");
+  if (lage === "jellyfin") return { text: "I Jellyfin", ikon: "bock", ton: "ok" };
+  if (lage === "begard") return { text: "Begärd", ikon: "klocka" };
+  if (lage === "hamtas") return { text: "Hämtas", ikon: "pil", ton: "aktiv" };
+  return { text: "Hämtar läge …", ikon: "laddar" };
+}
+
+function visaChip(meny: HTMLElement, c: Chip, laddar = false): void {
+  const chip = meny.querySelector<HTMLElement>("[data-snabb-chip]")!;
+  chip.querySelector("[data-chip-ikon]")!.innerHTML = CHIP[c.ikon];
+  chip.querySelector("[data-chip-text]")!.textContent = c.text;
+  if (c.ton) chip.dataset.ton = c.ton; else delete chip.dataset.ton;
+  chip.setAttribute("aria-busy", laddar ? "true" : "false");
+  const stapel = meny.querySelector<HTMLElement>("[data-snabb-stapel]")!;
+  stapel.hidden = c.procent == null;
+  stapel.querySelector<HTMLElement>("[data-stapel-fyll]")!.style.width = `${c.procent ?? 0}%`;
+  stapel.querySelector("[data-stapel-kvar]")!.textContent = c.kvar ? `${c.kvar} kvar` : "";
+}
+
+const q = <T extends Element = HTMLButtonElement>(meny: Element, sel: string) => meny.querySelector<T>(sel)!;
+
+function visaSiffror(meny: HTMLElement, betyg: number | null): void {
+  meny.querySelectorAll<HTMLButtonElement>("[data-snabb-satt]").forEach((b) => {
+    b.setAttribute("aria-pressed", String(betyg != null && Math.round(betyg) === Number(b.dataset.snabbSatt)));
+  });
+}
+
+/** Visa valen som passar läget. Utan svar från servern syns bara Att se (och Inte intresserad). */
+function visaVal(meny: HTMLElement, typ: string, m: MenyLage | null): void {
+  const a = m?.arr ?? null;
+  const steg = a?.status?.steg;
+  const far = !!(a?.nare && a.far_andra);
+  const iBibliotek = !!(m?.i_jellyfin || a?.har_filer);
+
+  const begar = q(meny, "[data-snabb-begar]");
+  const saknade = a?.saknade_sasonger ?? [];
+  const nyBegaran = far && !a!.finns && !iBibliotek;
+  const flerSasonger = far && typ === "serie" && !!a!.finns && saknade.length > 0 && steg !== "hamtas";
+  begar.hidden = !(nyBegaran || flerSasonger);
+  const tom = flerSasonger ? (saknade.length === 1 ? `Begär säsong ${saknade[0]}` : "Begär fler säsonger") : "Begär";
+  begar.dataset.tom = tom;
+  begar.dataset.steg = "ingen";
+  q(begar, "[data-etikett]").textContent = tom;
+
+  const sok = q(meny, "[data-snabb-sok]");
+  sok.hidden = !(far && a!.finns && (steg === "begard" || steg === "vantar"));
+  sok.disabled = false;
+  q(meny, "[data-sok-under]").textContent = a ? `${a.tjanst} letar efter en release direkt` : "";
+
+  const angra = q(meny, "[data-snabb-angra]");
+  angra.hidden = !(far && a!.finns && !a!.har_filer && steg !== "hamtas" && steg !== "klar");
+  angra.disabled = false;
+  q(meny, "[data-angra-under]").textContent = a ? `Tar bort den ur ${a.tjanst}` : "";
+
+  q(meny, "[data-snabb-ta-bort]").hidden = !(far && a!.har_filer);
+
+  const siffror = q<HTMLElement>(meny, "[data-snabb-betygrad]");
+  siffror.hidden = !(typ === "film" && m?.sett);
+  visaSiffror(meny, m?.betyg ?? null);
+
+  const sasRuta = q<HTMLElement>(meny, "[data-snabb-sasonger]");
+  const lista = q<HTMLElement>(meny, "[data-snabb-sasong-lista]");
+  lista.replaceChildren();
+  for (const s of typ === "serie" ? m?.sasonger ?? [] : []) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.dataset.betygsatt = "";
+    b.dataset.mediaTyp = "series";
+    b.dataset.tmdb = aktuell?.tmdb ?? "";
+    b.dataset.sasong = String(s.nummer);
+    b.dataset.namn = `${aktuell?.namn ?? ""}, säsong ${s.nummer}`;
+    b.dataset.tom = `Säsong ${s.nummer} · –`;
+    b.dataset.satt = `Säsong ${s.nummer} ·`;
+    if (s.betyg != null) b.dataset.nuvarande = String(s.betyg);
+    const et = document.createElement("span");
+    et.dataset.etikett = "";
+    et.textContent = s.betyg != null ? `Säsong ${s.nummer} · ${String(s.betyg).replace(".", ",")}` : `Säsong ${s.nummer} · –`;
+    b.append(et);
+    b.setAttribute("aria-label", s.betyg != null ? `Säsong ${s.nummer}, ditt betyg ${s.betyg}. Ändra` : `Sätt betyg för säsong ${s.nummer}`);
+    lista.append(b);
+  }
+  sasRuta.hidden = lista.childElementCount === 0;
+}
+
+function visaVy(meny: HTMLElement, vy: "val" | "bekrafta"): void {
+  meny.querySelectorAll<HTMLElement>("[data-snabb-vy]").forEach((v) => (v.hidden = v.dataset.snabbVy !== vy));
+}
+
+async function hamtaLage(meny: HTMLElement, typ: string, tmdb: string): Promise<void> {
+  const mitt = aktuell;
   try {
-    const r = await fetch(`/api/proxy/mobil/lage?typ=${d.typ}&tmdb_id=${d.tmdb}`, { credentials: "same-origin" });
+    const r = await fetch(`/api/proxy/mobil/meny/${typ}/${tmdb}`, { credentials: "same-origin" });
     if (!r.ok) throw new Error(String(r.status));
-    const lage = (await r.json()) as { att_se: boolean; betyg: number | null };
+    const lage = (await r.json()) as MenyLage;
+    if (aktuell !== mitt || !mitt) return; // menyn gäller nu en annan affisch
+    mitt.lage = lage;
+    const d = mitt.el.dataset;
     d.attSe = lage.att_se ? "1" : "0";
     if (lage.betyg != null) d.betyg = String(lage.betyg); else delete d.betyg;
-    // Menyn kan ha öppnats för en annan affisch under tiden.
-    if (attSe.dataset.tmdb !== d.tmdb || attSe.dataset.typ !== d.typ) return;
-    attSe.setAttribute("aria-pressed", lage.att_se ? "true" : "false");
-    visaBetyg(betyg, d.betyg);
+    q(meny, "[data-snabb-att-se]").setAttribute("aria-pressed", String(lage.att_se));
+    visaChip(meny, chipFor(lage));
+    visaVal(meny, typ, lage);
   } catch {
-    // Utan läge går det ändå att betygsätta; Att se-knappen döljs hellre än visar fel.
-    attSe.hidden = true;
-  } finally {
-    betyg.disabled = attSe.disabled = false;
-    meny.removeAttribute("aria-busy");
+    if (aktuell !== mitt) return;
+    visaChip(meny, { text: "Läget gick inte att hämta", ikon: "saknas", ton: "fara" });
   }
+}
+
+function bildFor(el: HTMLElement): string | null {
+  const img = el.querySelector("img") ?? el.closest("li, [data-snabb-yta]")?.querySelector("img");
+  return img?.currentSrc || img?.getAttribute("src") || null;
 }
 
 function oppna(el: HTMLElement): void {
   const meny = document.querySelector<HTMLDialogElement>("[data-snabbmeny]");
   if (!meny) return;
   const d = el.dataset;
-  meny.querySelector("[data-snabb-namn]")!.textContent = d.namn ?? "";
-  meny.querySelector("[data-snabb-under]")!.textContent = d.under ?? "";
+  const typ = d.typ ?? "film";
+  const tmdb = d.tmdb ?? "";
+  aktuell = { el, typ, tmdb, namn: d.namn ?? "", lage: null };
 
-  const betyg = meny.querySelector<HTMLButtonElement>("[data-snabb-betyg]")!;
-  betyg.hidden = !d.tmdb;
-  betyg.dataset.mediaTyp = d.typ === "film" ? "movie" : "series";
-  betyg.dataset.tmdb = d.tmdb ?? "";
-  betyg.dataset.namn = d.namn ?? "";
-  visaBetyg(betyg, d.betyg);
+  q(meny, "[data-snabb-namn]").textContent = d.namn ?? "";
+  q(meny, "[data-snabb-under]").textContent = d.under ?? "";
+  const src = bildFor(el);
+  const tumme = q<HTMLElement>(meny, "[data-snabb-tumme]");
+  tumme.hidden = !src;
+  if (src) q<HTMLImageElement>(meny, "[data-snabb-bild]").src = src;
+  q<HTMLAnchorElement>(meny, "[data-snabb-oppna]").href = el.dataset.href ?? el.closest("a")?.getAttribute("href") ?? "#";
 
-  const attSe = meny.querySelector<HTMLButtonElement>("[data-snabb-att-se]")!;
-  attSe.hidden = !d.tmdb;
-  attSe.dataset.typ = d.typ;
-  attSe.dataset.tmdb = d.tmdb ?? "";
-  attSe.dataset.namn = d.namn ?? "";
+  for (const sel of ["[data-snabb-att-se]", "[data-snabb-ej]", "[data-snabb-begar]"]) {
+    const b = q(meny, sel);
+    b.dataset.typ = typ;
+    b.dataset.tmdb = tmdb;
+    b.dataset.namn = d.namn ?? "";
+  }
+  const attSe = q(meny, "[data-snabb-att-se]");
+  attSe.hidden = !tmdb;
   attSe.setAttribute("aria-pressed", d.attSe === "1" ? "true" : "false");
-
-  const ej = meny.querySelector<HTMLButtonElement>("[data-snabb-ej]")!;
+  const ej = q(meny, "[data-snabb-ej]");
   ej.hidden = d.ej !== "1";
-  ej.dataset.typ = d.typ;
-  ej.dataset.tmdb = d.tmdb ?? "";
-  ej.dataset.namn = d.namn ?? "";
   ej.dataset.genrer = d.genrer ?? "";
 
-  const lank = el.dataset.href ?? el.closest("a")?.getAttribute("href") ?? "#";
-  meny.querySelector<HTMLAnchorElement>("[data-snabb-oppna]")!.href = lank;
+  // Det affischen vet visas direkt; resten när servern svarat.
+  const kand: MenyLage | null = d.betyg ? { att_se: d.attSe === "1", betyg: Number(d.betyg), sett: true, i_jellyfin: false, sasonger: [], arr: null } : null;
+  visaVy(meny, "val");
+  visaChip(meny, chipFranAffisch(el), true);
+  visaVal(meny, typ, kand);
+  q<HTMLElement>(meny, "[data-snabb-chip]").hidden = !tmdb;
+
   window.getSelection()?.removeAllRanges();
   meny.showModal();
   navigator.vibrate?.(10);
-  if (d.tmdb && d.attSe === undefined) void hamtaLage(el, meny);
+  if (tmdb) void hamtaLage(meny, typ, tmdb);
 }
+
+// ── Valen i menyn ────────────────────────────────────────────────────────────
+
+async function anropa(metod: string, url: string): Promise<void> {
+  const r = await fetch(url, { method: metod, credentials: "same-origin" });
+  if (!r.ok) {
+    let text = "";
+    try { text = (await r.json()).detail ?? ""; } catch { /* inget */ }
+    throw new Error(typeof text === "string" && text ? text : String(r.status));
+  }
+}
+
+/** Efter Ångra/Ta bort: affischernas hörnikon och begärknappar stämmer inte längre. */
+function glomLage(typ: string, tmdb: string): void {
+  document.querySelectorAll<HTMLElement>(`[data-snabb][data-typ="${typ}"][data-tmdb="${tmdb}"] .lage-ikon`).forEach((i) => i.remove());
+  document.querySelectorAll<HTMLElement>(`[data-snabb][data-typ="${typ}"][data-tmdb="${tmdb}"]`).forEach((el) => (el.dataset.har = "0"));
+  document.dispatchEvent(new CustomEvent("mobil:begaran", { detail: { typ, tmdb, status: { steg: "ingen" } } }));
+}
+
+document.addEventListener("click", async (e) => {
+  const t = e.target as Element;
+  const meny = t.closest<HTMLDialogElement>("[data-snabbmeny]");
+  if (!meny || !aktuell) return;
+  const { typ, tmdb, namn } = aktuell;
+  const tjanst = aktuell.lage?.arr?.tjanst ?? (typ === "film" ? "Radarr" : "Sonarr");
+
+  // Ett tryck på bakgrunden, på huvudet eller på ett val som öppnar något annat stänger menyn.
+  if (t === meny || t.closest("[data-snabb-oppna], [data-snabb-att-se], [data-snabb-ej], [data-snabb-begar], [data-betygsatt]")) {
+    meny.close();
+    return;
+  }
+
+  const siffra = t.closest<HTMLButtonElement>("[data-snabb-satt]");
+  if (siffra) {
+    const betyg = Number(siffra.dataset.snabbSatt);
+    const forra = aktuell.lage?.betyg ?? null;
+    visaSiffror(meny, betyg);
+    meny.close();
+    if (!(await sparaBetyg({ mediaTyp: "movie", tmdb, namn }, betyg, forra))) visaSiffror(meny, forra);
+    return;
+  }
+
+  const sok = t.closest<HTMLButtonElement>("[data-snabb-sok]");
+  if (sok && !sok.disabled) {
+    sok.disabled = true;
+    try {
+      await anropa("POST", `/api/proxy/mobil/meny/${typ}/${tmdb}/sok`);
+      meny.close();
+      visaToast(`${tjanst} söker efter ${namn}`);
+    } catch (err) {
+      sok.disabled = false;
+      visaToast(`Sökningen startade inte: ${(err as Error).message}`);
+    }
+    return;
+  }
+
+  const angra = t.closest<HTMLButtonElement>("[data-snabb-angra]");
+  if (angra && !angra.disabled) {
+    angra.disabled = true;
+    try {
+      await anropa("DELETE", `/api/proxy/mobil/begaran/${typ}/${tmdb}`);
+      meny.close();
+      glomLage(typ, tmdb);
+      visaToast(`Begäran för ${namn} togs bort`);
+    } catch (err) {
+      angra.disabled = false;
+      visaToast(`Det gick inte att ångra: ${(err as Error).message}`);
+    }
+    return;
+  }
+
+  if (t.closest("[data-snabb-ta-bort]")) {
+    q(meny, "[data-bekrafta-fraga]").textContent = `Ta bort ${namn} från NAS:en?`;
+    q(meny, "[data-bekrafta-text]").textContent =
+      `${typ === "film" ? "Filmen" : "Serien"} och ${typ === "film" ? "filen" : "alla filer"} raderas via ${tjanst}. Det går inte att ångra. Det du sett och dina betyg finns kvar.`;
+    q(meny, "[data-snabb-ta-bort-ja]").disabled = false;
+    visaVy(meny, "bekrafta");
+    q(meny, "[data-snabb-ta-bort-nej]").focus();
+    return;
+  }
+  if (t.closest("[data-snabb-ta-bort-nej]")) {
+    visaVy(meny, "val");
+    return;
+  }
+  const ja = t.closest<HTMLButtonElement>("[data-snabb-ta-bort-ja]");
+  if (ja && !ja.disabled) {
+    ja.disabled = true;
+    ja.textContent = "Tar bort …";
+    try {
+      await anropa("DELETE", `/api/proxy/mobil/meny/${typ}/${tmdb}/filer`);
+      meny.close();
+      glomLage(typ, tmdb);
+      visaToast(`${namn} togs bort från NAS:en`);
+    } catch (err) {
+      ja.disabled = false;
+      visaToast(`Det gick inte att ta bort: ${(err as Error).message}`);
+    } finally {
+      ja.textContent = "Ta bort";
+    }
+  }
+});
+
+// Begäran från menyn (eller någon annanstans) ändrar läget i en öppen meny.
+document.addEventListener("mobil:begaran", (e) => {
+  const { typ, tmdb, status } = (e as CustomEvent).detail;
+  const meny = document.querySelector<HTMLDialogElement>("[data-snabbmeny]");
+  if (!meny?.open || !aktuell?.lage?.arr || aktuell.typ !== typ || aktuell.tmdb !== tmdb) return;
+  aktuell.lage.arr = { ...aktuell.lage.arr, finns: status.steg !== "ingen", status };
+  visaChip(meny, chipFor(aktuell.lage));
+  visaVal(meny, typ, aktuell.lage);
+});
 
 function avbryt(): void {
   clearTimeout(timer);
@@ -121,15 +370,6 @@ document.addEventListener("click", (e) => {
     sluktTill = 0;
   }
 }, true);
-
-// Menyn stängs när man valt något i den; betyg- och Att se-klienterna gör resten.
-document.addEventListener("click", (e) => {
-  const t = e.target as Element;
-  const meny = t.closest<HTMLDialogElement>("[data-snabbmeny]");
-  if (!meny) return;
-  if (t === meny || t.closest("[data-snabb-att-se], [data-snabb-oppna], [data-snabb-ej]")) meny.close();
-  else if (t.closest("[data-snabb-betyg]")) meny.close();
-});
 
 // Håll affischerna i takt med det man ändrat (Att se och betyg), även via Ångra.
 document.addEventListener("mobil:att-se", (e) => {

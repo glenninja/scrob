@@ -7,6 +7,7 @@ import "./tema.css";
 import Flikrad from "./Flikrad.astro";
 import Snabbmeny from "./Snabbmeny.astro";
 import BetygPanel from "./titel/BetygPanel.astro";
+import BegaranPanel from "./titel/BegaranPanel.astro";
 import { TEMAN, arTema } from "./api";
 
 interface Props {
@@ -67,6 +68,7 @@ const startskarmar = [
        att de fungerar likadant överallt. -->
   <Snabbmeny />
   <BetygPanel />
+  <BegaranPanel />
   {flikrad && <div transition:persist="flikrad"><Flikrad /></div>}
 
   <script>
@@ -78,6 +80,7 @@ const startskarmar = [
     import "./betyg";
     import "./attse";
     import "./ejintresserad";
+    import "./begaran";
 
     const nyckel = (p: string) => `mobil:scroll:${p.replace(/\/+$/, "") || "/"}`;
     let viaHistorik = false;

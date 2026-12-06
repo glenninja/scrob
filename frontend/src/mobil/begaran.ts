@@ -265,6 +265,7 @@ document.addEventListener("click", (e) => {
 document.addEventListener("astro:page-load", () => {
   const sett = new Set<string>();
   for (const k of document.querySelectorAll<HTMLElement>("[data-begar]")) {
+    if (!k.dataset.tmdb) continue; // snabbmenyns knapp fylls i när menyn öppnas
     const n = `${k.dataset.typ}:${k.dataset.tmdb}`;
     if (sett.has(n)) continue;
     sett.add(n);
