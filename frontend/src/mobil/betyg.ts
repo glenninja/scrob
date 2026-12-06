@@ -72,6 +72,38 @@ function oppna(k: HTMLElement): void {
   panel.showModal();
 }
 
+/** Spara ett betyg direkt (snabbmenyns siffror), med Ångra. Ger false om det inte gick. */
+export async function sparaBetyg(
+  t: { mediaTyp: string; tmdb: string; sasong?: string; namn: string },
+  betyg: number | null,
+  forra: number | null,
+): Promise<boolean> {
+  const mal: Mal = { media_type: t.mediaTyp, tmdb_id: Number(t.tmdb) };
+  if (t.sasong) mal.season_number = Number(t.sasong);
+  try {
+    if (betyg == null) await anropa("DELETE", mal);
+    else await anropa("POST", mal, betyg);
+  } catch {
+    visaToast("Betyget sparades inte. Försök igen.");
+    return false;
+  }
+  klart(`${t.mediaTyp}:${t.tmdb}:${t.sasong ?? ""}`, mal, t.namn, betyg, forra);
+  return true;
+}
+
+function klart(n: string, mal: Mal, namn: string, betyg: number | null, forra: number | null): void {
+  visa(n, betyg);
+  visaToast(betyg == null ? `Betyget för ${namn} togs bort` : `${namn} fick ${betyg}`, async () => {
+    try {
+      if (forra == null) await anropa("DELETE", mal);
+      else await anropa("POST", mal, forra);
+      visa(n, forra);
+    } catch {
+      visaToast("Det gick inte att ångra betyget.");
+    }
+  });
+}
+
 async function valj(panel: HTMLDialogElement, betyg: number | null): Promise<void> {
   const k = aktiv;
   if (!k) return;
@@ -89,16 +121,7 @@ async function valj(panel: HTMLDialogElement, betyg: number | null): Promise<voi
     return;
   }
   panel.close();
-  visa(n, betyg);
-  visaToast(betyg == null ? `Betyget för ${namn} togs bort` : `${namn} fick ${betyg}`, async () => {
-    try {
-      if (forra == null) await anropa("DELETE", mal);
-      else await anropa("POST", mal, forra);
-      visa(n, forra);
-    } catch {
-      visaToast("Det gick inte att ångra betyget.");
-    }
-  });
+  klart(n, mal, namn, betyg, forra);
 }
 
 document.addEventListener("click", (e) => {
