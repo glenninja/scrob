@@ -1,5 +1,7 @@
 // Scrob Mobil – långtryck på en affisch öppnar snabbmenyn (Y4).
 // En affisch deltar om den har data-snabb (typ, tmdb, namn, ev. betyg och att-se).
+// Vet affischen inte om titeln ligger i Att se (data-att-se saknas), hämtas
+// läget när menyn öppnas, så att menyn fungerar likadant överallt.
 import "./drapanel";
 const VANTA_MS = 450;
 const RORELSE_PX = 10;
@@ -8,6 +10,36 @@ let timer: number | undefined;
 let start: { x: number; y: number } | null = null;
 let utlost = false;
 let sluktTill = 0; // klick fram till denna tid hör till långtrycket
+
+function visaBetyg(knapp: HTMLButtonElement, betyg: string | undefined): void {
+  if (betyg) knapp.dataset.nuvarande = betyg; else delete knapp.dataset.nuvarande;
+  knapp.querySelector("[data-etikett]")!.textContent = betyg ? `Ändra betyg, nu ${betyg.replace(".", ",")}` : "Sätt betyg";
+}
+
+async function hamtaLage(el: HTMLElement, meny: HTMLDialogElement): Promise<void> {
+  const d = el.dataset;
+  const betyg = meny.querySelector<HTMLButtonElement>("[data-snabb-betyg]")!;
+  const attSe = meny.querySelector<HTMLButtonElement>("[data-snabb-att-se]")!;
+  betyg.disabled = attSe.disabled = true;
+  meny.setAttribute("aria-busy", "true");
+  try {
+    const r = await fetch(`/api/proxy/mobil/lage?typ=${d.typ}&tmdb_id=${d.tmdb}`, { credentials: "same-origin" });
+    if (!r.ok) throw new Error(String(r.status));
+    const lage = (await r.json()) as { att_se: boolean; betyg: number | null };
+    d.attSe = lage.att_se ? "1" : "0";
+    if (lage.betyg != null) d.betyg = String(lage.betyg); else delete d.betyg;
+    // Menyn kan ha öppnats för en annan affisch under tiden.
+    if (attSe.dataset.tmdb !== d.tmdb || attSe.dataset.typ !== d.typ) return;
+    attSe.setAttribute("aria-pressed", lage.att_se ? "true" : "false");
+    visaBetyg(betyg, d.betyg);
+  } catch {
+    // Utan läge går det ändå att betygsätta; Att se-knappen döljs hellre än visar fel.
+    attSe.hidden = true;
+  } finally {
+    betyg.disabled = attSe.disabled = false;
+    meny.removeAttribute("aria-busy");
+  }
+}
 
 function oppna(el: HTMLElement): void {
   const meny = document.querySelector<HTMLDialogElement>("[data-snabbmeny]");
@@ -21,8 +53,7 @@ function oppna(el: HTMLElement): void {
   betyg.dataset.mediaTyp = d.typ === "film" ? "movie" : "series";
   betyg.dataset.tmdb = d.tmdb ?? "";
   betyg.dataset.namn = d.namn ?? "";
-  if (d.betyg) betyg.dataset.nuvarande = d.betyg; else delete betyg.dataset.nuvarande;
-  betyg.querySelector("[data-etikett]")!.textContent = d.betyg ? `Ändra betyg, nu ${d.betyg.replace(".", ",")}` : "Sätt betyg";
+  visaBetyg(betyg, d.betyg);
 
   const attSe = meny.querySelector<HTMLButtonElement>("[data-snabb-att-se]")!;
   attSe.hidden = !d.tmdb;
@@ -38,11 +69,12 @@ function oppna(el: HTMLElement): void {
   ej.dataset.namn = d.namn ?? "";
   ej.dataset.genrer = d.genrer ?? "";
 
-  const lank = el.closest("a")?.getAttribute("href") ?? el.getAttribute("href") ?? "#";
+  const lank = el.dataset.href ?? el.closest("a")?.getAttribute("href") ?? "#";
   meny.querySelector<HTMLAnchorElement>("[data-snabb-oppna]")!.href = lank;
   window.getSelection()?.removeAllRanges();
   meny.showModal();
   navigator.vibrate?.(10);
+  if (d.tmdb && d.attSe === undefined) void hamtaLage(el, meny);
 }
 
 function avbryt(): void {

@@ -5,11 +5,9 @@
 // Sett: det jag sett men inte har på NAS:en, filmer och serier, per år.
 import MobilLayout from "../../mobil/MobilLayout.astro";
 import SidHuvud from "../../mobil/SidHuvud.astro";
-import BetygPanel from "../../mobil/titel/BetygPanel.astro";
 import BetygKnapp from "../../mobil/titel/BetygKnapp.astro";
-import Snabbmeny from "../../mobil/Snabbmeny.astro";
 import VaggPost from "../../mobil/VaggPost.astro";
-import { arMobil, bild, hamtaHistorik, hamtaSett, titelLank, type Historik, type HyllPost } from "../../mobil/api";
+import { arMobil, bild, hamtaHistorik, hamtaSett, snabb, titelLank, type Historik, type HistorikRad, type HyllPost } from "../../mobil/api";
 import { dagRubrik, datumText, kalenderCeller, periodRubrik } from "../../mobil/format";
 
 const vy = Astro.url.searchParams.get("vy") === "sett" ? "sett" : "kalender";
@@ -35,6 +33,14 @@ for (const t of sett ?? []) {
 }
 const antalFilmer = (sett ?? []).filter((t) => t.typ === "film").length;
 const antalSerier = (sett ?? []).length - antalFilmer;
+// Långtryck på en rad eller en dag i kalendern öppnar snabbmenyn för titeln.
+function radSnabb(r: HistorikRad): Record<string, string> {
+  const typ = r.typ === "film" ? "film" : "serie";
+  const attr = snabb(typ, r.tmdb_id, r.titel, r.typ === "film" ? (r.ar ? `Film från ${r.ar}` : "Film") : (r.text ?? "Serie"));
+  const lank = titelLank(typ, r.tmdb_id, r.tvdb_id);
+  if (attr["data-snabb"] !== undefined && lank) attr["data-href"] = lank;
+  return attr;
+}
 const rubrik = h ? (nu ? "Senaste fem veckorna" : periodRubrik(h.fran, h.till)) : "";
 const period = h ? (nu ? "de senaste fem veckorna" : "de här veckorna") : "";
 const lede = h
@@ -75,8 +81,6 @@ const lede = h
             <ul class="vagg">{titlar.map((t) => <VaggPost t={t} />)}</ul>
           </section>
         ))}
-        <Snabbmeny />
-        <BetygPanel />
       </>
     ) : (
       <p class="tomt" role="alert">Det gick inte att hämta det du sett. Försök igen om en stund.</p>
@@ -99,6 +103,7 @@ const lede = h
       <div class="kalender" role="group" aria-label={`Kalender för ${rubrik}`}>
         {["M", "T", "O", "T", "F", "L", "S"].map((d) => <span class="vd" aria-hidden="true">{d}</span>)}
         {kalenderCeller(h.fran, h.till).map((dag, i) => {
+          const forsta = h!.dagar.find((d) => d.datum === dag)?.rader[0];
           if (!dag) return <span class="cell tom" aria-hidden="true" />;
           // Månaden skrivs ut vid den första i månaden och i första rutan.
           const nr = dag.endsWith("-01") || i === 0 ? datumText(dag) : Number(dag.slice(8));
@@ -106,7 +111,7 @@ const lede = h
           const src = harDag ? bild(h!.kalender[dag], "w185") : null;
           const klass = { idag: dag === idag };
           return harDag ? (
-            <a class:list={["cell har", klass]} href={`#dag-${dag}`} aria-label={`${dagRubrik(dag)}, sett något`}>
+            <a class:list={["cell har", klass]} href={`#dag-${dag}`} aria-label={`${dagRubrik(dag)}, sett något`} {...(forsta ? radSnabb(forsta) : {})}>
               {src && <img src={src} alt="" loading="lazy" decoding="async" />}
               <span class="nr">{nr}</span>
             </a>
@@ -131,7 +136,7 @@ const lede = h
                 const src = bild(r.affisch, "w185");
                 return (
                   <li class="rad">
-                    <a href={lank ?? undefined} data-astro-reload={!arMobil(lank) || undefined}>
+                    <a href={lank ?? undefined} data-astro-reload={!arMobil(lank) || undefined} {...radSnabb(r)}>
                       <span class="tumme">{src && <img src={src} alt="" loading="lazy" decoding="async" width="40" height="60" />}</span>
                       <span class="meta">
                         <span class="t">{r.titel}</span>
@@ -149,7 +154,6 @@ const lede = h
           </section>
         ))
       )}
-      <BetygPanel />
     </>
   ) : (
     <p class="tomt" role="alert">Historiken gick inte att hämta. Försök igen om en stund.</p>
@@ -157,9 +161,6 @@ const lede = h
 </MobilLayout>
 
 <script>
-  import "../../mobil/betyg";
-  import "../../mobil/snabbmeny";
-  import "../../mobil/attse";
 
   // Sett: Allt, Filmer eller Serier, utan att ladda om.
   document.addEventListener("astro:page-load", () => {

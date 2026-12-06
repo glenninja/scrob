@@ -1,7 +1,7 @@
 ---
 // H5: kommande avsnitt och premiärer för serier jag följer, med veckodag.
 import type { Kommer } from "../api";
-import { bild, titelLank } from "../api";
+import { bild, snabb, titelLank } from "../api";
 import { dagRubrik } from "../format";
 
 interface Props { kort: Kommer[] }
@@ -18,7 +18,7 @@ const text = (k: Kommer) =>
         const lank = titelLank("serie", k.tmdb_id, k.tvdb_id);
         return (
           <li>
-            <a href={lank ?? undefined} data-astro-reload={lank?.startsWith("/m/") ? undefined : true}>
+            <a href={lank ?? undefined} data-astro-reload={lank?.startsWith("/m/") ? undefined : true} {...snabb("serie", k.tmdb_id, k.titel, text(k))}>
               <span class="tumme">{src && <img src={src} alt="" loading="lazy" decoding="async" width="44" height="66" />}</span>
               <span class="meta">
                 <span class="nar">{dagRubrik(k.datum)}</span>

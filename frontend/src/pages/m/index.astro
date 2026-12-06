@@ -9,8 +9,6 @@ import NyttSenSist from "../../mobil/hem/NyttSenSist.astro";
 import Fortsatt from "../../mobil/hem/Fortsatt.astro";
 import RedoAttSe from "../../mobil/hem/RedoAttSe.astro";
 import KommerSnart from "../../mobil/hem/KommerSnart.astro";
-import Snabbmeny from "../../mobil/Snabbmeny.astro";
-import BetygPanel from "../../mobil/titel/BetygPanel.astro";
 import { hamtaHem, type Hem, type HemDel } from "../../mobil/api";
 import { dagOchTid } from "../../mobil/format";
 
@@ -35,8 +33,6 @@ const lugnt = !!hem && !hem.nyss_sett.length && !hem.nytt.length && !hem.fortsat
         del === "redo" ? <RedoAttSe poster={hem.redo} ensam={lugnt} /> :
         <KommerSnart kort={hem.kommer} />
       )}
-      <Snabbmeny />
-      <BetygPanel />
     </>
   ) : (
     <section class="fel" role="alert">
@@ -48,9 +44,6 @@ const lugnt = !!hem && !hem.nyss_sett.length && !hem.nytt.length && !hem.fortsat
 
 <script>
   import "../../mobil/hem/klient";
-  import "../../mobil/attse";
-  import "../../mobil/betyg";
-  import "../../mobil/snabbmeny";
 </script>
 
 <style>

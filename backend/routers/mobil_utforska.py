@@ -858,6 +858,26 @@ class AttSeIn(BaseModel):
     tmdb_id: int = Field(..., gt=0)
 
 
+@router.get("/lage")
+async def lage_for_titel(
+    typ: str = Query(..., pattern=r"^(film|serie)$"),
+    tmdb_id: int = Query(..., gt=0),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user_or_api_key),
+):
+    """Snabbmenyn (långtryck) på affischer som inte själva vet om titeln ligger
+    i Att se eller vilket betyg den har, t.ex. i Fortsätt, Kommer snart och sök."""
+    from routers.media import enrich_with_state
+    tmp = [{"type": "movie" if typ == "film" else "series", "tmdb_id": tmdb_id}]
+    await enrich_with_state(db, current_user.id, tmp)
+    lista = await get_watchlist(db, current_user.id)
+    t = tmp[0]
+    return {
+        "att_se": bool(lista and lista.id in (t.get("in_lists") or [])),
+        "betyg": t.get("user_rating"),
+    }
+
+
 @router.post("/att-se")
 async def lagg_i_att_se(
     body: AttSeIn,

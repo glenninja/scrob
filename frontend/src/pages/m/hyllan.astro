@@ -6,8 +6,6 @@
 // snabbmenyn med Betyg, Att se och Öppna.
 import MobilLayout from "../../mobil/MobilLayout.astro";
 import SidHuvud from "../../mobil/SidHuvud.astro";
-import Snabbmeny from "../../mobil/Snabbmeny.astro";
-import BetygPanel from "../../mobil/titel/BetygPanel.astro";
 import VaggPost from "../../mobil/VaggPost.astro";
 import { hamtaHyllan, type HyllPost } from "../../mobil/api";
 
@@ -43,8 +41,6 @@ const SORTERING = [["sett", "Senast sedda"], ["tillagd", "Senast tillagda"], ["a
         {titlar.map((t) => <VaggPost t={t} />)}
       </ul>
       <p class="tomt" data-tomt hidden></p>
-      <Snabbmeny />
-      <BetygPanel />
     </>
   ) : (
     <p class="tomt" role="alert">Hyllan gick inte att hämta. Dra ner för att försöka igen.</p>
@@ -53,9 +49,6 @@ const SORTERING = [["sett", "Senast sedda"], ["tillagd", "Senast tillagda"], ["a
 
 <script>
   import "../../mobil/hyllan";
-  import "../../mobil/snabbmeny";
-  import "../../mobil/betyg";
-  import "../../mobil/attse";
 </script>
 
 <style>
