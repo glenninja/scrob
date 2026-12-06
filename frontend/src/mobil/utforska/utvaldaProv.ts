@@ -91,14 +91,15 @@ function initProv(sektion: HTMLElement): void {
   spar.addEventListener("touchcancel", () => { fingret = false; }, { passive: true });
 
   function lagtill(): void {
-    if (fingret) return;
-    svep = false;
+    // Ett tryck utan svep (till exempel på ljudknappen) ska inte starta om trailern.
+    if (fingret || !svep) return;
     const i = Math.min(Math.max(Math.round(spar.scrollLeft / steg()), 0), kort.length - 1);
     const mal = i * steg();
     if (Math.abs(spar.scrollLeft - mal) > 2) {
       spar.scrollTo({ left: mal, behavior: rorelseAv() ? "auto" : "smooth" });
       return; // scroll-händelserna från scrollTo leder hit igen
     }
+    svep = false;
     valj(i);
     planera();
   }
