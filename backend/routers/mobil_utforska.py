@@ -161,7 +161,7 @@ MANADER = ["jan", "feb", "mars", "apr", "maj", "juni", "juli", "aug", "sep", "ok
 
 
 def status_for(tillstand: dict) -> str | None:
-    """U5: "jellyfin", "begard" eller None. "hamtas" kommer med Radarr/Sonarr."""
+    """U5: "jellyfin", "begard" eller None. "hamtas" sätts av _berika ur kön i Radarr/Sonarr."""
     if (tillstand.get("collection_pct") or 0) > 0 or tillstand.get("in_library_collection"):
         return "jellyfin"
     if tillstand.get("is_monitored"):
@@ -181,6 +181,30 @@ def externa_betyg(ratings: dict | None) -> dict | None:
 
 
 # ── Tillstånd: status, Att se, sett, mitt betyg ──────────────────────────────
+
+async def _ko_karta(db: AsyncSession, user_id: int) -> tuple[dict, dict]:
+    """Det som laddas ner i Radarr och Sonarr just nu: (filmer, serier), TMDB-id ->
+    (storlek, kvar). Kön sparas en minut (mobil_kallor), så det här går fort."""
+    from core import mobil_kallor
+    from routers.media import _get_global_settings
+    from routers.mobil_hem import _las_konfig, _settings
+
+    try:
+        settings, gs = await _settings(db, user_id), await _get_global_settings(db)
+        radarr = _las_konfig(settings, gs, url="radarr_url", token="radarr_token")
+        sonarr = _las_konfig(settings, gs, url="sonarr_url", token="sonarr_token")
+
+        async def tom() -> list:
+            return []
+
+        r, s = await asyncio.gather(
+            mobil_kallor.ko_poster(*radarr) if radarr else tom(),
+            mobil_kallor.ko_poster(*sonarr) if sonarr else tom(),
+        )
+        return mobil_kallor.ko_per_tmdb(r, "movie"), mobil_kallor.ko_per_tmdb(s, "series")
+    except Exception:
+        return {}, {}
+
 
 async def _berika(db: AsyncSession, user_id: int, kort: list[dict], vanta_betyg: int = 0) -> list[dict]:
     """Lägger till status, att_se, sett, mitt_betyg och betyg (IMDb/RT) på korten."""
@@ -215,8 +239,15 @@ async def _berika(db: AsyncSession, user_id: int, kort: list[dict], vanta_betyg:
         if saknas:
             asyncio.get_running_loop().create_task(_hamta_betyg_i_bakgrunden(api_key, saknas))
 
+    from core.mobil_kallor import procent
+    ko_film, ko_serie = await _ko_karta(db, user_id)
     for k, t, p in zip(kort, tmp, par):
         k["status"] = status_for(t)
+        # Hämtas: det som inte finns i Jellyfin men ligger i kön, med procent.
+        ko = (ko_film if k["typ"] == "film" else ko_serie).get(k["tmdb_id"])
+        if ko and k["status"] != "jellyfin":
+            k["status"] = "hamtas"
+            k["procent"] = procent(*ko)
         k["att_se"] = bool(lista_id and lista_id in (t.get("in_lists") or []))
         k["sett"] = bool(t.get("watched"))
         k["mitt_betyg"] = t.get("user_rating")

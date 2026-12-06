@@ -17,7 +17,7 @@ const LEVERANS = { jellyfin: "", laddas: "Laddas ner", saknas: "Saknas" } as con
     <ul class="spar">
       {kort.map((k) => {
         const src = bild(k.affisch, "w342");
-        const leverans = LEVERANS[k.status] ?? "";
+        const leverans = k.status === "laddas" && k.procent != null ? `Laddas ner, ${k.procent} %` : (LEVERANS[k.status] ?? "");
         const lank = titelLank(k.typ, k.tmdb_id, k.tvdb_id);
         const etikett = [k.titel, k.text, leverans, k.ny ? "nytt" : ""].filter(Boolean).join(", ");
         return (
@@ -26,7 +26,7 @@ const LEVERANS = { jellyfin: "", laddas: "Laddas ner", saknas: "Saknas" } as con
               data-snabb data-typ={k.typ} data-tmdb={k.tmdb_id ?? undefined} data-namn={k.titel} data-under={k.text}>
               <span class="affisch">
                 {src && <img src={src} alt="" loading="lazy" decoding="async" width="112" height="168" />}
-                {k.status === "laddas" && <LageIkon lage="hamtas" />}
+                {k.status === "laddas" && <LageIkon lage="hamtas" procent={k.procent} />}
                 {k.status === "saknas" && <LageIkon lage="saknas" />}
               </span>
               <span class="t" aria-hidden="true">{k.ny && <span class="prick" />}{k.titel}</span>
