@@ -41,40 +41,57 @@ const CHIP: Record<string, string> = {
   klocka: '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',
   pil: '<path d="M12 5v12M6 12l6 6 6-6"/>',
   saknas: '<circle cx="12" cy="12" r="8"/><path d="M12 8v5M12 16h.01"/>',
-  laddar: '<circle cx="12" cy="12" r="8" stroke-dasharray="4 4"/>',
 };
 
 type Chip = { text: string; ikon: keyof typeof CHIP; ton?: "ok" | "fara" | "aktiv"; procent?: number | null; kvar?: string | null };
 
-/** Läget i huvudet, ur det servern svarat. */
-export function chipFor(m: MenyLage): Chip {
+/** Titeln ligger i Jellyfin (eller är nedladdad och på väg dit). */
+export function iJellyfin(m: MenyLage): boolean {
+  const a = m.arr;
+  return Boolean(m.i_jellyfin || a?.har_filer || a?.status?.steg === "klar");
+}
+
+/**
+ * Chipet i huvudet, ur det servern svarat. Det visas bara när läget säger något
+ * nytt: att en titel saknas framgår av Begär-valet, och I Jellyfin är en bock på
+ * affischen, samma som i rutnäten.
+ */
+export function chipFor(m: MenyLage): Chip | null {
   const a = m.arr;
   const s = a?.status;
   if (s?.steg === "hamtas") return { text: `Hämtas · ${s.procent ?? 0} %`, ikon: "pil", ton: "aktiv", procent: s.procent ?? 0, kvar: s.kvar };
-  if (m.i_jellyfin || a?.har_filer || s?.steg === "klar") return { text: "I Jellyfin", ikon: "bock", ton: "ok" };
+  if (iJellyfin(m)) return null;
   if (s?.steg === "vantar") return { text: "Begärd · väntar på release", ikon: "klocka" };
   if (s?.steg === "begard") return { text: "Begärd · letar efter release", ikon: "klocka" };
   if (a && !a.nare) return { text: `${a.tjanst} svarar inte`, ikon: "saknas", ton: "fara" };
-  return { text: "Finns inte på NAS:en", ikon: "saknas" };
+  return null;
 }
 
 /** Läget innan servern svarat: det affischens hörnikon redan visar. */
-function chipFranAffisch(el: HTMLElement): Chip {
-  const lage = el.querySelector<HTMLElement>("[data-lage]")?.dataset.lage ?? (el.dataset.har === "1" ? "jellyfin" : "");
-  if (lage === "jellyfin") return { text: "I Jellyfin", ikon: "bock", ton: "ok" };
-  if (lage === "begard") return { text: "Begärd", ikon: "klocka" };
-  if (lage === "hamtas") return { text: "Hämtas", ikon: "pil", ton: "aktiv" };
-  return { text: "Hämtar läge …", ikon: "laddar" };
+function lageFranAffisch(el: HTMLElement): string {
+  return el.querySelector<HTMLElement>("[data-lage]")?.dataset.lage ?? (el.dataset.har === "1" ? "jellyfin" : "");
 }
 
-function visaChip(meny: HTMLElement, c: Chip, laddar = false): void {
+function chipFranAffisch(lage: string): Chip | null {
+  if (lage === "begard") return { text: "Begärd", ikon: "klocka" };
+  if (lage === "hamtas") return { text: "Hämtas", ikon: "pil", ton: "aktiv" };
+  return null;
+}
+
+function visaChip(meny: HTMLElement, c: Chip | null, jellyfin: boolean, laddar = false): void {
+  const tumme = meny.querySelector<HTMLElement>("[data-snabb-tumme]")!;
+  tumme.toggleAttribute("data-jellyfin", jellyfin);
+  // Utan affisch finns ingen bock att sätta, så då står det i klartext.
+  if (jellyfin && tumme.hidden) c = { text: "I Jellyfin", ikon: "bock", ton: "ok" };
   const chip = meny.querySelector<HTMLElement>("[data-snabb-chip]")!;
+  chip.hidden = !c;
+  const stapel = meny.querySelector<HTMLElement>("[data-snabb-stapel]")!;
+  stapel.hidden = c?.procent == null;
+  if (!c) return;
   chip.querySelector("[data-chip-ikon]")!.innerHTML = CHIP[c.ikon];
   chip.querySelector("[data-chip-text]")!.textContent = c.text;
   if (c.ton) chip.dataset.ton = c.ton; else delete chip.dataset.ton;
   chip.setAttribute("aria-busy", laddar ? "true" : "false");
-  const stapel = meny.querySelector<HTMLElement>("[data-snabb-stapel]")!;
-  stapel.hidden = c.procent == null;
   stapel.querySelector<HTMLElement>("[data-stapel-fyll]")!.style.width = `${c.procent ?? 0}%`;
   stapel.querySelector("[data-stapel-kvar]")!.textContent = c.kvar ? `${c.kvar} kvar` : "";
 }
@@ -160,11 +177,11 @@ async function hamtaLage(meny: HTMLElement, typ: string, tmdb: string): Promise<
     d.attSe = lage.att_se ? "1" : "0";
     if (lage.betyg != null) d.betyg = String(lage.betyg); else delete d.betyg;
     q(meny, "[data-snabb-att-se]").setAttribute("aria-pressed", String(lage.att_se));
-    visaChip(meny, chipFor(lage));
+    visaChip(meny, chipFor(lage), iJellyfin(lage));
     visaVal(meny, typ, lage);
   } catch {
     if (aktuell !== mitt) return;
-    visaChip(meny, { text: "Läget gick inte att hämta", ikon: "saknas", ton: "fara" });
+    visaChip(meny, { text: "Läget gick inte att hämta", ikon: "saknas", ton: "fara" }, meny.querySelector("[data-snabb-tumme]")!.hasAttribute("data-jellyfin"));
   }
 }
 
@@ -205,9 +222,9 @@ function oppna(el: HTMLElement): void {
   // Det affischen vet visas direkt; resten när servern svarat.
   const kand: MenyLage | null = d.betyg ? { att_se: d.attSe === "1", betyg: Number(d.betyg), sett: true, i_jellyfin: false, sasonger: [], arr: null } : null;
   visaVy(meny, "val");
-  visaChip(meny, chipFranAffisch(el), true);
+  const franAffisch = tmdb ? lageFranAffisch(el) : "";
+  visaChip(meny, chipFranAffisch(franAffisch), franAffisch === "jellyfin", true);
   visaVal(meny, typ, kand);
-  q<HTMLElement>(meny, "[data-snabb-chip]").hidden = !tmdb;
 
   window.getSelection()?.removeAllRanges();
   meny.showModal();
@@ -322,7 +339,7 @@ document.addEventListener("mobil:begaran", (e) => {
   const meny = document.querySelector<HTMLDialogElement>("[data-snabbmeny]");
   if (!meny?.open || !aktuell?.lage?.arr || aktuell.typ !== typ || aktuell.tmdb !== tmdb) return;
   aktuell.lage.arr = { ...aktuell.lage.arr, finns: status.steg !== "ingen", status };
-  visaChip(meny, chipFor(aktuell.lage));
+  visaChip(meny, chipFor(aktuell.lage), iJellyfin(aktuell.lage));
   visaVal(meny, typ, aktuell.lage);
 });
 
