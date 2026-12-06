@@ -265,8 +265,11 @@ const logoUrl = (p: string) => bild(p, p.endsWith(".svg") ? "original" : "w500")
     top: 9%;
     aspect-ratio: 1;
     overflow: hidden;
-    -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 9%, #000 91%, transparent 100%);
-    mask-image: linear-gradient(180deg, transparent 0, #000 9%, #000 91%, transparent 100%);
+    /* Många trailers är i bioformat (2,39:1) med svarta band, som här blir cirka 10 % av
+       rutans höjd upptill och nertill. De döljs helt och bilden tonar in först efter dem,
+       så att alla trailers flyter ihop med affischen på samma sätt. */
+    -webkit-mask-image: linear-gradient(180deg, transparent 0, transparent 11%, #000 25%, #000 75%, transparent 89%);
+    mask-image: linear-gradient(180deg, transparent 0, transparent 11%, #000 25%, #000 75%, transparent 89%);
   }
   .video :global(iframe) {
     position: absolute;
