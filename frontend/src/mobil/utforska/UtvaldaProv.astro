@@ -70,9 +70,16 @@ const logoUrl = (p: string) => bild(p, p.endsWith(".svg") ? "original" : "w500")
               </div>
             )}
             <div class="video" data-video aria-hidden="true"></div>
-            <button type="button" class="ljud" data-ljud aria-label="Slå på ljudet" aria-pressed="false" hidden>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path class="hogtalare" d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" /><path class="av" d="m16 9.5 5 5m0-5-5 5" /><path class="pa" d="M16 9a4.5 4.5 0 0 1 0 6m2.5-8.5a8 8 0 0 1 0 11" /></svg>
-            </button>
+            {k.trailer && (
+              <div class="horn">
+                <button type="button" class="rund" data-helskarm aria-label={`Spela trailern för ${k.titel} i helskärm`}>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" /></svg>
+                </button>
+                <button type="button" class="rund ljud" data-ljud aria-label="Slå på ljudet" aria-pressed="false" hidden>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path class="hogtalare" d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" /><path class="av" d="m16 9.5 5 5m0-5-5 5" /><path class="pa" d="M16 9a4.5 4.5 0 0 1 0 6m2.5-8.5a8 8 0 0 1 0 11" /></svg>
+                </button>
+              </div>
+            )}
             {k.varfor && <p class="varfor">{k.varfor}</p>}
             <div class="skugga">
               <h2 class:list={["serif", { har_logo: k.logo }]}>
@@ -102,6 +109,15 @@ const logoUrl = (p: string) => bild(p, p.endsWith(".svg") ? "original" : "w500")
         );
       })}
     </ul>
+    <dialog class="bio" data-bio aria-label="Trailer">
+      <div class="bio-topp">
+        <p class="bio-namn" data-bio-namn></p>
+        <form method="dialog"><button class="rund" aria-label="Stäng trailern">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+        </button></form>
+      </div>
+      <div class="bio-ruta" data-bio-ruta></div>
+    </dialog>
   </section>
 )}
 
@@ -240,11 +256,15 @@ const logoUrl = (p: string) => bild(p, p.endsWith(".svg") ? "original" : "w500")
     transform: translate(-50%, -50%);
     border: 0;
   }
-  .ljud {
+  .horn {
     position: absolute;
     z-index: 2;
     top: 26px;
     right: 14px;
+    display: flex;
+    gap: 8px;
+  }
+  .rund {
     width: 40px;
     height: 40px;
     display: grid;
@@ -257,10 +277,13 @@ const logoUrl = (p: string) => bild(p, p.endsWith(".svg") ? "original" : "w500")
     backdrop-filter: blur(14px);
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.15);
   }
-  .ljud[hidden] {
+  .rund[hidden] {
     display: none;
   }
-  .ljud svg {
+  .rund:active {
+    transform: scale(0.94);
+  }
+  .rund svg {
     width: 20px;
     height: 20px;
     fill: none;
@@ -295,7 +318,7 @@ const logoUrl = (p: string) => bild(p, p.endsWith(".svg") ? "original" : "w500")
     z-index: 2;
     top: 28px;
     left: 14px;
-    max-width: calc(100% - 84px);
+    max-width: calc(100% - 134px);
     margin: 0;
     padding: 6px 11px;
     border-radius: var(--radie-kapsel);
@@ -393,6 +416,65 @@ const logoUrl = (p: string) => bild(p, p.endsWith(".svg") ? "original" : "w500")
   }
   .staplar span.pa {
     background: var(--text);
+  }
+
+  /* Trailern i helskärm: svart, videon i mitten, roterar man telefonen fyller den skärmen. */
+  .bio {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: #000;
+    color: #fff;
+    opacity: 0;
+    transition: opacity 0.35s ease, overlay 0.35s allow-discrete, display 0.35s allow-discrete;
+  }
+  .bio[open] {
+    display: grid;
+    place-items: center;
+    opacity: 1;
+  }
+  @starting-style {
+    .bio[open] {
+      opacity: 0;
+    }
+  }
+  .bio::backdrop {
+    background: #000;
+  }
+  .bio-topp {
+    position: absolute;
+    z-index: 1;
+    top: 0;
+    left: 0;
+    right: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: calc(var(--sa-top, 0px) + 10px) calc(var(--sa-right, 0px) + 14px) 10px calc(var(--sa-left, 0px) + 18px);
+  }
+  .bio-namn {
+    margin: 0;
+    font-weight: 700;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .bio-ruta {
+    width: min(100vw, calc(100dvh * 16 / 9));
+    aspect-ratio: 16 / 9;
+  }
+  .bio-ruta :global(iframe) {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    background: #000;
   }
 
   @media (prefers-reduced-motion: reduce) {
