@@ -86,15 +86,18 @@ export function langdText(min: number | null | undefined): string {
   return h ? (m ? `${h} h ${m} min` : `${h} h`) : `${m} min`;
 }
 
-export interface Kalla { namn: string; varde: string; etikett: string }
+export interface Kalla { nyckel: "imdb" | "rt" | "publik"; namn: string; varde: string; etikett: string }
 
 /** IMDb och RT som visas på kort och titelsidan (U4, T2). Tomma källor hoppas över. */
 export function kallor(b: { imdb: number | null; rt: number | null; rt_publik: number | null } | null): Kalla[] {
   if (!b) return [];
   const ut: Kalla[] = [];
-  if (b.imdb != null) ut.push({ namn: "IMDb", varde: decimal(b.imdb), etikett: `IMDb ${decimal(b.imdb)} av 10` });
-  if (b.rt != null) ut.push({ namn: "Kritiker", varde: `${Math.round(b.rt)} %`, etikett: `Rotten Tomatoes kritiker ${Math.round(b.rt)} procent` });
-  if (b.rt_publik != null) ut.push({ namn: "Publik", varde: `${Math.round(b.rt_publik)} %`, etikett: `Rotten Tomatoes publik ${Math.round(b.rt_publik)} procent` });
+  if (b.imdb != null) {
+    const v = b.imdb.toFixed(1).replace(".", ",");
+    ut.push({ nyckel: "imdb", namn: "IMDb", varde: v, etikett: `IMDb ${v} av 10` });
+  }
+  if (b.rt != null) ut.push({ nyckel: "rt", namn: "Kritiker", varde: `${Math.round(b.rt)} %`, etikett: `Rotten Tomatoes kritiker ${Math.round(b.rt)} procent` });
+  if (b.rt_publik != null) ut.push({ nyckel: "publik", namn: "Publik", varde: `${Math.round(b.rt_publik)} %`, etikett: `Rotten Tomatoes publik ${Math.round(b.rt_publik)} procent` });
   return ut;
 }
 

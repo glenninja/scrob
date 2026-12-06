@@ -57,12 +57,46 @@ async def radarr_slappt(url: str, token: str, start: datetime, slut: datetime) -
     return await _hamta(f"radarr-kal|{bas}|{start:%Y%m%d%H}", f"{bas}/api/v3/calendar", {"X-Api-Key": token}, params)
 
 
-async def ko(url: str, token: str, falt: str) -> set[int]:
-    """Id:n (episodeId eller movieId) som laddas ner just nu."""
+async def ko_poster(url: str, token: str) -> list[dict]:
+    """Nedladdningskön i Sonarr eller Radarr, med serie respektive film (för TMDB-id)."""
     bas = url.rstrip("/")
-    data = await _hamta(f"ko|{bas}", f"{bas}/api/v3/queue", {"X-Api-Key": token}, {"pageSize": 500})
-    poster = (data or {}).get("records", []) if isinstance(data, dict) else []
-    return {p[falt] for p in poster if isinstance(p.get(falt), int)}
+    params = {"pageSize": 500, "includeSeries": "true", "includeMovie": "true"}
+    data = await _hamta(f"ko|{bas}", f"{bas}/api/v3/queue", {"X-Api-Key": token}, params)
+    return [p for p in ((data or {}).get("records") or [])] if isinstance(data, dict) else []
+
+
+def _storlek(p: dict) -> tuple[float, float]:
+    return float(p.get("size") or 0), float(p.get("sizeleft") or 0)
+
+
+async def ko(url: str, token: str, falt: str) -> dict[int, tuple[float, float]]:
+    """Det som laddas ner just nu: id (episodeId eller movieId) -> (storlek, kvar)."""
+    ut: dict[int, tuple[float, float]] = {}
+    for p in await ko_poster(url, token):
+        if isinstance(p.get(falt), int):
+            s, k = ut.get(p[falt], (0.0, 0.0))
+            ps, pk = _storlek(p)
+            ut[p[falt]] = (s + ps, k + pk)
+    return ut
+
+
+def ko_per_tmdb(poster: list[dict], nyckel: str) -> dict[int, tuple[float, float]]:
+    """Kön summerad per TMDB-id; nyckel är "series" (Sonarr) eller "movie" (Radarr)."""
+    ut: dict[int, tuple[float, float]] = {}
+    for p in poster:
+        tmdb = (p.get(nyckel) or {}).get("tmdbId")
+        if isinstance(tmdb, int) and tmdb:
+            s, k = ut.get(tmdb, (0.0, 0.0))
+            ps, pk = _storlek(p)
+            ut[tmdb] = (s + ps, k + pk)
+    return ut
+
+
+def procent(storlek: float, kvar: float) -> int | None:
+    """Hur mycket som är nedladdat, 0–100, eller None när storleken inte är känd."""
+    if storlek <= 0:
+        return None
+    return max(0, min(100, int((storlek - kvar) * 100 / storlek)))
 
 
 async def jellyfin_paborjade(url: str, token: str, anvandare: str) -> Optional[list[dict]]:

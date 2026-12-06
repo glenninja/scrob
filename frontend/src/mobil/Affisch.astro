@@ -14,7 +14,7 @@ interface Props {
 }
 const { kort, bredd = 112, fyll = false } = Astro.props;
 const src = bild(kort.affisch, bredd > 150 ? "w500" : "w342");
-const status = statusText(kort.status);
+const status = kort.status === "hamtas" && kort.procent != null ? `Hämtas, ${kort.procent} %` : statusText(kort.status);
 const etikett = [kort.titel, kort.ar, status, kort.att_se ? "i Att se" : ""].filter(Boolean).join(", ");
 ---
 <a
@@ -29,7 +29,7 @@ const etikett = [kort.titel, kort.ar, status, kort.att_se ? "i Att se" : ""].fil
   ) : (
     <span class="utan serif">{kort.titel}</span>
   )}
-  {kort.status && <LageIkon lage={kort.status} />}
+  {kort.status && <LageIkon lage={kort.status} procent={kort.procent} />}
 </a>
 
 <style>

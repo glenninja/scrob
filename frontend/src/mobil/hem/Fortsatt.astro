@@ -23,7 +23,7 @@ function info(r: Fortsatt) {
     kvar: film ? (r.kvar_min ? `${langdText(r.kvar_min)} kvar` : "") : kvarText(r.avsnitt ?? null, r.antal_i_sasong ?? null),
     andel,
     visaForlopp: film ? (r.procent ?? 0) > 0 : !!r.antal_i_sasong,
-    leverans: r.status ? LEVERANS[r.status] : "",
+    leverans: r.status === "laddas" && r.ladd_procent != null ? `Laddas ner ${r.ladd_procent} %` : r.status ? LEVERANS[r.status] : "",
   };
 }
 const f = forsta ? info(forsta) : null;
@@ -42,7 +42,7 @@ const storBild = forsta ? bild(forsta.typ === "film" ? forsta.bakgrund : (forsta
     <span class="stor-bild">
       {storBild && <img src={storBild} alt="" decoding="async" fetchpriority="high" />}
       {forsta.ny && <span class="ny-prick" />}
-      {forsta.status === "laddas" && <LageIkon lage="hamtas" />}
+      {forsta.status === "laddas" && <LageIkon lage="hamtas" procent={forsta.ladd_procent} />}
       {forsta.status === "saknas" && <LageIkon lage="saknas" />}
     </span>
     <span class="stor-text">

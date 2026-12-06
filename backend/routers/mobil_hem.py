@@ -20,13 +20,14 @@ så att inga egna migrationer behövs. Själva betyget sätts med POST /ratings.
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import desc, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from sqlalchemy.orm.attributes import flag_modified
 
+from core.mobil_kallor import procent
 from core.native_watchlist import get_watchlist
 from core.rewatch import capped_season_episode_counts
 from core.timeutil import utcnow
@@ -164,7 +165,15 @@ def _ar_ny(tid: datetime | None, jamfor: datetime | None) -> bool:
     return bool(tid and jamfor and tid > jamfor)
 
 
-def nytt_fran_sonarr(avsnitt: list[dict], laddas: set[int], sedda: set[tuple], jamfor: datetime | None) -> list[dict]:
+def _i_ko(laddas, id_) -> tuple[float, float] | None:
+    """(storlek, kvar) ur kön. laddas är en dict från mobil_kallor.ko, eller en
+    mängd id:n när storleken inte är känd."""
+    if isinstance(laddas, dict):
+        return laddas.get(id_)
+    return (0.0, 0.0) if id_ in laddas else None
+
+
+def nytt_fran_sonarr(avsnitt: list[dict], laddas, sedda: set[tuple], jamfor: datetime | None) -> list[dict]:
     """Sända avsnitt av bevakade serier, ihopslagna per serie.
 
     sedda innehåller ("tmdb", id, säsong, avsnitt) och ("tvdb", id, säsong, avsnitt).
@@ -185,25 +194,30 @@ def nytt_fran_sonarr(avsnitt: list[dict], laddas: set[int], sedda: set[tuple], j
             kort = per_serie[nyckel] = {
                 "typ": "serie", "tmdb_id": tmdb, "tvdb_id": tvdb, "titel": serie.get("title") or "",
                 "affisch": _poster_url(serie.get("images")), "sasong": s, "avsnitt": a, "antal": 0,
-                "tid": tid, "ny": False, "_fil": False, "_laddas": False,
+                "tid": tid, "ny": False, "_fil": False, "_laddas": False, "_storlek": 0.0, "_kvar": 0.0,
             }
         kort["antal"] += 1
         if tid and (kort["tid"] is None or tid > kort["tid"]):
             kort["tid"] = tid
         kort["ny"] = kort["ny"] or _ar_ny(tid, jamfor)
         kort["_fil"] = kort["_fil"] or bool(e.get("hasFile"))
-        kort["_laddas"] = kort["_laddas"] or e.get("id") in laddas
+        ko = _i_ko(laddas, e.get("id"))
+        if ko is not None:
+            kort["_laddas"] = True
+            kort["_storlek"] += ko[0]
+            kort["_kvar"] += ko[1]
     ut = []
     for k in per_serie.values():
-        fil, laddar = k.pop("_fil"), k.pop("_laddas")
+        fil, laddar, storlek, kvar = k.pop("_fil"), k.pop("_laddas"), k.pop("_storlek"), k.pop("_kvar")
         k["status"] = "jellyfin" if fil else ("laddas" if laddar else "saknas")
+        k["procent"] = procent(storlek, kvar) if k["status"] == "laddas" else None
         k["text"] = f"{k['antal']} nya avsnitt" if k["antal"] > 1 else f"Säsong {k['sasong']}, avsnitt {k['avsnitt']}"
         ut.append(k)
     return ut
 
 
 def nytt_fran_radarr(
-    filmer: list[dict], laddas: set[int], sedda: set[int], jamfor: datetime | None, start: datetime, nu: datetime,
+    filmer: list[dict], laddas, sedda: set[int], jamfor: datetime | None, start: datetime, nu: datetime,
 ) -> list[dict]:
     """Bevakade filmer som släppts digitalt eller på skiva mellan start och nu."""
     ut = []
@@ -215,10 +229,12 @@ def nytt_fran_radarr(
         if not datum:
             continue
         tid = min(datum)
-        status = "jellyfin" if f.get("hasFile") else ("laddas" if f.get("id") in laddas else "saknas")
+        ko = _i_ko(laddas, f.get("id"))
+        status = "jellyfin" if f.get("hasFile") else ("laddas" if ko is not None else "saknas")
         ut.append({
             "typ": "film", "tmdb_id": tmdb, "tvdb_id": None, "titel": f.get("title") or "",
             "affisch": _poster_url(f.get("images")), "tid": tid, "ny": _ar_ny(tid, jamfor), "status": status,
+            "procent": procent(*ko) if status == "laddas" and ko else None,
             "text": f"Film från {f['year']}" if f.get("year") else "Film",
         })
     return ut
@@ -764,6 +780,7 @@ def _sla_ihop(fortsatt: list[dict], nytt: list[dict], redo: list[dict]) -> tuple
             if f["typ"] == "serie" and n["typ"] == "serie" and n["tmdb_id"] and n["tmdb_id"] == f["tmdb_id"]:
                 f["ny"] = n["ny"]
                 f["status"] = n["status"]
+                f["ladd_procent"] = n.get("procent")
     nytt = [n for n in nytt if (n["typ"], n["tmdb_id"]) not in i_fortsatt]
     upptagna = i_fortsatt | {(n["typ"], n["tmdb_id"]) for n in nytt}
     redo = [r for r in redo if (r["typ"], r["tmdb_id"]) not in upptagna]
@@ -772,9 +789,12 @@ def _sla_ihop(fortsatt: list[dict], nytt: list[dict], redo: list[dict]) -> tuple
 
 @router.get("/hem")
 async def hem(
+    bakgrund: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user_or_api_key),
 ):
+    from routers.mobil_attse import schemalagg
+    schemalagg(bakgrund, current_user.id)
     nu = utcnow()
     idag = datetime.now(ZoneInfo("Europe/Stockholm")).date()
     settings = await _settings(db, current_user.id)

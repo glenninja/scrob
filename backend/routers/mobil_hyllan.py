@@ -17,7 +17,7 @@ import re
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -143,9 +143,12 @@ def bara_sett(p: dict) -> bool:
 
 @router.get("/hyllan")
 async def hyllan(
+    bakgrund: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user_or_api_key),
 ):
+    from routers.mobil_attse import schemalagg
+    schemalagg(bakgrund, current_user.id)
     titlar = [p for p in await _poster(db, current_user.id) if pa_hyllan(p)]
     return {"titlar": titlar}
 

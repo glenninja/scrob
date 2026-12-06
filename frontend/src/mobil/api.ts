@@ -29,6 +29,8 @@ export interface Fortsatt {
   senast: string | null;
   ny?: boolean;
   status?: Leverans;
+  /** Hur mycket som laddats ner (0–100) när status är "laddas". */
+  ladd_procent?: number | null;
   // serie
   show_id?: number;
   show_tmdb_id?: number | null;
@@ -65,6 +67,8 @@ export interface Nytt {
   affisch: string | null;
   text: string;
   status: Leverans;
+  /** Hur mycket som laddats ner (0–100) när status är "laddas". */
+  procent?: number | null;
   ny: boolean;
   datum: string | null;
 }
@@ -115,6 +119,8 @@ export interface Kort {
   oversikt?: string;
   varfor?: string;
   status: Status;
+  /** Hur mycket som laddats ner (0–100) när status är "hamtas". */
+  procent?: number | null;
   att_se: boolean;
   sett: boolean;
   mitt_betyg: number | null;
