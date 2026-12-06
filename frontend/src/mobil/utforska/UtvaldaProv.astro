@@ -243,7 +243,8 @@ const logoUrl = (p: string) => bild(p, p.endsWith(".svg") ? "original" : "w500")
     to { transform: translateX(-7%); }
   }
 
-  /* Trailern: fyller kortet och tonar fram först när den faktiskt spelar. */
+  /* Trailern: en kvadrat i kortets övre del, så att mer av den 16:9-breda bilden syns.
+     Över och under den suddas affischen ut. Tonar fram först när trailern faktiskt spelar. */
   .video {
     position: absolute;
     inset: 0;
@@ -251,17 +252,29 @@ const logoUrl = (p: string) => bild(p, p.endsWith(".svg") ? "original" : "w500")
     opacity: 0;
     transition: opacity 1.2s ease;
     pointer-events: none;
+    -webkit-backdrop-filter: blur(28px) brightness(0.55) saturate(1.3);
+    backdrop-filter: blur(28px) brightness(0.55) saturate(1.3);
   }
   .video.spelar {
     opacity: 1;
+  }
+  .video :global(.trailer-ruta) {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 9%;
+    aspect-ratio: 1;
+    overflow: hidden;
+    -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 9%, #000 91%, transparent 100%);
+    mask-image: linear-gradient(180deg, transparent 0, #000 9%, #000 91%, transparent 100%);
   }
   .video :global(iframe) {
     position: absolute;
     top: 50%;
     left: 50%;
-    /* Täck kortet med 16:9 och beskär lite extra så att YouTubes kanter inte syns. */
-    height: 118%;
-    width: calc(118% * 16 / 9 * var(--hojd-bredd, 1.4));
+    /* Kvadratens höjd med 16:9-bredd, och lite extra så att YouTubes kanter inte syns. */
+    height: 108%;
+    width: calc(108% * 16 / 9);
     transform: translate(-50%, -50%);
     border: 0;
   }
