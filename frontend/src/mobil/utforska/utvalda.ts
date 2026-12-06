@@ -1,6 +1,9 @@
 // Scrob Mobil – Utvalt i Utforska (Utvalda.astro): vilket kort som visas, sidans
 // färger och den ljudlösa trailern som tonar fram när man stannar på ett kort.
-const VANTA_MS = 2500; // så länge man ska ha stannat på ett kort innan trailern startar
+const VANTA_MS = 1500; // så länge man ska ha stannat på ett kort innan trailern laddas
+// YouTubes mobilspelare visar en pausknapp de första sekunderna. Trailern spelar dold så
+// länge och tonar fram först när knappen försvunnit.
+const DOLD_MS = 3200;
 const GE_UPP_MS = 9000; // spelar den inte inom så här lång tid (till exempel strömsparläge) tas den bort
 const rorelseAv = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -12,6 +15,7 @@ function initProv(sektion: HTMLElement): void {
   let aktiv = 0;
   let timer = 0;
   let geUpp = 0;
+  let visas = 0;
   let synlig = true;
   const slut = new AbortController();
   const signal = slut.signal;
@@ -19,6 +23,7 @@ function initProv(sektion: HTMLElement): void {
   function stoppaTrailer(): void {
     clearTimeout(timer);
     clearTimeout(geUpp);
+    clearTimeout(visas);
     for (const k of kort) {
       const v = k.querySelector<HTMLElement>("[data-video]");
       if (v?.firstChild) {
@@ -57,6 +62,7 @@ function initProv(sektion: HTMLElement): void {
     const ruta = document.createElement("div");
     ruta.className = "trailer-ruta";
     ruta.append(iframe);
+    delete v.dataset.startad;
     v.replaceChildren(ruta);
     geUpp = window.setTimeout(() => {
       if (!v.classList.contains("spelar")) stoppaTrailer();
@@ -110,6 +116,7 @@ function initProv(sektion: HTMLElement): void {
       svep = true;
       clearTimeout(timer);
       clearTimeout(geUpp);
+      clearTimeout(visas);
       for (const v of sektion.querySelectorAll<HTMLElement>("[data-video].spelar")) v.classList.remove("spelar");
     }
     cancelAnimationFrame(ram);
@@ -136,10 +143,15 @@ function initProv(sektion: HTMLElement): void {
       stoppaTrailer();
       return;
     }
-    if (lage !== 1 || v.classList.contains("spelar")) return;
+    if (lage !== 1 || v.dataset.startad) return;
+    v.dataset.startad = "1";
     clearTimeout(geUpp);
-    v.classList.add("spelar");
-    kort[aktiv].querySelector<HTMLElement>("[data-ljud]")!.hidden = false;
+    const k = kort[aktiv];
+    visas = window.setTimeout(() => {
+      if (!iframe.isConnected) return;
+      v.classList.add("spelar");
+      k.querySelector<HTMLElement>("[data-ljud]")!.hidden = false;
+    }, DOLD_MS);
   }, { signal });
 
   function satt(ljud: HTMLButtonElement, pa: boolean): void {
@@ -222,6 +234,15 @@ function initProv(sektion: HTMLElement): void {
 // sken (bilden kommer via vår egen proxy, så den går att läsa i en canvas).
 function kollaLogo(img: HTMLImageElement): void {
   const reserv = () => {
+    // Först originalet (för SVG-logotyper som hämtades som PNG), sedan titeln som text.
+    const annan = img.dataset.reserv;
+    if (annan) {
+      delete img.dataset.reserv;
+      img.addEventListener("error", reserv, { once: true });
+      img.addEventListener("load", mat, { once: true });
+      img.src = annan;
+      return;
+    }
     const h2 = img.closest("h2");
     img.closest("a")?.querySelector<HTMLElement>(".titeltext")?.removeAttribute("hidden");
     h2?.classList.remove("har_logo");
@@ -245,8 +266,12 @@ function kollaLogo(img: HTMLImageElement): void {
         summa += 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2];
         antal++;
       }
-      if (antal && summa / antal / 255 < 0.3) img.classList.add("mork");
-    } catch { /* bilden gick inte att läsa; lämna den som den är */ }
+      // Mörk, eller så tunn att nästan inget syns i den lilla kopian: ge den ett ljust sken.
+      if (!antal || summa / antal / 255 < 0.3) img.classList.add("mork");
+    } catch {
+      // Bilden gick inte att läsa (Safari och SVG): ge den skenet för säkerhets skull.
+      img.classList.add("mork");
+    }
   };
   img.addEventListener("error", reserv, { once: true });
   if (img.complete) mat(); else img.addEventListener("load", mat, { once: true });
