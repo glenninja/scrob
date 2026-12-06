@@ -357,6 +357,8 @@ document.addEventListener("pointerdown", (e) => {
   start = { x: e.clientX, y: e.clientY };
   timer = window.setTimeout(() => {
     utlost = true;
+    // En sida kan ta över långtrycket (Utvalt i prov-läget spelar trailern i helskärm).
+    if (!document.dispatchEvent(new CustomEvent("mobil:langtryck", { cancelable: true, detail: { el } }))) return;
     oppna(el);
   }, VANTA_MS);
 });

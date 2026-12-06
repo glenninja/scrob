@@ -37,7 +37,7 @@ function initProv(sektion: HTMLElement): void {
   function startaTrailer(k: HTMLElement): void {
     const nyckel = k.dataset.trailer;
     const v = k.querySelector<HTMLElement>("[data-video]");
-    if (!nyckel || !v || rorelseAv() || !synlig || document.hidden) return;
+    if (!nyckel || !v || rorelseAv() || !synlig || document.hidden || bio.open) return;
     v.style.setProperty("--hojd-bredd", String(k.clientHeight / Math.max(1, k.clientWidth)));
     const q = new URLSearchParams({
       autoplay: "1", mute: "1", controls: "0", playsinline: "1", loop: "1", playlist: nyckel,
@@ -99,7 +99,45 @@ function initProv(sektion: HTMLElement): void {
     }
   }, { signal });
 
+  // Trailern i helskärm: knappen bredvid högtalaren eller ett långtryck på kortet.
+  const bio = sektion.querySelector<HTMLDialogElement>("[data-bio]")!;
+  function oppnaBio(k: HTMLElement, medLjud: boolean): void {
+    const nyckel = k.dataset.trailer;
+    if (!nyckel) return;
+    stoppaTrailer();
+    clearTimeout(stilla);
+    const q = new URLSearchParams({
+      autoplay: "1", mute: medLjud ? "0" : "1", controls: "1", playsinline: "1", rel: "0",
+      modestbranding: "1", iv_load_policy: "3", enablejsapi: "1", origin: location.origin,
+    });
+    const iframe = document.createElement("iframe");
+    iframe.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(nyckel)}?${q}`;
+    iframe.title = "Trailer";
+    iframe.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
+    iframe.allowFullscreen = true;
+    bio.querySelector("[data-bio-ruta]")!.replaceChildren(iframe);
+    bio.querySelector("[data-bio-namn]")!.textContent = k.querySelector("h2")?.textContent?.trim() || k.querySelector<HTMLImageElement>(".logo")?.alt || "";
+    bio.showModal();
+  }
+  bio.addEventListener("close", () => {
+    bio.querySelector("[data-bio-ruta]")!.replaceChildren();
+    planera();
+  }, { signal });
+  document.addEventListener("mobil:langtryck", (e) => {
+    const k = ((e as CustomEvent).detail.el as HTMLElement).closest<HTMLElement>(".kort[data-trailer]");
+    if (!k || !spar.contains(k)) return;
+    e.preventDefault();
+    oppnaBio(k, false);
+  }, { signal });
+
   spar.addEventListener("click", (e) => {
+    const helskarm = (e.target as Element).closest<HTMLElement>("[data-helskarm]");
+    if (helskarm) {
+      e.preventDefault();
+      e.stopPropagation();
+      oppnaBio(helskarm.closest<HTMLElement>(".kort")!, true);
+      return;
+    }
     const ljud = (e.target as Element).closest<HTMLButtonElement>("[data-ljud]");
     if (!ljud) return;
     e.preventDefault();
