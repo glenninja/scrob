@@ -83,7 +83,9 @@ function avbryt(): void {
 }
 
 document.addEventListener("pointerdown", (e) => {
-  const el = (e.target as Element).closest<HTMLElement>("[data-snabb]");
+  // Titeln och betygen under en affisch (data-snabb-yta) hör till affischen.
+  const mal = e.target as Element;
+  const el = mal.closest<HTMLElement>("[data-snabb]") ?? mal.closest("[data-snabb-yta]")?.querySelector<HTMLElement>("[data-snabb]") ?? null;
   utlost = false;
   if (!el || (e.pointerType === "mouse" && e.button !== 0)) return;
   start = { x: e.clientX, y: e.clientY };
@@ -102,11 +104,12 @@ document.addEventListener("pointerup", () => {
 });
 document.addEventListener("pointercancel", avbryt);
 // Safaris egen meny och textmarkering ska inte starta på en affisch.
-const iAffisch = (e: Event) => e.target instanceof Element && !!e.target.closest("[data-snabb]");
+const iAffisch = (e: Event) => e.target instanceof Element && !!e.target.closest("[data-snabb], [data-snabb-yta]");
 document.addEventListener("contextmenu", (e) => { if (iAffisch(e)) e.preventDefault(); });
+// Markering stoppas utanför fält (tema.css gör samma sak för Safari).
 document.addEventListener("selectstart", (e) => {
   const mal = e.target instanceof Node ? (e.target instanceof Element ? e.target : e.target.parentElement) : null;
-  if (mal?.closest("[data-snabb]")) e.preventDefault();
+  if (!mal?.closest("input, textarea, [contenteditable='true']")) e.preventDefault();
 });
 document.addEventListener("scroll", avbryt, { passive: true, capture: true });
 // Klicket som kommer när fingret släpps efter ett långtryck ska varken öppna
@@ -118,9 +121,6 @@ document.addEventListener("click", (e) => {
     sluktTill = 0;
   }
 }, true);
-document.addEventListener("contextmenu", (e) => {
-  if ((e.target as Element).closest("[data-snabb]")) e.preventDefault();
-});
 
 // Menyn stängs när man valt något i den; betyg- och Att se-klienterna gör resten.
 document.addEventListener("click", (e) => {
