@@ -1,12 +1,8 @@
-// Scrob Mobil – förhandsvisningen av Utvalt (UtvaldaProv.astro): vilket kort som visas, sidans
+// Scrob Mobil – Utvalt i Utforska (Utvalda.astro): vilket kort som visas, sidans
 // färger och den ljudlösa trailern som tonar fram när man stannar på ett kort.
 const VANTA_MS = 2500; // så länge man ska ha stannat på ett kort innan trailern startar
 const GE_UPP_MS = 9000; // spelar den inte inom så här lång tid (till exempel strömsparläge) tas den bort
 const rorelseAv = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
-// Har man slagit på ljudet får nästa trailer också ljud (om Safari tillåter det).
-const LJUD_NYCKEL = "mobil_trailer_ljud";
-const villHaLjud = () => { try { return localStorage.getItem(LJUD_NYCKEL) === "1"; } catch { return false; } };
-const sparaLjud = (pa: boolean) => { try { if (pa) localStorage.setItem(LJUD_NYCKEL, "1"); else localStorage.removeItem(LJUD_NYCKEL); } catch { /* privat läge */ } };
 
 function initProv(sektion: HTMLElement): void {
   const spar = sektion.querySelector<HTMLElement>("[data-utvalda]")!;
@@ -17,15 +13,12 @@ function initProv(sektion: HTMLElement): void {
   let timer = 0;
   let geUpp = 0;
   let synlig = true;
-  let lage = -1; // YouTube-spelarens läge: 1 spelar, 2 pausad
-  let ljudForsok = 0;
   const slut = new AbortController();
   const signal = slut.signal;
 
   function stoppaTrailer(): void {
     clearTimeout(timer);
     clearTimeout(geUpp);
-    clearTimeout(ljudForsok);
     for (const k of kort) {
       const v = k.querySelector<HTMLElement>("[data-video]");
       if (v?.firstChild) {
@@ -46,7 +39,8 @@ function initProv(sektion: HTMLElement): void {
     const v = k.querySelector<HTMLElement>("[data-video]");
     if (!nyckel || !v || rorelseAv() || !synlig || document.hidden || bio.open) return;
     const q = new URLSearchParams({
-      autoplay: "1", mute: "1", controls: "0", playsinline: "1", loop: "1", playlist: nyckel,
+      // Ingen loop/playlist: då visar YouTubes mobilspelare knappar för föregående och nästa.
+      autoplay: "1", mute: "1", controls: "0", playsinline: "1",
       rel: "0", iv_load_policy: "3", disablekb: "1", fs: "0", modestbranding: "1",
       enablejsapi: "1", origin: location.origin, start: "4",
     });
@@ -63,7 +57,6 @@ function initProv(sektion: HTMLElement): void {
     const ruta = document.createElement("div");
     ruta.className = "trailer-ruta";
     ruta.append(iframe);
-    lage = -1;
     v.replaceChildren(ruta);
     geUpp = window.setTimeout(() => {
       if (!v.classList.contains("spelar")) stoppaTrailer();
@@ -136,33 +129,19 @@ function initProv(sektion: HTMLElement): void {
     const iframe = kort[aktiv]?.querySelector("iframe");
     if (!iframe || e.source !== iframe.contentWindow) return;
     if (d.event !== "infoDelivery" || typeof d.info?.playerState !== "number") return;
-    lage = d.info.playerState;
-    if (lage !== 1) return;
     const v = iframe.closest<HTMLElement>("[data-video]")!;
-    if (v.classList.contains("spelar")) return;
+    const lage = d.info.playerState;
+    if (lage === 0) {
+      // Trailern är slut: tona tillbaka till affischen.
+      stoppaTrailer();
+      return;
+    }
+    if (lage !== 1 || v.classList.contains("spelar")) return;
     clearTimeout(geUpp);
     v.classList.add("spelar");
-    const ljud = kort[aktiv].querySelector<HTMLButtonElement>("[data-ljud]")!;
-    ljud.hidden = false;
-    if (villHaLjud()) provaLjud(iframe, ljud);
+    kort[aktiv].querySelector<HTMLElement>("[data-ljud]")!.hidden = false;
   }, { signal });
 
-  // Försök slå på ljudet utan tryck. Safari kan pausa videon då; spelar den inte en
-  // stund senare går den tillbaka till ljudlöst (valet sparas, nästa trailer försöker igen).
-  function kommando(iframe: HTMLIFrameElement, func: string): void {
-    iframe.contentWindow?.postMessage(JSON.stringify({ event: "command", func, args: [] }), "*");
-  }
-  function provaLjud(iframe: HTMLIFrameElement, ljud: HTMLButtonElement): void {
-    kommando(iframe, "unMute");
-    satt(ljud, true);
-    clearTimeout(ljudForsok);
-    ljudForsok = window.setTimeout(() => {
-      if (!iframe.isConnected || lage === 1) return;
-      kommando(iframe, "mute");
-      kommando(iframe, "playVideo");
-      satt(ljud, false);
-    }, 1200);
-  }
   function satt(ljud: HTMLButtonElement, pa: boolean): void {
     ljud.setAttribute("aria-pressed", String(pa));
     ljud.setAttribute("aria-label", pa ? "Stäng av ljudet" : "Slå på ljudet");
@@ -220,10 +199,8 @@ function initProv(sektion: HTMLElement): void {
     e.stopPropagation();
     const iframe = ljud.closest(".kort")?.querySelector("iframe");
     const pa = ljud.getAttribute("aria-pressed") !== "true";
-    clearTimeout(ljudForsok);
-    if (iframe) kommando(iframe, pa ? "unMute" : "mute");
+    iframe?.contentWindow?.postMessage(JSON.stringify({ event: "command", func: pa ? "unMute" : "mute", args: [] }), "*");
     satt(ljud, pa);
-    sparaLjud(pa);
   }, true);
 
   // Ingen trailer när kortet är utanför skärmen eller appen ligger i bakgrunden.
@@ -241,8 +218,43 @@ function initProv(sektion: HTMLElement): void {
   }, { once: true, signal });
 }
 
+// Logotypen: går den inte att ladda visas titeln som text, och är den mörk får den ett ljust
+// sken (bilden kommer via vår egen proxy, så den går att läsa i en canvas).
+function kollaLogo(img: HTMLImageElement): void {
+  const reserv = () => {
+    const h2 = img.closest("h2");
+    img.closest("a")?.querySelector<HTMLElement>(".titeltext")?.removeAttribute("hidden");
+    h2?.classList.remove("har_logo");
+    img.remove();
+  };
+  const mat = () => {
+    if (!img.naturalWidth) return reserv();
+    try {
+      const b = 48;
+      const h = Math.max(1, Math.round((b * img.naturalHeight) / img.naturalWidth));
+      const c = document.createElement("canvas");
+      c.width = b;
+      c.height = h;
+      const ctx = c.getContext("2d", { willReadFrequently: true })!;
+      ctx.drawImage(img, 0, 0, b, h);
+      const px = ctx.getImageData(0, 0, b, h).data;
+      let summa = 0;
+      let antal = 0;
+      for (let i = 0; i < px.length; i += 4) {
+        if (px[i + 3] < 128) continue;
+        summa += 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2];
+        antal++;
+      }
+      if (antal && summa / antal / 255 < 0.3) img.classList.add("mork");
+    } catch { /* bilden gick inte att läsa; lämna den som den är */ }
+  };
+  img.addEventListener("error", reserv, { once: true });
+  if (img.complete) mat(); else img.addEventListener("load", mat, { once: true });
+}
+
 document.addEventListener("astro:page-load", () => {
-  const sektion = document.querySelector<HTMLElement>("[data-utvalda-prov]");
+  for (const img of document.querySelectorAll<HTMLImageElement>("[data-utvalda-sektion] img[data-logo]")) kollaLogo(img);
+  const sektion = document.querySelector<HTMLElement>("[data-utvalda-sektion]");
   if (sektion && !sektion.dataset.init) {
     sektion.dataset.init = "1";
     initProv(sektion);
