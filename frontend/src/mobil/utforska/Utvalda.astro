@@ -54,6 +54,12 @@ function lankMedVarfor(k: Kort): string | undefined {
 }
 ---
 {kort.length > 0 && (
+  <>
+  {/* Trailerspelaren laddas snabbare om anslutningarna redan är öppna. */}
+  <link rel="preconnect" href="https://www.youtube-nocookie.com" />
+  <link rel="preconnect" href="https://www.youtube.com" />
+  <link rel="preconnect" href="https://i.ytimg.com" />
+  <link rel="preconnect" href="https://www.google.com" />
   <section class="utvalda" aria-roledescription="karusell" aria-label="Utvalt" data-utvalda-sektion>
     <div class="ambient" aria-hidden="true">
       {kort.map((k, i) => {
@@ -144,6 +150,7 @@ function lankMedVarfor(k: Kort): string | undefined {
       <div class="bio-ruta" data-bio-ruta></div>
     </dialog>
   </section>
+  </>
 )}
 
 <style>
