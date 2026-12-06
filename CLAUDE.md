@@ -8,7 +8,7 @@ The owner is Jacob (GitHub: glenninja). Write to him in Swedish.
 - `main` mirrors upstream ellite/scrob and has no commits of our own. All of our own work goes on **`glenn`** (never name a branch "ahlin").
 - Commit as `glenninja <glenninja@users.noreply.github.com>`, for example:
   `git -c user.name="glenninja" -c user.email="glenninja@users.noreply.github.com" commit ...`
-- Before every push, `npm run build` and `npm test` must pass in `frontend/` (60 tests today).
+- Before every push, `npm run build` and `npm test` must pass in `frontend/` (65 tests today).
 - Add no Alembic migrations of our own, because they would conflict with upstream's chain. Store settings in `user_settings.preferences` (JSONB, which upstream does not use) instead.
 
 ## Stack
@@ -36,7 +36,7 @@ Hooks in upstream files:
 - `MediaCard.astro`: `<RatingFoot item={item} />`
 - `settings.astro`: `<GlennFootSettings />`
 - `movies.astro` and `shows.astro`: `<ActiveFilterChips />`
-- `history.astro`: `.glenn-history-layout` plus `<HistorySidebar />`
+- `HistoryView.astro` (used by /history and the scoped show/season/list history pages): `.glenn-history-layout` plus `<HistorySidebar />`, the panel only on unscoped /history
 - `media/[type]/[id].astro`, `show/[id].astro`, `show/tvdb/[id].astro`: `<RatingTiles />`
 - `backend/main.py`: `include_router(glenn_ratings.router, prefix="/glenn-ratings")`
 
