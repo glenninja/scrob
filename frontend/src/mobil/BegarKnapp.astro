@@ -12,9 +12,11 @@ interface Props {
   variant?: "fylld" | "liten";
   /** Etikett när inget är begärt, t.ex. "Begär säsonger". */
   tom?: string;
+  /** Etikett när det är begärt och väntar på release (standard "Väntar på release"). */
+  vantar?: string;
   class?: string;
 }
-const { typ, tmdbId, namn, status, variant = "fylld", tom = "Begär", class: klass } = Astro.props;
+const { typ, tmdbId, namn, status, variant = "fylld", tom = "Begär", vantar, class: klass } = Astro.props;
 const etikett = status === "begard" ? "Begärd" : status === "hamtas" ? "Hämtas" : tom;
 ---
 <button
@@ -25,6 +27,7 @@ const etikett = status === "begard" ? "Begärd" : status === "hamtas" ? "Hämtas
   data-tmdb={tmdbId}
   data-namn={namn}
   data-tom={tom}
+  data-vantar={vantar}
   data-steg={status === "begard" ? "begard" : status === "hamtas" ? "hamtas" : "ingen"}
   aria-haspopup="dialog"
 >

@@ -26,6 +26,8 @@ try {
 }
 
 const film = typ === "film";
+// Varför titeln var utvald i Utforska (skickas med från Utvalt).
+const varfor = Astro.url.searchParams.get("varfor")?.slice(0, 120) || null;
 const gammalLank = film ? `/media/movie/${id}` : `/show/${id}`;
 let meta: string[] = [];
 let sedd = false;
@@ -94,6 +96,7 @@ const folk = t
         <Kallor betyg={t.betyg} storlek="stor" />
       </div>
 
+      {varfor && <p class="varfor">Utvald i Utforska: {varfor.replace(/^./, (c) => c.toLowerCase())}</p>}
       {t.tagline && <p class="tagline serif">{t.tagline}</p>}
       {t.oversikt && <p class="oversikt">{t.oversikt}</p>}
 
@@ -233,6 +236,12 @@ const folk = t
   }
   .kallrad {
     margin-top: 18px;
+  }
+  .varfor {
+    margin: 18px 0 0;
+    font-size: var(--t-fot);
+    font-weight: 600;
+    color: var(--text-2);
   }
   .tagline {
     margin: 22px 0 0;

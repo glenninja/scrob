@@ -10,6 +10,7 @@
 import type { Kort } from "../api";
 import { bild, snabbData, titelLank } from "../api";
 import Kallor from "../Kallor.astro";
+import { datumText } from "../format";
 import AttSeKnapp from "../AttSeKnapp.astro";
 import BegarKnapp from "../BegarKnapp.astro";
 
@@ -31,6 +32,23 @@ function bilder(k: Kort): { src: string | null; srcset?: string; staende: boolea
   return { src: null, staende: true };
 }
 const logoUrl = (p: string) => bild(p, p.endsWith(".svg") ? "original" : "w500");
+
+// Kommande titlar: premiären står på betygsraden ("Premiär 16 dec · om 10 dagar").
+const idag = new Date();
+const idagIso = `${idag.getFullYear()}-${String(idag.getMonth() + 1).padStart(2, "0")}-${String(idag.getDate()).padStart(2, "0")}`;
+function premiar(k: Kort): string | null {
+  const d = k.datum?.slice(0, 10);
+  if (!d || d <= idagIso) return null;
+  const dagar = Math.round((Date.parse(d) - Date.parse(idagIso)) / 86_400_000);
+  const om = dagar === 1 ? "i morgon" : dagar < 60 ? `om ${dagar} dagar` : null;
+  return [`Premiär ${datumText(d)}`, om].filter(Boolean).join(" · ");
+}
+// Varför kortet är utvalt visas inte på kortet (det tar fokus från bilden) utan på titelsidan.
+function lankMedVarfor(k: Kort): string | undefined {
+  const lank = titelLank(k.typ, k.tmdb_id);
+  if (!lank) return undefined;
+  return k.varfor && !k.varfor.startsWith("Premiär") ? `${lank}?varfor=${encodeURIComponent(k.varfor)}` : lank;
+}
 ---
 {kort.length > 0 && (
   <section class="utvalda" aria-roledescription="karusell" aria-label="Utvalt" data-utvalda-prov>
@@ -45,8 +63,9 @@ const logoUrl = (p: string) => bild(p, p.endsWith(".svg") ? "original" : "w500")
     </div>
     <ul class="spar" data-utvalda>
       {kort.map((k, i) => {
-        const lank = titelLank(k.typ, k.tmdb_id);
+        const lank = lankMedVarfor(k);
         const b = bilder(k);
+        const kommer = premiar(k);
         return (
           <li
             class:list={["kort", { aktiv: i === 0 }]}
@@ -81,7 +100,6 @@ const logoUrl = (p: string) => bild(p, p.endsWith(".svg") ? "original" : "w500")
                 </button>
               </div>
             )}
-            {k.varfor && <p class="varfor">{k.varfor}</p>}
             <div class="skugga">
               <h2 class:list={["serif", { har_logo: k.logo }]}>
                 <a href={lank ?? undefined} {...snabbData(k)} data-ej="0">
@@ -91,6 +109,7 @@ const logoUrl = (p: string) => bild(p, p.endsWith(".svg") ? "original" : "w500")
               <p class="meta">
                 <span>{k.typ === "film" ? "Film" : "Serie"}{k.ar ? `, ${k.ar}` : ""}</span>
               </p>
+              {kommer && <p class="premiar">{kommer}</p>}
               <Kallor betyg={k.betyg} storlek="mellan" />
               <div class="knappar">
                 {k.status === "jellyfin" || k.sett ? (
@@ -100,7 +119,7 @@ const logoUrl = (p: string) => bild(p, p.endsWith(".svg") ? "original" : "w500")
                   </>
                 ) : (
                   <>
-                    <BegarKnapp typ={k.typ} tmdbId={k.tmdb_id} namn={k.titel} status={k.status} class="huvud" />
+                    <BegarKnapp typ={k.typ} tmdbId={k.tmdb_id} namn={k.titel} status={k.status} class="huvud" tom={kommer ? "Begär i förväg" : "Begär"} vantar="✓ Begärd" />
                     <AttSeKnapp typ={k.typ} tmdbId={k.tmdb_id} namn={k.titel} pa={k.att_se} variant="glas" />
                   </>
                 )}
@@ -338,27 +357,13 @@ const logoUrl = (p: string) => bild(p, p.endsWith(".svg") ? "original" : "w500")
       linear-gradient(180deg, rgba(var(--bg-rgb), 0) 40%, rgba(var(--bg-rgb), 0.72) 66%, rgba(var(--bg-rgb), 0.96) 100%);
   }
   /* Varför titeln visas: en liten etikett uppe i hörnet, utanför bildens fokus. */
-  .varfor {
-    position: absolute;
-    z-index: 2;
-    top: 28px;
-    left: 14px;
-    max-width: calc(100% - 134px);
-    margin: 0;
-    padding: 6px 11px;
-    border-radius: var(--radie-kapsel);
-    font-size: var(--t-fot);
+  .premiar {
+    margin: 0 0 12px;
+    font-size: var(--t-brod);
     font-weight: 600;
-    line-height: 1.25;
-    color: rgba(255, 255, 255, 0.92);
-    background: rgba(0, 0, 0, 0.32);
-    -webkit-backdrop-filter: blur(14px);
-    backdrop-filter: blur(14px);
-    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    color: var(--text);
   }
+
   h2 {
     margin: 0;
     font-size: var(--t-display);
