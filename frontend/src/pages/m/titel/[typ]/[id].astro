@@ -69,7 +69,6 @@ const folk = t
       <div class="topp">
         {t.bakgrund && <img class="bakgrund" src={bild(t.bakgrund, "w1280")} alt="" width="1280" height="720" fetchpriority="high" transition:name={`titelbild-${typ}-${t.tmdb_id}`} />}
         <div class="tillbaka-plats"><Tillbaka reserv="/m/utforska" glas /></div>
-        <div class="trailer-plats" data-trailer-plats></div>
       </div>
 
       <header class="huvud">
@@ -78,6 +77,7 @@ const folk = t
           <h1 class="serif">{t.titel}</h1>
           <p class="meta">{[film ? "Film" : "Serie", ...meta].join(", ")}</p>
           {t.genrer.length > 0 && <p class="genrer">{t.genrer.slice(0, 3).join(", ")}</p>}
+          <div class="trailer-plats" data-trailer-plats></div>
         </div>
       </header>
 
@@ -284,12 +284,12 @@ const folk = t
   .mer {
     margin-top: 28px;
   }
-  /* Trailern ligger på bakgrundsbilden, till höger om affischen. */
+  /* Trailern ligger under titeln och genrerna, bredvid affischen. */
   .trailer-plats {
-    position: absolute;
-    z-index: 2;
-    right: var(--sida-x);
-    bottom: 108px;
+    margin-top: 12px;
+  }
+  .trailer-plats:empty {
+    display: none;
   }
   .mer[aria-busy="true"] {
     min-height: 220px;
@@ -301,9 +301,7 @@ const folk = t
     height: 36px;
     padding: 0 14px 0 12px;
     border-radius: var(--radie-kapsel);
-    background: rgba(var(--bg-rgb), 0.5);
-    -webkit-backdrop-filter: blur(16px);
-    backdrop-filter: blur(16px);
+    background: var(--yta-2);
     color: var(--text);
     font-size: var(--t-fot);
     font-weight: 600;
