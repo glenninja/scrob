@@ -1,9 +1,9 @@
 // Scrob Mobil – Utvalt i Utforska (Utvalda.astro): vilket kort som visas, sidans
 // färger och den ljudlösa trailern som tonar fram när man stannar på ett kort.
-const VANTA_MS = 1500; // så länge man ska ha stannat på ett kort innan trailern laddas
+const VANTA_MS = 400; // så länge man ska ha stannat på ett kort innan trailern laddas (dold)
 // YouTubes mobilspelare visar en pausknapp de första sekunderna. Trailern spelar dold så
 // länge och tonar fram först när knappen försvunnit.
-const DOLD_MS = 3200;
+const DOLD_MS = 2200;
 const GE_UPP_MS = 9000; // spelar den inte inom så här lång tid (till exempel strömsparläge) tas den bort
 const rorelseAv = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
