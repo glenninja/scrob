@@ -50,7 +50,8 @@ function init(): void {
     val.value = sortering;
     let n = 0;
     for (const p of poster) {
-      const attSe = p.querySelector<HTMLElement>("[data-snabb]")?.dataset.attSe === "1";
+      // En sedd film hör inte till Att se längre (samma regel som i backend).
+      const attSe = p.querySelector<HTMLElement>("[data-snabb]")?.dataset.attSe === "1" && !(p.dataset.typ === "film" && p.dataset.sett);
       const syns =
         filter === "att-se" ? attSe :
         filter === "allt" ? p.dataset.har === "1" :
