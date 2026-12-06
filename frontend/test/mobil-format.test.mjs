@@ -75,14 +75,18 @@ test("mobil: decimaltal, längd och datum på svenska", async () => {
 });
 
 test("mobil: Historik – månad, dagrubriker och kalender", async () => {
-  const { manadRubrik, dagRubrik, kalenderCeller } = await import("../src/mobil/format.ts");
+  const { manadRubrik, dagRubrik, kalenderCeller, periodRubrik } = await import("../src/mobil/format.ts");
   assert.equal(manadRubrik("2026-11", NU), "November");
   assert.equal(manadRubrik("2025-03", NU), "Mars 2025");
   assert.equal(dagRubrik("2026-12-04", NU), "I dag");
   assert.equal(dagRubrik("2026-12-03", NU), "I går");
   assert.equal(dagRubrik("2026-11-22", NU), "Söndag 22 nov");
-  const celler = kalenderCeller("2026-12"); // 1 december 2026 är en tisdag
-  assert.equal(celler[0], null);
-  assert.equal(celler[1], "2026-12-01");
-  assert.equal(celler.length, 1 + 31);
+  // Fem veckor som slutar en fredag: rutorna efter fredagen är tomma.
+  const celler = kalenderCeller("2026-11-02", "2026-12-04");
+  assert.equal(celler.length, 35);
+  assert.equal(celler[0], "2026-11-02");
+  assert.equal(celler[32], "2026-12-04");
+  assert.deepEqual(celler.slice(33), [null, null]);
+  assert.equal(periodRubrik("2026-11-02", "2026-12-04", NU), "2 nov – 4 dec");
+  assert.equal(periodRubrik("2025-12-01", "2026-01-04", NU), "1 dec 2025 – 4 jan");
 });

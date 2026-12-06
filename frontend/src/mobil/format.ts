@@ -86,15 +86,15 @@ export function langdText(min: number | null | undefined): string {
   return h ? (m ? `${h} h ${m} min` : `${h} h`) : `${m} min`;
 }
 
-export interface Kalla { namn: string; varde: string; etikett: string; /** 0–1, för staplar. */ andel: number }
+export interface Kalla { namn: string; varde: string; etikett: string }
 
 /** IMDb och RT som visas på kort och titelsidan (U4, T2). Tomma källor hoppas över. */
 export function kallor(b: { imdb: number | null; rt: number | null; rt_publik: number | null } | null): Kalla[] {
   if (!b) return [];
   const ut: Kalla[] = [];
-  if (b.imdb != null) ut.push({ namn: "IMDb", varde: decimal(b.imdb), etikett: `IMDb ${decimal(b.imdb)} av 10`, andel: b.imdb / 10 });
-  if (b.rt != null) ut.push({ namn: "Kritiker", varde: `${Math.round(b.rt)} %`, etikett: `Rotten Tomatoes kritiker ${Math.round(b.rt)} procent`, andel: b.rt / 100 });
-  if (b.rt_publik != null) ut.push({ namn: "Publik", varde: `${Math.round(b.rt_publik)} %`, etikett: `Rotten Tomatoes publik ${Math.round(b.rt_publik)} procent`, andel: b.rt_publik / 100 });
+  if (b.imdb != null) ut.push({ namn: "IMDb", varde: decimal(b.imdb), etikett: `IMDb ${decimal(b.imdb)} av 10` });
+  if (b.rt != null) ut.push({ namn: "Kritiker", varde: `${Math.round(b.rt)} %`, etikett: `Rotten Tomatoes kritiker ${Math.round(b.rt)} procent` });
+  if (b.rt_publik != null) ut.push({ namn: "Publik", varde: `${Math.round(b.rt_publik)} %`, etikett: `Rotten Tomatoes publik ${Math.round(b.rt_publik)} procent` });
   return ut;
 }
 
@@ -130,14 +130,23 @@ export function dagRubrik(datum: string, nu: Date = new Date()): string {
   return `${vd.charAt(0).toUpperCase()}${vd.slice(1)} ${dag} ${MANADER[man - 1]}`;
 }
 
-/** Celler i månadskalendern, måndag först: null för tomma rutor före den första. */
-export function kalenderCeller(manad: string): (string | null)[] {
-  const [ar, man] = manad.split("-").map(Number);
-  const forsta = new Date(Date.UTC(ar, man - 1, 1)).getUTCDay(); // 0 = söndag
-  const antal = new Date(Date.UTC(ar, man, 0)).getUTCDate();
-  const tomma = (forsta + 6) % 7;
-  return [
-    ...Array<null>(tomma).fill(null),
-    ...Array.from({ length: antal }, (_, i) => `${manad}-${String(i + 1).padStart(2, "0")}`),
-  ];
+/** Kalenderns rutor från fran (en måndag) till söndagen i tills vecka. Dagar efter till blir null. */
+export function kalenderCeller(fran: string, till: string): (string | null)[] {
+  const ut: (string | null)[] = [];
+  const d = new Date(`${fran}T12:00:00Z`);
+  const slut = new Date(`${till}T12:00:00Z`);
+  const sondag = new Date(slut);
+  sondag.setUTCDate(slut.getUTCDate() + ((7 - slut.getUTCDay()) % 7));
+  for (; d <= sondag; d.setUTCDate(d.getUTCDate() + 1)) {
+    const iso = d.toISOString().slice(0, 10);
+    ut.push(iso <= till ? iso : null);
+  }
+  return ut;
+}
+
+/** "2026-11-02", "2026-12-06" -> "2 nov – 6 dec" (med år om det inte är i år). */
+export function periodRubrik(fran: string, till: string, nu: Date = new Date()): string {
+  const iAr = String(delar(nu).ar);
+  const del = (iso: string) => `${datumText(iso)}${iso.slice(0, 4) === iAr ? "" : ` ${iso.slice(0, 4)}`}`;
+  return `${del(fran)} – ${del(till)}`;
 }
