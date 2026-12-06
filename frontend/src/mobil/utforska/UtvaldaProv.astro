@@ -82,6 +82,7 @@ const logoUrl = (p: string) => bild(p, p.endsWith(".svg") ? "original" : "w500")
               </div>
             )}
             {k.varfor && <p class="varfor">{k.varfor}</p>}
+            <p class="varfor ljudnotis" data-ljudnotis role="status" hidden></p>
             <div class="skugga">
               <h2 class:list={["serif", { har_logo: k.logo }]}>
                 <a href={lank ?? undefined} {...snabbData(k)} data-ej="0">
@@ -338,6 +339,13 @@ const logoUrl = (p: string) => bild(p, p.endsWith(".svg") ? "original" : "w500")
       linear-gradient(180deg, rgba(var(--bg-rgb), 0) 40%, rgba(var(--bg-rgb), 0.72) 66%, rgba(var(--bg-rgb), 0.96) 100%);
   }
   /* Varför titeln visas: en liten etikett uppe i hörnet, utanför bildens fokus. */
+  .varfor.ljudnotis {
+    z-index: 3;
+    background: rgba(0, 0, 0, 0.82);
+  }
+  .ljudnotis[hidden] {
+    display: none;
+  }
   .varfor {
     position: absolute;
     z-index: 2;
