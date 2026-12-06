@@ -1,7 +1,7 @@
 ---
 // Snabbmenyn vid långtryck på en affisch (Y4). Ett ark som visar titelns läge
 // (finns inte, begärd, hämtas, i Jellyfin) och de val som passar just det:
-// Begär, Sök igen nu, Ångra begäran, Ta bort från NAS:en (med bekräftelse),
+// Begär, Sök igen nu, Ångra begäran, Ta bort (från NAS:en, med bekräftelse),
 // betyg för det jag sett, Att se och, i Utforska, Inte intresserad (U9).
 // snabbmeny.ts fyller i allt; ett tryck på huvudet öppnar titeln.
 const IKON = {
@@ -80,7 +80,7 @@ const IKON = {
         </button>
         <button type="button" class="fara" data-snabb-ta-bort hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true" set:html={IKON.papperskorg} />
-          <span class="rad-text">Ta bort från NAS:en</span>
+          <span class="rad-text">Ta bort</span>
         </button>
       </div>
     </div>
