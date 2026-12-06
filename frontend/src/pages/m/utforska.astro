@@ -25,10 +25,16 @@ try {
 ---
 <MobilLayout titel="Utforska">
   <SidHuvud titel="Utforska" />
-  <a class="sokfalt" href="/m/sok">
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5 21 21"/></svg>
-    Sök film, serie eller person
-  </a>
+  <!-- Sökfältet är dolt från början så att Utvalt får plats. Det fälls ut när man drar
+       nedåt högst upp på sidan eller scrollar tillbaka uppåt (utforska/sokrad.ts). -->
+  <div class="sokrad" data-sokrad>
+    <div class="sokrad-inre">
+      <a class="sokfalt" href="/m/sok" tabindex="-1">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5 21 21"/></svg>
+        Sök film, serie eller person
+      </a>
+    </div>
+  </div>
   {data ? (
     <>
       {prov ? <UtvaldaProv kort={data.utvalda} /> : <Utvalda kort={data.utvalda} />}
@@ -51,15 +57,43 @@ try {
   import "../../mobil/utforska/klient";
   import "../../mobil/utforska/filter";
   import "../../mobil/utforska/utvaldaProv";
+  import "../../mobil/utforska/sokrad";
 </script>
 
 <style>
+  .sokrad {
+    display: grid;
+    grid-template-rows: 0fr;
+    margin-top: -6px;
+    opacity: 0;
+    visibility: hidden;
+    transition: grid-template-rows 0.32s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.25s ease, visibility 0s 0.32s;
+  }
+  .sokrad.visas {
+    grid-template-rows: 1fr;
+    opacity: 1;
+    visibility: visible;
+    transition: grid-template-rows 0.32s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.25s ease 0.05s;
+  }
+  .sokrad-inre {
+    min-height: 0;
+    overflow: hidden;
+  }
+  .sokrad.direkt {
+    transition: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .sokrad,
+    .sokrad.visas {
+      transition: none;
+    }
+  }
   .sokfalt {
     display: flex;
     align-items: center;
     gap: 10px;
     height: 48px;
-    margin: -6px 0 20px;
+    margin: 0 0 20px;
     padding: 0 16px;
     border-radius: var(--radie-kapsel);
     background: var(--yta);
