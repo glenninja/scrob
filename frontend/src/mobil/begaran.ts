@@ -24,10 +24,10 @@ async function json<T>(res: Response): Promise<T> {
 
 // ── Knapparnas etikett (B3) ──────────────────────────────────────────────────
 
-export function etikett(s: BegaranStatus, tom = "Begär"): string {
+export function etikett(s: BegaranStatus, tom = "Begär", vantar = "Väntar på release"): string {
   switch (s.steg) {
     case "begard": return "Begärd";
-    case "vantar": return "Väntar på release";
+    case "vantar": return vantar;
     case "hamtas": return s.procent != null ? `Hämtas ${s.procent} %` : "Hämtas";
     case "klar": return "Nedladdad";
     default: return tom;
@@ -62,7 +62,7 @@ function visa(typ: string, tmdb: string, s: BegaranStatus): void {
     k.dataset.steg = s.steg;
     k.style.setProperty("--pct", String(s.procent ?? 0));
     const et = k.querySelector<HTMLElement>("[data-etikett]");
-    if (et) et.textContent = etikett(s, k.dataset.tom);
+    if (et) et.textContent = etikett(s, k.dataset.tom, k.dataset.vantar);
   }
   document.dispatchEvent(new CustomEvent("mobil:begaran", { detail: { typ, tmdb, status: s } }));
 }

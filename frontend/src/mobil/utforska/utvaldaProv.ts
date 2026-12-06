@@ -3,6 +3,10 @@
 const VANTA_MS = 2500; // så länge man ska ha stannat på ett kort innan trailern startar
 const GE_UPP_MS = 9000; // spelar den inte inom så här lång tid (till exempel strömsparläge) tas den bort
 const rorelseAv = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+// Har man slagit på ljudet får nästa trailer också ljud (om Safari tillåter det).
+const LJUD_NYCKEL = "mobil_trailer_ljud";
+const villHaLjud = () => { try { return localStorage.getItem(LJUD_NYCKEL) === "1"; } catch { return false; } };
+const sparaLjud = (pa: boolean) => { try { if (pa) localStorage.setItem(LJUD_NYCKEL, "1"); else localStorage.removeItem(LJUD_NYCKEL); } catch { /* privat läge */ } };
 
 function initProv(sektion: HTMLElement): void {
   const spar = sektion.querySelector<HTMLElement>("[data-utvalda]")!;
@@ -13,12 +17,15 @@ function initProv(sektion: HTMLElement): void {
   let timer = 0;
   let geUpp = 0;
   let synlig = true;
+  let lage = -1; // YouTube-spelarens läge: 1 spelar, 2 pausad
+  let ljudForsok = 0;
   const slut = new AbortController();
   const signal = slut.signal;
 
   function stoppaTrailer(): void {
     clearTimeout(timer);
     clearTimeout(geUpp);
+    clearTimeout(ljudForsok);
     for (const k of kort) {
       const v = k.querySelector<HTMLElement>("[data-video]");
       if (v?.firstChild) {
@@ -56,6 +63,7 @@ function initProv(sektion: HTMLElement): void {
     const ruta = document.createElement("div");
     ruta.className = "trailer-ruta";
     ruta.append(iframe);
+    lage = -1;
     v.replaceChildren(ruta);
     geUpp = window.setTimeout(() => {
       if (!v.classList.contains("spelar")) stoppaTrailer();
@@ -127,12 +135,38 @@ function initProv(sektion: HTMLElement): void {
     try { d = JSON.parse(e.data); } catch { return; }
     const iframe = kort[aktiv]?.querySelector("iframe");
     if (!iframe || e.source !== iframe.contentWindow) return;
-    if (d.event === "infoDelivery" && d.info?.playerState === 1) {
-      clearTimeout(geUpp);
-      iframe.closest("[data-video]")!.classList.add("spelar");
-      kort[aktiv].querySelector<HTMLElement>("[data-ljud]")!.hidden = false;
-    }
+    if (d.event !== "infoDelivery" || typeof d.info?.playerState !== "number") return;
+    lage = d.info.playerState;
+    if (lage !== 1) return;
+    const v = iframe.closest<HTMLElement>("[data-video]")!;
+    if (v.classList.contains("spelar")) return;
+    clearTimeout(geUpp);
+    v.classList.add("spelar");
+    const ljud = kort[aktiv].querySelector<HTMLButtonElement>("[data-ljud]")!;
+    ljud.hidden = false;
+    if (villHaLjud()) provaLjud(iframe, ljud);
   }, { signal });
+
+  // Försök slå på ljudet utan tryck. Safari kan pausa videon då; spelar den inte en
+  // stund senare går den tillbaka till ljudlöst (valet sparas, nästa trailer försöker igen).
+  function kommando(iframe: HTMLIFrameElement, func: string): void {
+    iframe.contentWindow?.postMessage(JSON.stringify({ event: "command", func, args: [] }), "*");
+  }
+  function provaLjud(iframe: HTMLIFrameElement, ljud: HTMLButtonElement): void {
+    kommando(iframe, "unMute");
+    satt(ljud, true);
+    clearTimeout(ljudForsok);
+    ljudForsok = window.setTimeout(() => {
+      if (!iframe.isConnected || lage === 1) return;
+      kommando(iframe, "mute");
+      kommando(iframe, "playVideo");
+      satt(ljud, false);
+    }, 1200);
+  }
+  function satt(ljud: HTMLButtonElement, pa: boolean): void {
+    ljud.setAttribute("aria-pressed", String(pa));
+    ljud.setAttribute("aria-label", pa ? "Stäng av ljudet" : "Slå på ljudet");
+  }
 
   // Trailern i helskärm: knappen bredvid högtalaren eller ett långtryck på kortet.
   const bio = sektion.querySelector<HTMLDialogElement>("[data-bio]")!;
@@ -186,9 +220,10 @@ function initProv(sektion: HTMLElement): void {
     e.stopPropagation();
     const iframe = ljud.closest(".kort")?.querySelector("iframe");
     const pa = ljud.getAttribute("aria-pressed") !== "true";
-    iframe?.contentWindow?.postMessage(JSON.stringify({ event: "command", func: pa ? "unMute" : "mute", args: [] }), "*");
-    ljud.setAttribute("aria-pressed", String(pa));
-    ljud.setAttribute("aria-label", pa ? "Stäng av ljudet" : "Slå på ljudet");
+    clearTimeout(ljudForsok);
+    if (iframe) kommando(iframe, pa ? "unMute" : "mute");
+    satt(ljud, pa);
+    sparaLjud(pa);
   }, true);
 
   // Ingen trailer när kortet är utanför skärmen eller appen ligger i bakgrunden.
