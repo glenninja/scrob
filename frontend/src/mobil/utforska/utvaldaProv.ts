@@ -124,8 +124,9 @@ function initProv(sektion: HTMLElement): void {
     planera();
   }, { signal });
   document.addEventListener("mobil:langtryck", (e) => {
+    // Bara när trailern spelar; annars öppnar långtrycket snabbmenyn som vanligt.
     const k = ((e as CustomEvent).detail.el as HTMLElement).closest<HTMLElement>(".kort[data-trailer]");
-    if (!k || !spar.contains(k)) return;
+    if (!k || !spar.contains(k) || !k.querySelector("[data-video].spelar")) return;
     e.preventDefault();
     oppnaBio(k, false);
   }, { signal });
