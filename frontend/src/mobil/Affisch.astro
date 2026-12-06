@@ -1,9 +1,10 @@
 ---
-// En affisch som länkar till titelsidan, med status i hörnet (U5).
+// En affisch som länkar till titelsidan, med läget som ikon i hörnet (U5).
 // Används i Utforska, sök och på personsidor.
 import type { Kort } from "./api";
 import { bild, snabbData, titelLank } from "./api";
 import { statusText } from "./format";
+import LageIkon from "./LageIkon.astro";
 
 interface Props {
   kort: Kort;
@@ -28,7 +29,7 @@ const etikett = [kort.titel, kort.ar, status, kort.att_se ? "i Att se" : ""].fil
   ) : (
     <span class="utan serif">{kort.titel}</span>
   )}
-  {status && <span class="marke" data-prick={kort.status === "jellyfin" ? "ok" : ""} aria-hidden="true">{status}</span>}
+  {kort.status && <LageIkon lage={kort.status} />}
 </a>
 
 <style>

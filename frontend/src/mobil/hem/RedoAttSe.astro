@@ -28,7 +28,7 @@ const { poster, ensam = false } = Astro.props;
               <a
                 href={lank ?? undefined}
                 data-astro-reload={!arMobil(lank) || undefined}
-                aria-label={namn}
+                aria-label={p.ny ? `${namn}, nytt` : namn}
                 data-snabb
                 data-typ={p.typ}
                 data-tmdb={p.tmdb_id ?? undefined}
@@ -37,7 +37,7 @@ const { poster, ensam = false } = Astro.props;
                 data-att-se="1"
               >
                 {src ? <img src={src} alt="" loading="lazy" decoding="async" width="112" height="168" /> : <span class="utan">{p.titel}</span>}
-                {p.ny && <span class="marke ny" aria-hidden="true">Nytt</span>}
+                {p.ny && <span class="ny-prick" aria-hidden="true" />}
               </a>
             </li>
           );

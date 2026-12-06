@@ -73,8 +73,15 @@ if __name__ == "__main__":
 
 
 class HyllanEllerSettTests(unittest.TestCase):
-    def _p(self, sett=None, jf=False, att_se=False):
-        return {"senast_sett": sett, "i_jellyfin": jf, "att_se": att_se}
+    def _p(self, sett=None, jf=False, att_se=False, typ="film"):
+        return {"senast_sett": sett, "i_jellyfin": jf, "att_se": att_se, "typ": typ}
+
+    def test_sedd_film_ar_inte_kvar_i_att_se(self):
+        from routers.mobil_hyllan import att_se_kvar, pa_hyllan
+        self.assertTrue(att_se_kvar(self._p(att_se=True)))
+        self.assertFalse(att_se_kvar(self._p(sett="2026-01-01", att_se=True)))
+        self.assertTrue(att_se_kvar(self._p(sett="2026-01-01", att_se=True, typ="serie")))
+        self.assertFalse(pa_hyllan(self._p(sett="2026-01-01", att_se=True)))
 
     def test_hyllan_ar_det_jag_har(self):
         from routers.mobil_hyllan import pa_hyllan

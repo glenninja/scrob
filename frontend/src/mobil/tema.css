@@ -272,39 +272,53 @@ a {
 
 /* Statusmärke uppe till vänster på en affisch: I Jellyfin, Hämtas, Begärd,
    Laddas ner, Saknas, Nytt. Samma utseende överallt. */
-.marke {
+/* Läget på en affisch (LageIkon.astro): frostat glas, färgad symbol uppe till
+   höger. Nytt är en prick i accentfärg uppe till vänster. Fast storlek: de ska
+   inte växa med textstorleken. */
+.lage-ikon {
   position: absolute;
   z-index: 1;
   top: 6px;
-  left: 6px;
-  max-width: calc(100% - 12px);
-  height: 20px;
-  padding: 0 7px;
-  border-radius: var(--radie-kapsel);
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 12px;
-  font-weight: 700;
-  line-height: 1;
-  white-space: nowrap;
-  overflow: hidden;
-  background: rgba(var(--bg-rgb), 0.78);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
-  color: var(--text);
-}
-.marke[data-prick]::before {
-  content: "";
-  flex: none;
-  width: 6px;
-  height: 6px;
+  right: 6px;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
   border-radius: 50%;
-  background: var(--text-2);
+  background: rgba(var(--bg-rgb), 0.62);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  color: var(--text-2);
 }
-.marke[data-prick="ok"]::before { background: var(--ok); }
-.marke[data-prick="fara"]::before { background: var(--fara); }
-.marke.ny {
+.lage-ikon[data-lage="jellyfin"] { color: var(--ok); }
+.lage-ikon[data-lage="saknas"] { color: var(--fara); }
+.lage-ikon[data-lage="hamtas"] { color: var(--text); }
+.lage-glyf,
+.lage-ring {
+  grid-area: 1 / 1;
+}
+.lage-glyf {
+  width: 13px;
+  height: 13px;
+}
+.lage-ring {
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+  fill: none;
+  stroke-width: 3.5;
+}
+.lage-ring circle { stroke: rgba(255, 255, 255, 0.2); }
+.lage-ring .fylld { stroke: currentColor; stroke-linecap: round; }
+.ny-prick {
+  position: absolute;
+  z-index: 1;
+  top: 8px;
+  left: 8px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
   background: var(--accent);
-  color: var(--accent-text);
+  box-shadow: 0 0 0 2px rgba(var(--bg-rgb), 0.6);
 }

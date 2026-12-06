@@ -125,9 +125,15 @@ def _forst(a: str | None, b: str | None) -> str | None:
     return min(x for x in (a, b) if x) if (a or b) else None
 
 
+def att_se_kvar(p: dict) -> bool:
+    """I Att se och inte redan sedd. En sedd film visas inte under Att se (som
+    Redo att se på Hem); en serie stannar, eftersom den kan vara påbörjad."""
+    return bool(p["att_se"] and not (p["typ"] == "film" and p["senast_sett"]))
+
+
 def pa_hyllan(p: dict) -> bool:
     """Hyllan är det jag har på NAS:en; Att se är ett eget filter där."""
-    return bool(p["i_jellyfin"] or p["att_se"])
+    return bool(p["i_jellyfin"] or att_se_kvar(p))
 
 
 def bara_sett(p: dict) -> bool:
