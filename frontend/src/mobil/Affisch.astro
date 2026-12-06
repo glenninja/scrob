@@ -2,8 +2,8 @@
 // En affisch som länkar till titelsidan, med status i hörnet (U5).
 // Används i Utforska, sök och på personsidor.
 import type { Kort } from "./api";
-import { betygStil, bild, snabbData, titelLank } from "./api";
-import { decimal, statusText } from "./format";
+import { bild, snabbData, titelLank } from "./api";
+import { statusText } from "./format";
 
 interface Props {
   kort: Kort;
@@ -14,9 +14,7 @@ interface Props {
 const { kort, bredd = 112, fyll = false } = Astro.props;
 const src = bild(kort.affisch, bredd > 150 ? "w500" : "w342");
 const status = statusText(kort.status);
-// Betygsstil B: IMDb som märke nere i hörnet.
-const imdb = betygStil(Astro.cookies.get("mobil_betyg")?.value) === "marke" && kort.betyg?.imdb ? decimal(kort.betyg.imdb) : null;
-const etikett = [kort.titel, kort.ar, status, kort.att_se ? "i Att se" : "", imdb ? `IMDb ${imdb}` : ""].filter(Boolean).join(", ");
+const etikett = [kort.titel, kort.ar, status, kort.att_se ? "i Att se" : ""].filter(Boolean).join(", ");
 ---
 <a
   class:list={["affisch", { fyll }]}
@@ -31,7 +29,6 @@ const etikett = [kort.titel, kort.ar, status, kort.att_se ? "i Att se" : "", imd
     <span class="utan serif">{kort.titel}</span>
   )}
   {status && <span class="marke" data-prick={kort.status === "jellyfin" ? "ok" : ""} aria-hidden="true">{status}</span>}
-  {imdb && <span class="imdb" aria-hidden="true"><span class="stjarna">★</span>{imdb}</span>}
 </a>
 
 <style>
@@ -51,28 +48,6 @@ const etikett = [kort.titel, kort.ar, status, kort.att_se ? "i Att se" : "", imd
   }
   .affisch:active {
     transform: scale(0.97);
-  }
-  .imdb {
-    position: absolute;
-    left: 6px;
-    bottom: 6px;
-    height: 20px;
-    padding: 0 7px;
-    display: inline-flex;
-    align-items: center;
-    gap: 3px;
-    border-radius: var(--radie-kapsel);
-    background: rgba(var(--bg-rgb), 0.78);
-    -webkit-backdrop-filter: blur(10px);
-    backdrop-filter: blur(10px);
-    color: var(--text);
-    font-size: 12px;
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-  }
-  .stjarna {
-    font-size: 10px;
-    color: var(--text-2);
   }
   img {
     width: 100%;

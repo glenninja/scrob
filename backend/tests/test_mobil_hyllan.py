@@ -8,7 +8,7 @@ os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://test:test@localhost/
 
 from fastapi import HTTPException
 
-from routers.mobil_hyllan import avsnitt_text, lokal, manad_steg, sla_ihop, tolka_manad
+from routers.mobil_hyllan import avsnitt_text, fonster, lokal, sla_ihop
 
 
 def _ep(serie, s, e, tid):
@@ -43,16 +43,25 @@ class SlaIhopTests(unittest.TestCase):
         self.assertEqual(len(rader), 2)
 
 
-class ManadTests(unittest.TestCase):
-    def test_tolka(self):
-        self.assertEqual(tolka_manad(None, date(2026, 12, 4)), (2026, 12))
-        self.assertEqual(tolka_manad("2026-11", date(2026, 12, 4)), (2026, 11))
-        with self.assertRaises(HTTPException):
-            tolka_manad("2026-13", date(2026, 12, 4))
+class FonsterTests(unittest.TestCase):
+    IDAG = date(2026, 12, 6)  # en söndag
 
-    def test_steg_over_arsskifte(self):
-        self.assertEqual(manad_steg(2026, 1, -1), (2025, 12))
-        self.assertEqual(manad_steg(2026, 12, 1), (2027, 1))
+    def test_fem_veckor_som_slutar_idag(self):
+        self.assertEqual(fonster(None, self.IDAG), (date(2026, 11, 2), date(2026, 12, 6)))
+
+    def test_mitt_i_veckan_borjar_pa_mandag(self):
+        self.assertEqual(fonster(None, date(2026, 12, 3)), (date(2026, 11, 2), date(2026, 12, 3)))
+
+    def test_bakat(self):
+        self.assertEqual(fonster("2026-11-01", self.IDAG), (date(2026, 9, 28), date(2026, 11, 1)))
+
+    def test_framtid_blir_idag(self):
+        self.assertEqual(fonster("2027-01-10", self.IDAG)[1], self.IDAG)
+
+    def test_fel_datum(self):
+        for v in ("2026-13-01", "2026-02-30", "igår"):
+            with self.assertRaises(HTTPException):
+                fonster(v, self.IDAG)
 
     def test_svensk_dag(self):
         # 23.30 UTC den 21 nov är 00.30 den 22 nov i Stockholm.

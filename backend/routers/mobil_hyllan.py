@@ -5,9 +5,10 @@
   svaret har med det som behövs för alla sorteringar.
 - GET /mobil/historik/sett: det jag sett men inte har på NAS:en, filmer och
   serier, senast sett först. Visas under Sett i Historik.
-- GET /mobil/historik?manad=YYYY-MM: tidslinje per dag där avsnitt sedda i
-  rad blir en rad (D1), och en affisch per dag till månadskalendern (D2).
-  Dagar räknas i svensk tid.
+- GET /mobil/historik?till=YYYY-MM-DD: tidslinje per dag där avsnitt sedda i
+  rad blir en rad (D1), och en affisch per dag till kalendern (D2). Kalendern
+  visar fem veckor bakåt och slutar på idag (eller på till). Dagar räknas i
+  svensk tid.
 """
 
 from __future__ import annotations
@@ -50,18 +51,27 @@ def lokal(utc_naiv: datetime) -> datetime:
     return utc_naiv.replace(tzinfo=UTC).astimezone(TZ)
 
 
-def tolka_manad(manad: str | None, idag: date) -> tuple[int, int]:
-    if not manad:
-        return idag.year, idag.month
-    m = re.fullmatch(r"(\d{4})-(\d{2})", manad)
-    if not m or not 1 <= int(m.group(2)) <= 12:
-        raise HTTPException(status_code=422, detail="manad ska vara YYYY-MM")
-    return int(m.group(1)), int(m.group(2))
+VECKOR = 5
 
 
-def manad_steg(ar: int, man: int, steg: int) -> tuple[int, int]:
-    i = ar * 12 + (man - 1) + steg
-    return i // 12, i % 12 + 1
+def fonster(till: str | None, idag: date) -> tuple[date, date]:
+    """Kalenderns fönster: från måndagen fyra veckor före tills vecka, till och med till.
+
+    Utan till är det idag. Ett datum efter idag blir idag; framtiden har ingen historik.
+    """
+    if till:
+        m = re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})", till)
+        try:
+            slut = date(int(m.group(1)), int(m.group(2)), int(m.group(3))) if m else None
+        except ValueError:
+            slut = None
+        if slut is None:
+            raise HTTPException(status_code=422, detail="till ska vara YYYY-MM-DD")
+        slut = min(slut, idag)
+    else:
+        slut = idag
+    mandag = slut - timedelta(days=slut.weekday())
+    return mandag - timedelta(weeks=VECKOR - 1), slut
 
 
 def avsnitt_text(sasong: int | None, nummer: list[int]) -> str:
@@ -242,16 +252,16 @@ async def _poster(db: AsyncSession, uid: int) -> list[dict]:
 
 @router.get("/historik")
 async def historik(
-    manad: str | None = Query(None, max_length=7),
+    till: str | None = Query(None, max_length=10),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user_or_api_key),
 ):
     uid = current_user.id
     idag = datetime.now(TZ).date()
-    ar, man = tolka_manad(manad, idag)
-    start = datetime(ar, man, 1, tzinfo=TZ)
-    na, nm = manad_steg(ar, man, 1)
-    slut = datetime(na, nm, 1, tzinfo=TZ)
+    fran, sista = fonster(till, idag)
+    start = datetime(fran.year, fran.month, fran.day, tzinfo=TZ)
+    efter = sista + timedelta(days=1)
+    slut = datetime(efter.year, efter.month, efter.day, tzinfo=TZ)
     lang = await get_user_metadata_language(db, uid)
 
     rader = (await db.execute(
@@ -307,11 +317,15 @@ async def historik(
     dagar = [{"datum": d, "rader": sla_ihop(h)} for d, h in sorted(per_dag.items(), reverse=True)]
     # D2: den senast sedda titelns affisch per dag
     kalender = {d["datum"]: d["rader"][0]["affisch"] for d in dagar if d["rader"]}
-    fa, fm = manad_steg(ar, man, -1)
-    nasta = f"{na:04d}-{nm:02d}" if (na, nm) <= (idag.year, idag.month) else None
+    # Bläddring: fem veckor bakåt, eller framåt men aldrig förbi idag.
+    nasta = None
+    if sista < idag:
+        nasta = min(sista + timedelta(weeks=VECKOR), idag).isoformat()
     return {
-        "manad": f"{ar:04d}-{man:02d}",
-        "foregaende": f"{fa:04d}-{fm:02d}",
+        "fran": fran.isoformat(),
+        "till": sista.isoformat(),
+        "idag": idag.isoformat(),
+        "foregaende": (fran - timedelta(days=1)).isoformat(),
         "nasta": nasta,
         "dagar": dagar,
         "kalender": kalender,

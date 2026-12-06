@@ -1,7 +1,7 @@
 ---
 // Scrob Mobil – Historik. Två vyer:
-// Kalender (D1, D2): månadskalender med en affisch per dag och en tidslinje per
-// dag där avsnitt sedda i rad är en rad.
+// Kalender (D1, D2): fem veckor bakåt som slutar idag, med en affisch per dag,
+// och en tidslinje per dag där avsnitt sedda i rad är en rad.
 // Sett: det jag sett men inte har på NAS:en, filmer och serier, per år.
 import MobilLayout from "../../mobil/MobilLayout.astro";
 import SidHuvud from "../../mobil/SidHuvud.astro";
@@ -10,20 +10,21 @@ import BetygKnapp from "../../mobil/titel/BetygKnapp.astro";
 import Snabbmeny from "../../mobil/Snabbmeny.astro";
 import VaggPost from "../../mobil/VaggPost.astro";
 import { arMobil, bild, hamtaHistorik, hamtaSett, titelLank, type Historik, type HyllPost } from "../../mobil/api";
-import { dagRubrik, kalenderCeller, manadRubrik } from "../../mobil/format";
+import { dagRubrik, datumText, kalenderCeller, periodRubrik } from "../../mobil/format";
 
 const vy = Astro.url.searchParams.get("vy") === "sett" ? "sett" : "kalender";
-const manad = Astro.url.searchParams.get("manad") ?? undefined;
+const till = Astro.url.searchParams.get("till") ?? undefined;
 let h: Historik | null = null;
 let sett: HyllPost[] | null = null;
 try {
   if (vy === "sett") sett = (await hamtaSett(Astro.locals.token!)).titlar;
-  else h = await hamtaHistorik(Astro.locals.token!, manad && /^\d{4}-\d{2}$/.test(manad) ? manad : undefined);
+  else h = await hamtaHistorik(Astro.locals.token!, till && /^\d{4}-\d{2}-\d{2}$/.test(till) ? till : undefined);
 } catch (e) {
   console.error("[mobil] Historik kunde inte hämtas:", e);
 }
-// Idag i svensk tid, för att markera dagen och tona ner dagar som inte kommit.
-const idag = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Stockholm" }).format(new Date());
+// Idag i svensk tid (från servern), för att markera dagen.
+const idag = h?.idag ?? "";
+const nu = !!h && h.till === h.idag;
 // Sett grupperat per år (senast sett); per månad blir det för glest.
 const settManader: [string, HyllPost[]][] = [];
 for (const t of sett ?? []) {
@@ -34,14 +35,15 @@ for (const t of sett ?? []) {
 }
 const antalFilmer = (sett ?? []).filter((t) => t.typ === "film").length;
 const antalSerier = (sett ?? []).length - antalFilmer;
-const rubrik = h ? manadRubrik(h.manad) : "";
+const rubrik = h ? (nu ? "Senaste fem veckorna" : periodRubrik(h.fran, h.till)) : "";
+const period = h ? (nu ? "de senaste fem veckorna" : "de här veckorna") : "";
 const lede = h
   ? h.summa.filmer + h.summa.avsnitt === 0
-    ? `Inget sett i ${rubrik.toLowerCase()}${h.nasta ? "" : " än"}.`
+    ? `Inget sett ${period}.`
     : [
         h.summa.filmer ? `${h.summa.filmer} ${h.summa.filmer === 1 ? "film" : "filmer"}` : "",
         h.summa.avsnitt ? `${h.summa.avsnitt} avsnitt` : "",
-      ].filter(Boolean).join(" och ") + ` i ${rubrik.split(" ")[0].toLowerCase()}.`
+      ].filter(Boolean).join(" och ") + ` ${period}.`
   : "";
 ---
 <MobilLayout titel="Historik">
@@ -81,13 +83,13 @@ const lede = h
     )
   ) : h ? (
     <>
-      <nav class="manad" aria-label="Månad">
-        <a href={`/m/historik?manad=${h.foregaende}`} aria-label="Föregående månad" class="pil">
+      <nav class="manad" aria-label="Period">
+        <a href={`/m/historik?till=${h.foregaende}`} aria-label="Fem veckor bakåt" class="pil">
           <svg width="10" height="16" viewBox="0 0 12 20" aria-hidden="true"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </a>
         <h2 class="serif" aria-live="polite">{rubrik}</h2>
         {h.nasta ? (
-          <a href={`/m/historik?manad=${h.nasta}`} aria-label="Nästa månad" class="pil">
+          <a href={h.nasta === h.idag ? "/m/historik" : `/m/historik?till=${h.nasta}`} aria-label="Fem veckor framåt" class="pil">
             <svg width="10" height="16" viewBox="0 0 12 20" aria-hidden="true"><path d="M2 2l8 8-8 8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </a>
         ) : <span class="pil" aria-hidden="true" />}
@@ -96,12 +98,13 @@ const lede = h
 
       <div class="kalender" role="group" aria-label={`Kalender för ${rubrik}`}>
         {["M", "T", "O", "T", "F", "L", "S"].map((d) => <span class="vd" aria-hidden="true">{d}</span>)}
-        {kalenderCeller(h.manad).map((dag) => {
+        {kalenderCeller(h.fran, h.till).map((dag, i) => {
           if (!dag) return <span class="cell tom" aria-hidden="true" />;
-          const nr = Number(dag.slice(8));
+          // Månaden skrivs ut vid den första i månaden och i första rutan.
+          const nr = dag.endsWith("-01") || i === 0 ? datumText(dag) : Number(dag.slice(8));
           const harDag = dag in h!.kalender;
           const src = harDag ? bild(h!.kalender[dag], "w185") : null;
-          const klass = { idag: dag === idag, framtid: dag > idag };
+          const klass = { idag: dag === idag };
           return harDag ? (
             <a class:list={["cell har", klass]} href={`#dag-${dag}`} aria-label={`${dagRubrik(dag)}, sett något`}>
               {src && <img src={src} alt="" loading="lazy" decoding="async" />}
@@ -116,7 +119,7 @@ const lede = h
       {h.dagar.length === 0 ? (
         <p class="tomt">
           Det du ser i Jellyfin och Infuse dyker upp här av sig själv.
-          {" "}<a href={`/m/historik?manad=${h.foregaende}`}>Visa {manadRubrik(h.foregaende).toLowerCase()}</a>
+          {" "}<a href={`/m/historik?till=${h.foregaende}`}>Visa veckorna före</a>
         </p>
       ) : (
         h.dagar.map((d) => (
@@ -290,13 +293,6 @@ const lede = h
   }
   .cell.tom {
     background: none;
-  }
-  /* Dagar som inte kommit än: bara siffran, svagt. */
-  .cell.framtid {
-    background: none;
-  }
-  .cell.framtid .nr {
-    opacity: 0.45;
   }
   .cell.idag {
     box-shadow: inset 0 0 0 1.5px var(--text);
