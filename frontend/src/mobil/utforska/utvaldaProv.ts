@@ -167,6 +167,12 @@ function initProv(sektion: HTMLElement): void {
   }, { signal });
 
   spar.addEventListener("click", (e) => {
+    // Den gemensamma övergången till titelsidan sätts först när man trycker på kortet.
+    // Med ett fast namn ritades bilden ovanpå allt i full storlek när man kom från en
+    // annan flik (sidan har då inget motsvarande element), och det såg ut som ett flimmer.
+    const lank = (e.target as Element).closest<HTMLAnchorElement>("a[href]");
+    const vt = lank?.closest(".kort")?.querySelector<HTMLElement>("[data-vt]");
+    if (vt) vt.style.setProperty("view-transition-name", vt.dataset.vt!);
     const helskarm = (e.target as Element).closest<HTMLElement>("[data-helskarm]");
     if (helskarm) {
       e.preventDefault();

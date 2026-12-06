@@ -66,7 +66,7 @@ const logoUrl = (p: string) => bild(p, p.endsWith(".svg") ? "original" : "w500")
                   loading={i === 0 ? "eager" : "lazy"}
                   fetchpriority={i === 0 ? "high" : undefined}
                   decoding="async"
-                  transition:name={`titelbild-${k.typ}-${k.tmdb_id}`}
+                  data-vt={`titelbild-${k.typ}-${k.tmdb_id}`}
                 />
               </div>
             )}
