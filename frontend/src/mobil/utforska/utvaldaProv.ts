@@ -1,0 +1,135 @@
+// Scrob Mobil – förhandsvisningen av Utvalt (UtvaldaProv.astro): vilket kort som visas, sidans
+// färger och den ljudlösa trailern som tonar fram när man stannar på ett kort.
+const VANTA_MS = 2500; // så länge man ska ha stannat på ett kort innan trailern startar
+const GE_UPP_MS = 9000; // spelar den inte inom så här lång tid (till exempel strömsparläge) tas den bort
+const rorelseAv = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function initProv(sektion: HTMLElement): void {
+  const spar = sektion.querySelector<HTMLElement>("[data-utvalda]")!;
+  const kort = [...spar.querySelectorAll<HTMLElement>(".kort")];
+  const staplar = [...sektion.querySelectorAll<HTMLElement>("[data-staplar] span")];
+  const ambient = [...sektion.querySelectorAll<HTMLElement>("[data-ambient]")];
+  let aktiv = 0;
+  let timer = 0;
+  let geUpp = 0;
+  let synlig = true;
+  const slut = new AbortController();
+  const signal = slut.signal;
+
+  function stoppaTrailer(): void {
+    clearTimeout(timer);
+    clearTimeout(geUpp);
+    for (const k of kort) {
+      const v = k.querySelector<HTMLElement>("[data-video]");
+      if (v?.firstChild) {
+        v.classList.remove("spelar");
+        const iframe = v.firstElementChild;
+        setTimeout(() => iframe?.remove(), 500);
+      }
+      const ljud = k.querySelector<HTMLButtonElement>("[data-ljud]");
+      if (ljud) {
+        ljud.hidden = true;
+        ljud.setAttribute("aria-pressed", "false");
+      }
+    }
+  }
+
+  function startaTrailer(k: HTMLElement): void {
+    const nyckel = k.dataset.trailer;
+    const v = k.querySelector<HTMLElement>("[data-video]");
+    if (!nyckel || !v || rorelseAv() || !synlig || document.hidden) return;
+    v.style.setProperty("--hojd-bredd", String(k.clientHeight / Math.max(1, k.clientWidth)));
+    const q = new URLSearchParams({
+      autoplay: "1", mute: "1", controls: "0", playsinline: "1", loop: "1", playlist: nyckel,
+      rel: "0", iv_load_policy: "3", disablekb: "1", fs: "0", modestbranding: "1",
+      enablejsapi: "1", origin: location.origin, start: "4",
+    });
+    const iframe = document.createElement("iframe");
+    iframe.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(nyckel)}?${q}`;
+    iframe.allow = "autoplay; encrypted-media; picture-in-picture";
+    iframe.title = "Trailer";
+    iframe.tabIndex = -1;
+    iframe.addEventListener("load", () => {
+      // Be spelaren berätta när den spelar (YouTubes postMessage-protokoll).
+      iframe.contentWindow?.postMessage(JSON.stringify({ event: "listening", id: 1, channel: "widget" }), "*");
+    });
+    v.replaceChildren(iframe);
+    geUpp = window.setTimeout(() => {
+      if (!v.classList.contains("spelar")) stoppaTrailer();
+    }, GE_UPP_MS);
+  }
+
+  function valj(i: number): void {
+    if (i === aktiv) return;
+    aktiv = i;
+    kort.forEach((k, j) => k.classList.toggle("aktiv", j === i));
+    staplar.forEach((s, j) => s.classList.toggle("pa", j === i));
+    ambient.forEach((a) => a.classList.toggle("pa", Number(a.dataset.ambient) === i));
+  }
+
+  function planera(): void {
+    stoppaTrailer();
+    timer = window.setTimeout(() => startaTrailer(kort[aktiv]), VANTA_MS);
+  }
+
+  let ram = 0;
+  let stilla = 0;
+  spar.addEventListener("scroll", () => {
+    stoppaTrailer();
+    cancelAnimationFrame(ram);
+    ram = requestAnimationFrame(() => {
+      const i = Math.round(spar.scrollLeft / Math.max(1, spar.scrollWidth / kort.length));
+      valj(Math.min(Math.max(i, 0), kort.length - 1));
+    });
+    clearTimeout(stilla);
+    stilla = window.setTimeout(planera, 150);
+  }, { passive: true });
+
+  // Meddelanden från YouTube-spelaren: tona fram när den spelar, visa ljudknappen.
+  window.addEventListener("message", (e) => {
+    if (!/^https:\/\/www\.youtube(-nocookie)?\.com$/.test(e.origin) || typeof e.data !== "string") return;
+    let d: { event?: string; info?: { playerState?: number } };
+    try { d = JSON.parse(e.data); } catch { return; }
+    const iframe = kort[aktiv]?.querySelector("iframe");
+    if (!iframe || e.source !== iframe.contentWindow) return;
+    if (d.event === "infoDelivery" && d.info?.playerState === 1) {
+      clearTimeout(geUpp);
+      iframe.parentElement!.classList.add("spelar");
+      kort[aktiv].querySelector<HTMLElement>("[data-ljud]")!.hidden = false;
+    }
+  }, { signal });
+
+  spar.addEventListener("click", (e) => {
+    const ljud = (e.target as Element).closest<HTMLButtonElement>("[data-ljud]");
+    if (!ljud) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const iframe = ljud.closest(".kort")?.querySelector("iframe");
+    const pa = ljud.getAttribute("aria-pressed") !== "true";
+    iframe?.contentWindow?.postMessage(JSON.stringify({ event: "command", func: pa ? "unMute" : "mute", args: [] }), "*");
+    ljud.setAttribute("aria-pressed", String(pa));
+    ljud.setAttribute("aria-label", pa ? "Stäng av ljudet" : "Slå på ljudet");
+  }, true);
+
+  // Ingen trailer när kortet är utanför skärmen eller appen ligger i bakgrunden.
+  const iakttagare = new IntersectionObserver(([post]) => {
+    synlig = post.isIntersecting;
+    if (synlig) planera(); else stoppaTrailer();
+  }, { threshold: 0.6 });
+  iakttagare.observe(spar);
+  document.addEventListener("visibilitychange", () => (document.hidden ? stoppaTrailer() : planera()), { signal });
+  // Vid sidbyte: stoppa trailern och släpp lyssnarna på window och document.
+  document.addEventListener("astro:before-swap", () => {
+    stoppaTrailer();
+    iakttagare.disconnect();
+    slut.abort();
+  }, { once: true, signal });
+}
+
+document.addEventListener("astro:page-load", () => {
+  const sektion = document.querySelector<HTMLElement>("[data-utvalda-prov]");
+  if (sektion && !sektion.dataset.init) {
+    sektion.dataset.init = "1";
+    initProv(sektion);
+  }
+});

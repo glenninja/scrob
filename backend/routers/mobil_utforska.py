@@ -426,6 +426,53 @@ async def _listor(db: AsyncSession, user_id: int, lang: str | None) -> dict:
     return data
 
 
+# ── Utvalt med logotyp, textlös affisch och trailer ──────────────────────────
+
+EXTRA_SEK = 24 * 3600
+_extra: dict[tuple[str, int, str], tuple[float, dict]] = {}
+
+
+def basta_bild(bilder: list[dict], sprak: list[str | None]) -> str | None:
+    """Den bäst röstade bilden på det första språket i `sprak` som har någon."""
+    for s in sprak:
+        # Textlösa bilder har inget språk (null, ibland "xx").
+        traff = [b for b in bilder if (b.get("iso_639_1") if b.get("iso_639_1") != "xx" else None) == s and b.get("file_path")]
+        if traff:
+            return max(traff, key=lambda b: (b.get("vote_average") or 0, b.get("width") or 0))["file_path"]
+    return None
+
+
+async def _utvalda_extra(api_key: str | None, lang: str | None, kort: list[dict]) -> None:
+    """Lägger till logo, textlös affisch och trailer på korten i Utvalt (cachas ett dygn)."""
+    kod = (lang or "").split("-")[0].lower() or None
+
+    async def en(k: dict) -> None:
+        nyckel = (k["typ"], k["tmdb_id"], lang or "")
+        hit = _extra.get(nyckel)
+        if not hit or time.monotonic() - hit[0] > EXTRA_SEK:
+            kind = "movie" if k["typ"] == "film" else "tv"
+            sprak = ",".join(dict.fromkeys(x for x in (kod, "en", "null") if x))
+            try:
+                bilder, videor = await asyncio.gather(
+                    tmdb._get(f"{tmdb.TMDB_BASE}/{kind}/{k['tmdb_id']}/images", headers=tmdb.get_headers(api_key),
+                              params={"include_image_language": sprak}),
+                    tmdb._get(f"{tmdb.TMDB_BASE}/{kind}/{k['tmdb_id']}/videos", headers=tmdb.get_headers(api_key)),
+                )
+            except Exception:
+                return
+            bilder, videor = bilder or {}, (videor or {}).get("results") or []
+            trailer = (tmdb.pick_trailer(videor, lang) if lang else None) or tmdb.pick_trailer(videor)
+            hit = (time.monotonic(), {
+                "logo": basta_bild(bilder.get("logos") or [], [kod, "en", None]),
+                "affisch_textlos": basta_bild(bilder.get("posters") or [], [None]),
+                "trailer": trailer["key"] if trailer else None,
+            })
+            _extra[nyckel] = hit
+        k.update(hit[1])
+
+    await asyncio.gather(*(en(k) for k in kort))
+
+
 def _kopia(kort: list[dict]) -> list[dict]:
     return [dict(k) for k in kort]
 
@@ -445,6 +492,8 @@ async def utforska(
         return [dict(k) for k in kort if nyckel_for(k["typ"], k["tmdb_id"]) not in bort]
 
     utvalda = await _berika(db, current_user.id, rensa(listor["utvalda"]), vanta_betyg=MAX_UTVALDA)
+    from routers.media import get_user_tmdb_key
+    await _utvalda_extra(await get_user_tmdb_key(db, current_user.id), lang, utvalda)
     # Det som redan visas överst upprepas inte i För dig.
     i_utvalda = {(k["typ"], k["tmdb_id"]) for k in utvalda}
     for_dig = sortera_bort_ovilja([k for k in rensa(listor["for_dig"]) if (k["typ"], k["tmdb_id"]) not in i_utvalda], antal)

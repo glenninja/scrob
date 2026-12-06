@@ -65,7 +65,7 @@ const folk = t
   {t ? (
     <article class="titel">
       <div class="topp">
-        {t.bakgrund && <img class="bakgrund" src={bild(t.bakgrund, "w1280")} alt="" width="1280" height="720" fetchpriority="high" />}
+        {t.bakgrund && <img class="bakgrund" src={bild(t.bakgrund, "w1280")} alt="" width="1280" height="720" fetchpriority="high" transition:name={`titelbild-${typ}-${t.tmdb_id}`} />}
         <div class="tillbaka-plats"><Tillbaka reserv="/m/utforska" glas /></div>
         <div class="trailer-plats" data-trailer-plats></div>
       </div>
