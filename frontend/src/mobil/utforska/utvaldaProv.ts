@@ -38,7 +38,6 @@ function initProv(sektion: HTMLElement): void {
     const nyckel = k.dataset.trailer;
     const v = k.querySelector<HTMLElement>("[data-video]");
     if (!nyckel || !v || rorelseAv() || !synlig || document.hidden || bio.open) return;
-    v.style.setProperty("--hojd-bredd", String(k.clientHeight / Math.max(1, k.clientWidth)));
     const q = new URLSearchParams({
       autoplay: "1", mute: "1", controls: "0", playsinline: "1", loop: "1", playlist: nyckel,
       rel: "0", iv_load_policy: "3", disablekb: "1", fs: "0", modestbranding: "1",
@@ -53,7 +52,11 @@ function initProv(sektion: HTMLElement): void {
       // Be spelaren berätta när den spelar (YouTubes postMessage-protokoll).
       iframe.contentWindow?.postMessage(JSON.stringify({ event: "listening", id: 1, channel: "widget" }), "*");
     });
-    v.replaceChildren(iframe);
+    // Trailern visas i en kvadrat (mindre beskuren än hela det stående kortet).
+    const ruta = document.createElement("div");
+    ruta.className = "trailer-ruta";
+    ruta.append(iframe);
+    v.replaceChildren(ruta);
     geUpp = window.setTimeout(() => {
       if (!v.classList.contains("spelar")) stoppaTrailer();
     }, GE_UPP_MS);
@@ -94,7 +97,7 @@ function initProv(sektion: HTMLElement): void {
     if (!iframe || e.source !== iframe.contentWindow) return;
     if (d.event === "infoDelivery" && d.info?.playerState === 1) {
       clearTimeout(geUpp);
-      iframe.parentElement!.classList.add("spelar");
+      iframe.closest("[data-video]")!.classList.add("spelar");
       kort[aktiv].querySelector<HTMLElement>("[data-ljud]")!.hidden = false;
     }
   }, { signal });
