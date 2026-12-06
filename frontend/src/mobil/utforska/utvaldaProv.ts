@@ -13,12 +13,15 @@ function initProv(sektion: HTMLElement): void {
   let timer = 0;
   let geUpp = 0;
   let synlig = true;
+  let lage = -1; // YouTube-spelarens läge: 1 spelar, 2 pausad
+  let ljudKoll = 0;
   const slut = new AbortController();
   const signal = slut.signal;
 
   function stoppaTrailer(): void {
     clearTimeout(timer);
     clearTimeout(geUpp);
+    clearTimeout(ljudKoll);
     for (const k of kort) {
       const v = k.querySelector<HTMLElement>("[data-video]");
       if (v?.firstChild) {
@@ -56,6 +59,7 @@ function initProv(sektion: HTMLElement): void {
     const ruta = document.createElement("div");
     ruta.className = "trailer-ruta";
     ruta.append(iframe);
+    lage = -1;
     v.replaceChildren(ruta);
     geUpp = window.setTimeout(() => {
       if (!v.classList.contains("spelar")) stoppaTrailer();
@@ -127,6 +131,7 @@ function initProv(sektion: HTMLElement): void {
     try { d = JSON.parse(e.data); } catch { return; }
     const iframe = kort[aktiv]?.querySelector("iframe");
     if (!iframe || e.source !== iframe.contentWindow) return;
+    if (d.event === "infoDelivery" && typeof d.info?.playerState === "number") lage = d.info.playerState;
     if (d.event === "infoDelivery" && d.info?.playerState === 1) {
       clearTimeout(geUpp);
       iframe.closest("[data-video]")!.classList.add("spelar");
@@ -178,12 +183,40 @@ function initProv(sektion: HTMLElement): void {
     if (!ljud) return;
     e.preventDefault();
     e.stopPropagation();
-    const iframe = ljud.closest(".kort")?.querySelector("iframe");
+    const k = ljud.closest<HTMLElement>(".kort")!;
+    const iframe = k.querySelector("iframe");
     const pa = ljud.getAttribute("aria-pressed") !== "true";
-    iframe?.contentWindow?.postMessage(JSON.stringify({ event: "command", func: pa ? "unMute" : "mute", args: [] }), "*");
+    const kommando = (func: string) =>
+      iframe?.contentWindow?.postMessage(JSON.stringify({ event: "command", func, args: [] }), "*");
+    kommando(pa ? "unMute" : "mute");
+    // Safari pausar ofta en video som får ljud utan att man tryckt i själva spelaren.
+    // Be den spela vidare, och blir den ändå stående: tillbaka till ljudlöst och säg varför.
+    kommando("playVideo");
+    satt(ljud, pa);
+    clearTimeout(ljudKoll);
+    if (!pa) return;
+    ljudKoll = window.setTimeout(() => {
+      if (lage === 1 || !iframe?.isConnected) return;
+      kommando("mute");
+      kommando("playVideo");
+      satt(ljud, false);
+      const notis = k.querySelector<HTMLElement>("[data-ljudnotis]");
+      if (notis) {
+        const varfor = k.querySelector<HTMLElement>(".varfor:not([data-ljudnotis])");
+        notis.textContent = "Ljud går bara i helskärm";
+        notis.hidden = false;
+        varfor?.style.setProperty("visibility", "hidden");
+        window.setTimeout(() => {
+          notis.hidden = true;
+          varfor?.style.removeProperty("visibility");
+        }, 4000);
+      }
+    }, 1500);
+  }, true);
+  function satt(ljud: HTMLButtonElement, pa: boolean): void {
     ljud.setAttribute("aria-pressed", String(pa));
     ljud.setAttribute("aria-label", pa ? "Stäng av ljudet" : "Slå på ljudet");
-  }, true);
+  }
 
   // Ingen trailer när kortet är utanför skärmen eller appen ligger i bakgrunden.
   const iakttagare = new IntersectionObserver(([post]) => {
