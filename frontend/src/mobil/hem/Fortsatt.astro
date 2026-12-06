@@ -120,11 +120,13 @@ const storBild = forsta ? bild(forsta.typ === "film" ? forsta.bakgrund : (forsta
     height: 100%;
     object-fit: cover;
   }
+  /* Övergången täcker en pixel under bilden och är helt täckande en bit före kanten, så att
+     ingen ljus linje från bildens nedersta rad syns (Safari avrundar höjden olika). */
   .stor-bild::after {
     content: "";
     position: absolute;
-    inset: 0;
-    background: linear-gradient(180deg, rgba(var(--bg-rgb), 0) 55%, var(--yta) 100%);
+    inset: 0 0 -1px;
+    background: linear-gradient(180deg, rgba(var(--bg-rgb), 0) 55%, var(--yta) 96%);
   }
   .stor-bild :global(.lage-ikon) {
     top: 12px;
