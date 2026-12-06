@@ -162,6 +162,13 @@ export function snabbData(k: Kort): Record<string, string> {
   return d;
 }
 
+/** Attribut för långtryck på en affisch utan fullt Kort (Fortsätt, Kommer snart,
+ * kalendern, sök). Läget i Att se och betyget hämtas då när menyn öppnas. */
+export function snabb(typ: Typ, tmdbId: number | null | undefined, namn: string, under: string): Record<string, string> {
+  if (!tmdbId) return {};
+  return { "data-snabb": "", "data-typ": typ, "data-tmdb": String(tmdbId), "data-namn": namn, "data-under": under };
+}
+
 export interface Person {
   id: number;
   namn: string;
@@ -309,7 +316,22 @@ export const TEMAN: { id: Tema; namn: string; beskrivning: string; bg: string; y
 export function arTema(v: unknown): v is Tema {
   return v === "biograf" || v === "streaming" || v === "scrob";
 }
-export function hamtaInstallningar(token: string): Promise<{ tema: Tema }> {
+export type KallaId = "imdb" | "rt" | "publik";
+export const KALLOR: { id: KallaId; namn: string; beskrivning: string }[] = [
+  { id: "imdb", namn: "IMDb", beskrivning: "Betyg 1–10 från IMDb" },
+  { id: "rt", namn: "Kritiker", beskrivning: "Rotten Tomatoes, andel positiva recensioner" },
+  { id: "publik", namn: "Publik", beskrivning: "Rotten Tomatoes, andel nöjda tittare" },
+];
+/** Kakan mobil_kallor: "imdb,rt", eller "-" för inga. Saknas den visas alla. */
+export function lasKallor(kaka: string | undefined | null): KallaId[] {
+  if (kaka == null || kaka === "") return KALLOR.map((k) => k.id);
+  const valda = kaka.split(",");
+  return KALLOR.map((k) => k.id).filter((id) => valda.includes(id));
+}
+export function kallorKaka(valda: KallaId[]): string {
+  return valda.length ? valda.join(",") : "-";
+}
+export function hamtaInstallningar(token: string): Promise<{ tema: Tema; kallor?: KallaId[] }> {
   return hamta(token, "/mobil/installningar");
 }
 

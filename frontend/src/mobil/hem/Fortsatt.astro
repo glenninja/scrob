@@ -5,7 +5,7 @@
 // setts på två veckor försvinner av sig självt och kommer tillbaka när man
 // ser något igen.
 import type { Fortsatt } from "../api";
-import { arMobil, bild, titelLank } from "../api";
+import { arMobil, bild, snabb, titelLank } from "../api";
 import { avsnittText, forlopp, kvarText, langdText } from "../format";
 import LageIkon from "../LageIkon.astro";
 
@@ -38,6 +38,7 @@ const storBild = forsta ? bild(forsta.typ === "film" ? forsta.bakgrund : (forsta
     href={f.lank ?? undefined}
     data-astro-reload={!arMobil(f.lank) || undefined}
     aria-label={[forsta.titel, f.rad, forsta.ny ? "nytt avsnitt" : "", f.leverans, f.kvar].filter(Boolean).join(", ")}
+    {...snabb(forsta.typ, forsta.tmdb_id, forsta.titel, f.rad)}
   >
     <span class="stor-bild">
       {storBild && <img src={storBild} alt="" decoding="async" fetchpriority="high" />}
@@ -65,7 +66,7 @@ const storBild = forsta ? bild(forsta.typ === "film" ? forsta.bakgrund : (forsta
         return (
           <li class="rad" data-rad={serie || undefined} data-show-id={r.show_id} data-namn={r.titel}>
             {serie && <div class="under" aria-hidden="true">Dölj</div>}
-            <a class="over" href={i.lank ?? undefined} data-astro-reload={!arMobil(i.lank) || undefined}>
+            <a class="over" href={i.lank ?? undefined} data-astro-reload={!arMobil(i.lank) || undefined} {...snabb(r.typ, r.tmdb_id, r.titel, i.rad)}>
               <span class="tumme">
                 {r.affisch && <img src={bild(r.affisch, "w185")} alt="" loading="lazy" decoding="async" width="46" height="69" />}
               </span>

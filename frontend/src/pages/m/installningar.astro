@@ -1,18 +1,25 @@
 ---
-// Scrob Mobil – Inställningar (nås via kontoknappen): konto, tema (S2) och
-// länkar till gamla Scrob. Länkar till gamla Scrob laddar om sidan, eftersom de
+// Scrob Mobil – Inställningar (nås via kontoknappen): konto, tema (S2),
+// vilka betygskällor som visas och länkar till gamla Scrob. Länkar till gamla Scrob laddar om sidan, eftersom de
 // ligger utanför mobilappen.
 import MobilLayout from "../../mobil/MobilLayout.astro";
-import { TEMAN, arTema, hamtaInstallningar, type Tema } from "../../mobil/api";
+import { KALLOR, TEMAN, arTema, hamtaInstallningar, kallorKaka, lasKallor, type KallaId, type Tema } from "../../mobil/api";
+import KallaIkon from "../../mobil/KallaIkon.astro";
 
 const user = Astro.locals.user;
 // Temat i preferences gäller; cookien är en kopia som MobilLayout läser.
 let tema: Tema = arTema(Astro.cookies.get("mobil_tema")?.value) ? (Astro.cookies.get("mobil_tema")!.value as Tema) : "biograf";
+let kallor: KallaId[] = lasKallor(Astro.cookies.get("mobil_kallor")?.value);
+const KAKA = { path: "/", maxAge: 60 * 60 * 24 * 400, sameSite: "lax" } as const;
 try {
-  const sparat = (await hamtaInstallningar(Astro.locals.token!)).tema;
-  if (arTema(sparat) && sparat !== tema) {
-    tema = sparat;
-    Astro.cookies.set("mobil_tema", tema, { path: "/", maxAge: 60 * 60 * 24 * 400, sameSite: "lax" });
+  const sparat = await hamtaInstallningar(Astro.locals.token!);
+  if (arTema(sparat.tema) && sparat.tema !== tema) {
+    tema = sparat.tema;
+    Astro.cookies.set("mobil_tema", tema, KAKA);
+  }
+  if (Array.isArray(sparat.kallor)) {
+    kallor = lasKallor(kallorKaka(sparat.kallor));
+    Astro.cookies.set("mobil_kallor", kallorKaka(kallor), KAKA);
   }
 } catch (e) {
   console.error("[mobil] Inställningarna kunde inte hämtas:", e);
@@ -48,6 +55,23 @@ const namn = user?.display_name || user?.username || "";
       </label>
     ))}
   </div>
+
+  <p class="rubrik" id="kallor-rubrik">Betyg som visas</p>
+  <ul class="grupp kallor" aria-labelledby="kallor-rubrik" data-kallor>
+    {KALLOR.map((k) => (
+      <li>
+        <label class="kalla">
+          <span class="kalla-prov" aria-hidden="true"><KallaIkon kalla={k.id} /></span>
+          <span class="tema-text">
+            <span class="tema-namn">{k.namn}</span>
+            <span class="tema-besk">{k.beskrivning}</span>
+          </span>
+          <input type="checkbox" role="switch" class="vaxel" value={k.id} checked={kallor.includes(k.id)} />
+        </label>
+      </li>
+    ))}
+  </ul>
+  <p class="fot">Gäller affischer, Utforska och titelsidan.</p>
 
   <p class="rubrik">Scrob</p>
   <ul class="grupp">
@@ -91,6 +115,35 @@ const namn = user?.display_name || user?.username || "";
     });
   }
   document.addEventListener("astro:page-load", init);
+
+  function initKallor(): void {
+    const grupp = document.querySelector<HTMLElement>("[data-kallor]");
+    if (!grupp || grupp.dataset.init) return;
+    grupp.dataset.init = "1";
+    const valda = () => [...grupp.querySelectorAll<HTMLInputElement>("input:checked")].map((i) => i.value);
+    const satt = (lista: string[]) => {
+      document.cookie = `mobil_kallor=${lista.length ? lista.join(",") : "-"}; path=/; max-age=${60 * 60 * 24 * 400}; samesite=lax`;
+    };
+    grupp.addEventListener("change", async (e) => {
+      const ruta = e.target as HTMLInputElement;
+      const lista = valda();
+      satt(lista);
+      try {
+        const svar = await fetch("/api/proxy/mobil/installningar", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ kallor: lista }),
+        });
+        if (!svar.ok) throw new Error(String(svar.status));
+      } catch {
+        ruta.checked = !ruta.checked;
+        satt(valda());
+        visaToast("Valet gick inte att spara. Försök igen.");
+      }
+    });
+  }
+  document.addEventListener("astro:page-load", initKallor);
 </script>
 
 <style>
@@ -232,5 +285,73 @@ const namn = user?.display_name || user?.username || "";
   }
   .fara {
     color: var(--fara);
+  }
+  .kallor li {
+    padding: 0;
+  }
+  .kalla {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-height: 60px;
+    padding: 8px 16px;
+  }
+  .kalla-prov {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    --ikon: 20px;
+  }
+  .fot {
+    margin: -4px 16px 12px;
+    font-size: var(--t-fot);
+    color: var(--text-3);
+  }
+  /* iOS-liknande växel. */
+  .vaxel {
+    appearance: none;
+    -webkit-appearance: none;
+    flex: none;
+    position: relative;
+    width: 51px;
+    height: 31px;
+    margin: 0;
+    border-radius: 999px;
+    background: var(--yta-2);
+    box-shadow: inset 0 0 0 1px var(--linje-2);
+    transition: background-color 0.2s ease;
+    cursor: pointer;
+  }
+  .vaxel::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 27px;
+    height: 27px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+    transition: transform 0.2s ease;
+  }
+  .vaxel:checked {
+    background: var(--ok, #34c759);
+    box-shadow: none;
+  }
+  .vaxel:checked::after {
+    transform: translateX(20px);
+  }
+  .vaxel:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .vaxel,
+    .vaxel::after {
+      transition: none;
+    }
   }
 </style>

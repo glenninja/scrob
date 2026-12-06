@@ -7,8 +7,6 @@ import Utvalda from "../../mobil/utforska/Utvalda.astro";
 import ForDig from "../../mobil/utforska/ForDig.astro";
 import Rail from "../../mobil/utforska/Rail.astro";
 import Filter from "../../mobil/utforska/Filter.astro";
-import Snabbmeny from "../../mobil/Snabbmeny.astro";
-import BetygPanel from "../../mobil/titel/BetygPanel.astro";
 import BegaranPanel from "../../mobil/titel/BegaranPanel.astro";
 import { hamtaUtforska, type Kort, type Utforska } from "../../mobil/api";
 import { datumText } from "../../mobil/format";
@@ -37,8 +35,6 @@ try {
       <Rail rubrik="Populära serier" id="pop-serier" kort={data.serier} />
       <Rail rubrik="Snart på bio" id="snart-bio" kort={data.snart_bio ?? []} under={premiar} />
       <Rail rubrik="Nya serier" id="nya-serier" kort={data.nya_serier ?? []} />
-      <Snabbmeny />
-      <BetygPanel />
       <BegaranPanel />
     </>
   ) : (
@@ -52,10 +48,6 @@ try {
 <script>
   import "../../mobil/utforska/klient";
   import "../../mobil/utforska/filter";
-  import "../../mobil/attse";
-  import "../../mobil/betyg";
-  import "../../mobil/snabbmeny";
-  import "../../mobil/ejintresserad";
   import "../../mobil/begaran";
 </script>
 

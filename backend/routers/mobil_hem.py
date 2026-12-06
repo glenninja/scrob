@@ -19,6 +19,7 @@ så att inga egna migrationer behövs. Själva betyget sätts med POST /ratings.
 
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
+from typing import Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -870,10 +871,25 @@ async def angra_hoppa(
 # ── Inställningar för mobilappen (S2) ────────────────────────────────────────
 
 TEMAN = ("biograf", "streaming", "scrob")
+KALLOR = ("imdb", "rt", "publik")
 
 
 class InstallningarIn(BaseModel):
-    tema: str = Field(..., pattern=r"^(biograf|streaming|scrob)$")
+    tema: Optional[str] = Field(None, pattern=r"^(biograf|streaming|scrob)$")
+    # Betygskällor som visas (IMDb, kritiker, publik). Tom lista = inga.
+    kallor: Optional[list[str]] = None
+
+
+def rensa_kallor(v) -> list[str]:
+    """Bara kända källor, i fast ordning. Saknas valet visas alla."""
+    if not isinstance(v, list):
+        return list(KALLOR)
+    return [k for k in KALLOR if k in v]
+
+
+def _installningar_ut(mobil: dict) -> dict:
+    tema = mobil.get("tema")
+    return {"tema": tema if tema in TEMAN else "biograf", "kallor": rensa_kallor(mobil.get("kallor"))}
 
 
 @router.get("/installningar")
@@ -883,8 +899,7 @@ async def hamta_installningar(
 ):
     settings = await _settings(db, current_user.id)
     mobil = ((settings.preferences or {}) if settings else {}).get("mobil") or {}
-    tema = mobil.get("tema")
-    return {"tema": tema if tema in TEMAN else "biograf"}
+    return _installningar_ut(mobil)
 
 
 @router.post("/installningar")
@@ -898,9 +913,12 @@ async def spara_installningar(
         raise HTTPException(status_code=404, detail="Inställningar saknas")
     prefs = dict(settings.preferences or {})
     mobil = dict(prefs.get("mobil") or {})
-    mobil["tema"] = body.tema
+    if body.tema is not None:
+        mobil["tema"] = body.tema
+    if body.kallor is not None:
+        mobil["kallor"] = rensa_kallor(body.kallor)
     prefs["mobil"] = mobil
     settings.preferences = prefs
     flag_modified(settings, "preferences")
     await db.commit()
-    return {"tema": body.tema}
+    return _installningar_ut(mobil)

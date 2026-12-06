@@ -7,7 +7,6 @@ import Tillbaka from "../../../../mobil/Tillbaka.astro";
 import Kallor from "../../../../mobil/Kallor.astro";
 import AttSeKnapp from "../../../../mobil/AttSeKnapp.astro";
 import BetygKnapp from "../../../../mobil/titel/BetygKnapp.astro";
-import BetygPanel from "../../../../mobil/titel/BetygPanel.astro";
 import BegaranPanel from "../../../../mobil/titel/BegaranPanel.astro";
 import BegarKnapp from "../../../../mobil/BegarKnapp.astro";
 import Sasonger from "../../../../mobil/titel/Sasonger.astro";
@@ -132,7 +131,6 @@ const folk = t
         )}
       </div>
     </article>
-    <BetygPanel />
     <BegaranPanel />
     <TrailerSpelare />
   ) : (
@@ -145,8 +143,6 @@ const folk = t
 
 <script>
   import "../../../../mobil/titel/klient";
-  import "../../../../mobil/betyg";
-  import "../../../../mobil/attse";
   import "../../../../mobil/begaran";
   import "../../../../mobil/titel/mer";
   import "../../../../mobil/titel/trailer";

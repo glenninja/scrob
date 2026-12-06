@@ -3,7 +3,7 @@
 // Staplarna överst visar var man är; klienten (klient.ts) håller dem i takt.
 // Det som inte finns i Jellyfin får Begär och Att se; resten Att se och Om.
 import type { Kort } from "../api";
-import { bild, titelLank } from "../api";
+import { bild, snabbData, titelLank } from "../api";
 import Kallor from "../Kallor.astro";
 import AttSeKnapp from "../AttSeKnapp.astro";
 import BegarKnapp from "../BegarKnapp.astro";
@@ -34,7 +34,7 @@ const { kort } = Astro.props;
             )}
             <div class="skugga">
               <p class="varfor">{k.varfor}</p>
-              <h2 class="serif"><a href={lank ?? undefined}>{k.titel}</a></h2>
+              <h2 class="serif"><a href={lank ?? undefined} {...snabbData(k)} data-ej="0">{k.titel}</a></h2>
               <p class="meta">
                 <span>{k.typ === "film" ? "Film" : "Serie"}{k.ar ? `, ${k.ar}` : ""}</span>
               </p>

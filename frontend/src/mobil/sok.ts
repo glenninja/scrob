@@ -72,7 +72,14 @@ function titelRad(t: Traff): HTMLLIElement {
   if (st) under.push(el("span", t.status === "jellyfin" ? "jf" : "", st.charAt(0).toLowerCase() + st.slice(1)));
   else if (t.sett) under.push("sedd");
   if (t.att_se) under.push("i Att se");
-  return rad(titelLank(t.typ, t.tmdb_id) ?? "#", tumme(bild(t.affisch, "w185")), t.titel, under);
+  const li = rad(titelLank(t.typ, t.tmdb_id) ?? "#", tumme(bild(t.affisch, "w185")), t.titel, under);
+  // Långtryck öppnar snabbmenyn, som på affischerna; betyget hämtas när den öppnas.
+  const a = li.querySelector<HTMLAnchorElement>("a")!;
+  Object.assign(a.dataset, {
+    snabb: "", typ: t.typ, tmdb: String(t.tmdb_id), namn: t.titel,
+    under: [t.typ === "film" ? "Film" : "Serie", t.ar].filter(Boolean).join(", "),
+  });
+  return li;
 }
 
 function visaTraffar(lista: HTMLElement, titlar: Traff[], personer: PersonTraff[], personerForst: boolean): void {

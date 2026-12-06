@@ -96,3 +96,18 @@ class HyllanEllerSettTests(unittest.TestCase):
         self.assertTrue(bara_sett(self._p(sett="2026-01-01", att_se=True)))
         self.assertFalse(bara_sett(self._p(sett="2026-01-01", jf=True)))
         self.assertFalse(bara_sett(self._p(jf=True)))
+
+
+class KallorValTests(unittest.TestCase):
+    def test_saknas_ger_alla(self):
+        from routers.mobil_hem import rensa_kallor
+        self.assertEqual(rensa_kallor(None), ["imdb", "rt", "publik"])
+
+    def test_okanda_bort_och_fast_ordning(self):
+        from routers.mobil_hem import rensa_kallor
+        self.assertEqual(rensa_kallor(["publik", "tmdb", "imdb"]), ["imdb", "publik"])
+
+    def test_tom_lista_betyder_inga(self):
+        from routers.mobil_hem import rensa_kallor, _installningar_ut
+        self.assertEqual(rensa_kallor([]), [])
+        self.assertEqual(_installningar_ut({"tema": "x", "kallor": []}), {"tema": "biograf", "kallor": []})
