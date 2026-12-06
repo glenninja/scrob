@@ -75,17 +75,48 @@ function initProv(sektion: HTMLElement): void {
     timer = window.setTimeout(() => startaTrailer(kort[aktiv]), VANTA_MS);
   }
 
+  // Svepet: under svepet görs så lite som möjligt (trailern tonas bara ut), och när det
+  // stannat ser vi till att ett kort ligger mitt i. Safari stannade ibland mellan två kort.
   let ram = 0;
   let stilla = 0;
+  let svep = false;
+  let fingret = false;
+  const steg = () => (kort.length > 1 ? kort[1].offsetLeft - kort[0].offsetLeft : spar.clientWidth);
+  spar.addEventListener("touchstart", () => { fingret = true; }, { passive: true });
+  spar.addEventListener("touchend", () => {
+    fingret = false;
+    clearTimeout(stilla);
+    stilla = window.setTimeout(lagtill, 160);
+  }, { passive: true });
+  spar.addEventListener("touchcancel", () => { fingret = false; }, { passive: true });
+
+  function lagtill(): void {
+    if (fingret) return;
+    svep = false;
+    const i = Math.min(Math.max(Math.round(spar.scrollLeft / steg()), 0), kort.length - 1);
+    const mal = i * steg();
+    if (Math.abs(spar.scrollLeft - mal) > 2) {
+      spar.scrollTo({ left: mal, behavior: rorelseAv() ? "auto" : "smooth" });
+      return; // scroll-händelserna från scrollTo leder hit igen
+    }
+    valj(i);
+    planera();
+  }
+
   spar.addEventListener("scroll", () => {
-    stoppaTrailer();
+    if (!svep) {
+      svep = true;
+      clearTimeout(timer);
+      clearTimeout(geUpp);
+      for (const v of sektion.querySelectorAll<HTMLElement>("[data-video].spelar")) v.classList.remove("spelar");
+    }
     cancelAnimationFrame(ram);
     ram = requestAnimationFrame(() => {
-      const i = Math.round(spar.scrollLeft / Math.max(1, spar.scrollWidth / kort.length));
+      const i = Math.round(spar.scrollLeft / steg());
       valj(Math.min(Math.max(i, 0), kort.length - 1));
     });
     clearTimeout(stilla);
-    stilla = window.setTimeout(planera, 150);
+    stilla = window.setTimeout(lagtill, 160);
   }, { passive: true });
 
   // Meddelanden från YouTube-spelaren: tona fram när den spelar, visa ljudknappen.
