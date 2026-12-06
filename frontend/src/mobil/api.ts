@@ -126,6 +126,10 @@ export interface Kort {
   mitt_betyg: number | null;
   betyg: Externa | null;
   genrer?: number[];
+  /** Bara i Utvalt: titelns logotyp, en affisch utan text och YouTube-nyckeln till trailern. */
+  logo?: string | null;
+  affisch_textlos?: string | null;
+  trailer?: string | null;
 }
 
 export interface Mer {

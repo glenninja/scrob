@@ -7,7 +7,7 @@ os.environ.setdefault("SECRET_KEY", "test-secret")
 os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://test:test@localhost/test")
 
 from routers.mobil_utforska import (
-    betyg_text, blanda_rattvist, bra_forslag, externa_betyg, kort_fran_tmdb, motivering, nyckel_for, ovilja,
+    basta_bild, betyg_text, blanda_rattvist, bra_forslag, externa_betyg, kort_fran_tmdb, motivering, nyckel_for, ovilja,
     regissorens_filmer, sortera_bort_ovilja, status_for,
 )
 
@@ -123,3 +123,22 @@ class RegissorTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BastaBildTests(unittest.TestCase):
+    BILDER = [
+        {"file_path": "/en-lag.png", "iso_639_1": "en", "vote_average": 3.0},
+        {"file_path": "/en-hog.png", "iso_639_1": "en", "vote_average": 5.5},
+        {"file_path": "/textlos.jpg", "iso_639_1": None, "vote_average": 4.0},
+        {"file_path": "/xx.jpg", "iso_639_1": "xx", "vote_average": 6.0},
+    ]
+
+    def test_forsta_spraket_som_har_bilder_vinner(self):
+        self.assertEqual(basta_bild(self.BILDER, ["sv", "en", None]), "/en-hog.png")
+
+    def test_textlos_raknar_xx_som_utan_sprak(self):
+        self.assertEqual(basta_bild(self.BILDER, [None]), "/xx.jpg")
+
+    def test_inget_svar_utan_traff(self):
+        self.assertIsNone(basta_bild(self.BILDER, ["sv"]))
+        self.assertIsNone(basta_bild([], [None]))

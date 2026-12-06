@@ -2,7 +2,7 @@
 // En affisch deltar om den har data-snabb (typ, tmdb, namn, ev. betyg och att-se).
 // Menyn visar först det affischen vet och hämtar sedan titelns läge
 // (/mobil/meny): Att se, betyg, om den är sedd, Jellyfin och Radarr/Sonarr.
-// Valen följer läget: Begär, Sök igen nu, Ångra begäran, Ta bort från NAS:en
+// Valen följer läget: Begär, Sök igen nu, Ångra begäran, Ta bort (från NAS:en)
 // (med bekräftelse), betyg för det jag sett, Att se och Inte intresserad.
 import "./drapanel";
 import { sparaBetyg } from "./betyg";
