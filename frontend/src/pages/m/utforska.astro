@@ -4,16 +4,12 @@
 import MobilLayout from "../../mobil/MobilLayout.astro";
 import SidHuvud from "../../mobil/SidHuvud.astro";
 import Utvalda from "../../mobil/utforska/Utvalda.astro";
-import UtvaldaProv from "../../mobil/utforska/UtvaldaProv.astro";
 import ForDig from "../../mobil/utforska/ForDig.astro";
 import Rail from "../../mobil/utforska/Rail.astro";
 import Filter from "../../mobil/utforska/Filter.astro";
 import { hamtaUtforska, type Kort, type Utforska } from "../../mobil/api";
 import { datumText } from "../../mobil/format";
 
-// Förhandsvisningen av ett nytt Utvalt: slås på under Inställningar › Prova (eller med ?prov).
-// Tillfällig, tas bort när Jacob bestämt sig.
-const prov = Astro.url.searchParams.has("prov") || Astro.cookies.get("mobil_prov_utvalt")?.value === "1";
 const premiar = (k: Kort) => (k.datum ? `Premiär ${datumText(k.datum)}` : null);
 
 let data: Utforska | null = null;
@@ -37,7 +33,7 @@ try {
   </div>
   {data ? (
     <>
-      {prov ? <UtvaldaProv kort={data.utvalda} /> : <Utvalda kort={data.utvalda} />}
+      <Utvalda kort={data.utvalda} />
       <Filter />
       <ForDig kort={data.for_dig} harFroer={data.har_froer} />
       <Rail rubrik="Populära filmer" id="pop-filmer" kort={data.filmer} />
@@ -54,9 +50,8 @@ try {
 </MobilLayout>
 
 <script>
-  import "../../mobil/utforska/klient";
   import "../../mobil/utforska/filter";
-  import "../../mobil/utforska/utvaldaProv";
+  import "../../mobil/utforska/utvalda";
   import "../../mobil/utforska/sokrad";
 </script>
 
