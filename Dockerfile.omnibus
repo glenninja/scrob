@@ -41,6 +41,8 @@ RUN pip install --no-cache-dir "supervisor>=4.3" \
 # Install uv; never download a managed Python, the image's own is used
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
 ENV UV_PYTHON_DOWNLOADS=never
+# glenninja/scrob mobil: yt-dlp och ffmpeg för trailers som egna filer (backend/routers/mobil_trailerfil.py)
+RUN apk add --no-cache ffmpeg && uv venv /opt/ytdlp && uv pip install --python /opt/ytdlp/bin/python --no-cache "yt-dlp[default]"
 
 # ── Backend ───────────────────────────────────────────────────────────────────
 WORKDIR /app/backend

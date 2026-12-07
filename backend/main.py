@@ -897,7 +897,7 @@ app.include_router(yamtrack.router, prefix="/yamtrack", tags=["yamtrack"])
 app.include_router(calendar.router, prefix="/calendar", tags=["calendar"])
 app.include_router(external_ratings.router, prefix="/external-ratings", tags=["external-ratings"])
 app.include_router(saved_filters.router, prefix="/saved-filters", tags=["saved-filters"])
-from routers import mobil_hem, mobil_utforska, mobil_hyllan, mobil_begaran, mobil_meny; [app.include_router(r.router, prefix="/mobil", tags=["mobil"]) for r in (mobil_hem, mobil_utforska, mobil_hyllan, mobil_begaran, mobil_meny)]  # glenninja/scrob, grenen mobil
+from routers import mobil_hem, mobil_utforska, mobil_hyllan, mobil_begaran, mobil_meny, mobil_trailerfil; [app.include_router(r.router, prefix="/mobil", tags=["mobil"]) for r in (mobil_hem, mobil_utforska, mobil_hyllan, mobil_begaran, mobil_meny, mobil_trailerfil)]  # glenninja/scrob, grenen mobil
 app.include_router(compat.router, tags=["compat"])
 
 @app.get("/health")

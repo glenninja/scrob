@@ -56,7 +56,8 @@ const meta = (k: Kort) =>
             return (
               <article class="hk" data-kort data-typ={k.typ} data-tmdb={k.tmdb_id} data-namn={k.titel}
                 data-genrer={(k.genrer ?? []).join(",")} data-liknar={k.liknar?.replace(/^Liknar /, "") ?? ""}
-                data-trailer={k.trailer ?? undefined} aria-label={k.titel} hidden>
+                data-trailer={k.trailer ?? undefined} data-fil={k.trailer && k.trailer_fil ? `/api/proxy/mobil/trailerfil/${k.trailer}.mp4` : undefined}
+                aria-label={k.titel} hidden>
                 <a class="affisch" href={lank} tabindex="-1" aria-hidden="true">
                   {src && <img src={src} alt="" decoding="async" draggable="false" />}
                 </a>
@@ -434,6 +435,14 @@ const meta = (k: Kort) =>
     position: absolute;
     inset: 0;
     overflow: hidden;
+    pointer-events: none;
+  }
+  .ruta :global(video) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
     pointer-events: none;
   }
   .ruta :global(iframe) {

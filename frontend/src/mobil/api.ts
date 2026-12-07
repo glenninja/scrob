@@ -130,6 +130,8 @@ export interface Kort {
   logo?: string | null;
   affisch_textlos?: string | null;
   trailer?: string | null;
+  /** Trailern finns som fil på servern (spelas utan YouTube): /mobil/trailerfil/{trailer}.mp4. */
+  trailer_fil?: boolean;
   /** Bara i För dig: "Liknar Oppenheimer", längd eller antal säsonger, genrer, fakta och teman. */
   liknar?: string | null;
   omfang?: string | null;
