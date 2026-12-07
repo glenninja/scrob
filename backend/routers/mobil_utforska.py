@@ -505,9 +505,25 @@ def _mobil_prefs(settings) -> dict:
     return dict(((settings.preferences or {}) if settings else {}).get("mobil") or {})
 
 
-async def _period_listor(db: AsyncSession, settings, api_key: str | None, lang: str | None, listor: dict) -> tuple[list[dict], list[dict], dict]:
-    """Utvalt och högen i För dig hålls fast en period (dag, vecka eller två veckor, se
-    inställningarna) och sparas i preferences. Högen görs om när inställningarna ändras."""
+async def _bygg_hog(db: AsyncSession, user_id: int, mobil: dict, val: dict, api_key: str | None, lang: str | None,
+                    listor: dict) -> list[dict]:
+    """En ny hög: förslag som passar valen, inte visats i högen förut och inte redan finns,
+    är begärda, ligger i Att se, är sedda eller bortvalda."""
+    redan = set(mobil.get("fordig_visade") or []) | (listor.get("utesluten") or set())
+    pool = [(v, [k for k in ks if mobil_fordig.passar(k, val)]) for v, ks in listor.get("for_dig_pool") or []]
+    kandidater = [{f: k.get(f) for f in HOG_FALT} for k in blanda_rattvist(pool, MAX_FOR_DIG * 3, redan)]
+    berikade = await _berika(db, user_id, [dict(k) for k in kandidater])
+    ok = {(k["typ"], k["tmdb_id"]) for k in berikade if not mobil_fordig.ska_doljas(k)}
+    hog = mobil_fordig.gillade_forst([k for k in kandidater if (k["typ"], k["tmdb_id"]) in ok], val)[:MAX_FOR_DIG]
+    if hog:
+        await mobil_fordig.berika_hog(api_key, lang, hog)
+    return hog
+
+
+async def _period_listor(db: AsyncSession, user_id: int, settings, api_key: str | None, lang: str | None,
+                         listor: dict) -> tuple[list[dict], list[dict], dict]:
+    """Utvalt hålls fast en dag eller vecka (inställningarna) och högen i För dig tills den är
+    genomsvept. Båda sparas i preferences; högen görs om när valen ändras."""
     from sqlalchemy.orm.attributes import flag_modified
     mobil = _mobil_prefs(settings)
     val = mobil_fordig.rensa_val(mobil.get("fordig_val"))
@@ -526,17 +542,14 @@ async def _period_listor(db: AsyncSession, settings, api_key: str | None, lang: 
             andrat = True
         utvalda = [dict(k) for k in utvalda]
 
-    # För dig
-    h_nyckel = f"{mobil_fordig.period_for(val['fordig_takt'], idag)}|{mobil_fordig.val_nyckel(val)}|{lang or ''}"
+    # För dig: högen ligger kvar tills den är genomsvept (se utforska) eller valen ändras.
+    h_nyckel = f"{mobil_fordig.val_nyckel(val)}|{lang or ''}"
     h_sparad = mobil.get("fordig") or {}
     if h_sparad.get("nyckel") == h_nyckel and h_sparad.get("kort"):
         hog = [dict(k) for k in h_sparad["kort"]]
     else:
-        pool = [(v, [k for k in ks if mobil_fordig.passar(k, val)]) for v, ks in listor.get("for_dig_pool") or []]
-        valda = mobil_fordig.gillade_forst(blanda_rattvist(pool, MAX_FOR_DIG, listor.get("utesluten") or set()), val)
-        hog = [{f: k.get(f) for f in HOG_FALT} for k in valda]
+        hog = await _bygg_hog(db, user_id, mobil, val, api_key, lang, listor)
         if hog:
-            await mobil_fordig.berika_hog(api_key, lang, hog)
             mobil["fordig"] = {"nyckel": h_nyckel, "kort": hog}
             andrat = True
         hog = [dict(k) for k in hog]
@@ -608,21 +621,33 @@ async def utforska(
 
     from routers.media import get_user_tmdb_key
     tmdb_nyckel = await get_user_tmdb_key(db, current_user.id)
-    utvalda, hog, val = await _period_listor(db, settings, tmdb_nyckel, lang, listor)
+    utvalda, hog, val = await _period_listor(db, current_user.id, settings, tmdb_nyckel, lang, listor)
     utvalda = await _berika(db, current_user.id, rensa(utvalda), vanta_betyg=MAX_UTVALDA)
     await _utvalda_extra(tmdb_nyckel, lang, utvalda)
-    # För dig är periodens hög. Det som redan visas överst upprepas inte, och det som redan
-    # finns, är begärt, ligger i Att se eller är sett hoppas över.
+    # För dig är den sparade högen. Det som redan visas överst upprepas inte, och det som redan
+    # finns, är begärt, ligger i Att se eller är sett hoppas över. När allt är svept kommer en ny.
     i_utvalda = {(k["typ"], k["tmdb_id"]) for k in utvalda}
     mobil = _mobil_prefs(settings)
     test = bool(mobil.get("fordig_test"))
+    bytt = False
     if test:
         for_dig = await _testhog(db, current_user.id, tmdb_nyckel, lang, listor, bort | {nyckel_for(t, i) for t, i in i_utvalda})
         hog = for_dig
     else:
-        for_dig = sortera_bort_ovilja([k for k in rensa(hog) if (k["typ"], k["tmdb_id"]) not in i_utvalda], antal)
-        for_dig = [k for k in await _berika(db, current_user.id, for_dig) if not mobil_fordig.ska_doljas(k)]
-    if settings is not None and _minns_visade(mobil, hog):
+        async def synliga(h: list[dict]) -> list[dict]:
+            kort = sortera_bort_ovilja([k for k in rensa(h) if (k["typ"], k["tmdb_id"]) not in i_utvalda], antal)
+            return [k for k in await _berika(db, current_user.id, kort) if not mobil_fordig.ska_doljas(k)]
+        for_dig = await synliga(hog)
+        if not for_dig:
+            # Genomsvept: en ny hög direkt.
+            _minns_visade(mobil, hog)
+            ny = await _bygg_hog(db, current_user.id, mobil, val, tmdb_nyckel, lang, listor)
+            if ny:
+                mobil["fordig"] = {"nyckel": f"{mobil_fordig.val_nyckel(val)}|{lang or ''}", "kort": ny}
+                hog = ny
+                bytt = True
+                for_dig = await synliga(hog)
+    if settings is not None and (_minns_visade(mobil, hog) or bytt):
         from sqlalchemy.orm.attributes import flag_modified
         prefs = dict(settings.preferences or {})
         prefs["mobil"] = mobil
@@ -630,8 +655,7 @@ async def utforska(
         flag_modified(settings, "preferences")
         await db.commit()
     from routers.mobil_hem import styrning_for
-    ut = {"utvalda": utvalda, "for_dig": for_dig, "hog_totalt": len(hog), "test": test, "styrning": styrning_for(mobil),
-          "nasta_hog": "vid nästa besök" if test else mobil_fordig.nasta_byte(val["fordig_takt"], date.today())}
+    ut = {"utvalda": utvalda, "for_dig": for_dig, "hog_totalt": len(hog), "test": test, "styrning": styrning_for(mobil)}
     for namn in ("filmer", "serier", "snart_bio", "nya_serier"):
         ut[namn] = await _berika(db, current_user.id, sortera_bort_ovilja(rensa(listor.get(namn, [])), antal))
     ut["har_froer"] = listor["har_froer"]

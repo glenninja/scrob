@@ -154,7 +154,6 @@ export interface Utforska {
   har_froer: boolean;
   /** Hur många förslag veckans hög i För dig hade från början. */
   hog_totalt?: number;
-  nasta_hog?: string;
   test?: boolean;
   styrning?: Styrning;
 }
@@ -347,13 +346,11 @@ export function kallorKaka(valda: KallaId[]): string {
   return valda.length ? valda.join(",") : "-";
 }
 export type Styrning = "bada" | "svep" | "knappar";
-export type Takt = "dag" | "vecka" | "tvavecka";
 export interface ForDigVal {
   gillar: string[];
   undvik: string[];
   fran_ar: number | null;
   typ: "bada" | "film" | "serie";
-  fordig_takt: Takt;
   utvalt_takt: "dag" | "vecka";
 }
 export interface Installningar {

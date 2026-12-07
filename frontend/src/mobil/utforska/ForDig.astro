@@ -1,22 +1,21 @@
 ---
 // U2: För dig som en hög att svepa igenom. Från början syns bara ingången; ett tryck gör den
 // till högen på samma plats. Vänster: Inte intresserad, uppåt: Begär, höger: Att se.
-// Logiken finns i fordig.ts. Hur ofta högen byts väljs i Inställningar (nasta = "på måndag", "i morgon" …).
+// Logiken finns i fordig.ts. När högen är genomsvept hämtas en ny direkt.
 import type { Kort } from "../api";
 import { bild, titelLank } from "../api";
 import Kallor from "../Kallor.astro";
 
-interface Props { kort: Kort[]; harFroer: boolean; totalt: number; nasta?: string; test?: boolean; styrning?: string }
-const { kort, harFroer, totalt, nasta = "på måndag", test = false, styrning = "bada" } = Astro.props;
-const nyHog = `Ny hög ${nasta}.`;
+interface Props { kort: Kort[]; harFroer: boolean; totalt: number; test?: boolean; styrning?: string }
+const { kort, harFroer, totalt, test = false, styrning = "bada" } = Astro.props;
 
 const lista = (delar: string[]) =>
   delar.length <= 1 ? (delar[0] ?? "") : `${delar.slice(0, -1).join(", ")} och ${delar[delar.length - 1]}`;
 const liknar = [...new Set(kort.map((k) => k.liknar?.replace(/^Liknar /, "")).filter(Boolean) as string[])].slice(0, 3);
 const meta = (k: Kort) =>
-  [k.typ === "film" ? "Film" : "Serie", k.ar, k.omfang, (k.genrer_text ?? []).join(", ")].filter(Boolean).join(" · ");
+  [k.typ === "film" ? "Film" : "Serie", k.ar, k.omfang].filter(Boolean).join(" · ");
 ---
-<section class="for-dig" aria-labelledby="fordig-rubrik" data-fordig data-totalt={totalt} data-nasta={nasta} data-styrning={styrning}>
+<section class="for-dig" aria-labelledby="fordig-rubrik" data-fordig data-totalt={totalt} data-styrning={styrning}>
   <h2 id="fordig-rubrik" class="serif">För dig</h2>
   {kort.length === 0 ? (
     <p class="tomt">
@@ -35,13 +34,16 @@ const meta = (k: Kort) =>
         </span>
         <span class="ingang-text">
           <span class="ingang-rubrik serif" data-ingang-rubrik>{kort.length === 1 ? "1 nytt förslag" : `${kort.length} nya förslag`}</span>
-          <span class="ingang-under">{test ? "Testläge med slumpade förslag. " : liknar.length ? `Liknar ${lista(liknar)}. ` : ""}{nyHog}</span>
+          <span class="ingang-under">{test ? "Testläge med slumpade förslag." : liknar.length ? `Liknar ${lista(liknar)}.` : ""}</span>
           <span class="ingang-knapp">Börja svepa</span>
         </span>
       </button>
 
       <div class="hog" data-hog hidden>
         <div class="hog-topp">
+          <button type="button" class="rund" data-angra aria-label="Ångra senaste" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5" /><path d="M4 9h10a6 6 0 0 1 0 12h-3" /></svg>
+          </button>
           <p class="kvar" data-kvar aria-live="polite"></p>
           <button type="button" class="stang" data-stang aria-label="Fäll ihop högen">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
@@ -62,6 +64,7 @@ const meta = (k: Kort) =>
                   {k.liknar && <span class="liknar">{k.liknar}</span>}
                   <a class="t serif" href={lank} draggable="false">{k.titel}</a>
                   <span class="meta">{meta(k)}</span>
+                  {(k.genrer_text ?? []).length > 0 && <span class="genrer">{k.genrer_text!.join(", ")}</span>}
                   {(k.fakta ?? []).length > 0 && <span class="fakta">{k.fakta!.join(" · ")}</span>}
                   {(k.teman ?? []).length > 0 && <span class="teman">{k.teman!.join(" · ")}</span>}
                   <span class="fot">
@@ -90,18 +93,16 @@ const meta = (k: Kort) =>
           })}
           <div class="klar" data-klar hidden>
             <p class="klar-rubrik serif">Klart för veckan</p>
-            <p class="klar-text" data-klar-text>{nyHog}</p>
+            <p class="klar-text" data-klar-text>Hämtar nya förslag …</p>
           </div>
         </div>
+        {styrning !== "svep" && (
         <div class="knappar">
-          <button type="button" class="rund" data-angra aria-label="Ångra senaste" disabled>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5" /><path d="M4 9h10a6 6 0 0 1 0 12h-3" /></svg>
-          </button>
           <button type="button" class="val nej" data-handling="vanster">Nej tack</button>
           <button type="button" class="val begar" data-handling="upp">Begär</button>
           <button type="button" class="val attse" data-handling="hoger">Att se</button>
         </div>
-        {styrning !== "knappar" && <p class="tips">Vänster: nej tack · Upp: begär · Höger: Att se</p>}
+        )}
       </div>
     </>
   )}
@@ -111,13 +112,7 @@ const meta = (k: Kort) =>
   .for-dig {
     margin-bottom: 30px;
   }
-  /* Bara svep: valknapparna döljs (Ångra finns kvar). Bara knappar: kortet går inte att svepa. */
-  [data-styrning="svep"] .val {
-    display: none;
-  }
-  [data-styrning="svep"] .knappar {
-    justify-content: flex-start;
-  }
+  /* Bara svep: valknapparna finns inte (Ångra sitter uppe). Bara knappar: kortet går inte att svepa. */
   [data-styrning="knappar"] .hk {
     touch-action: auto;
   }
@@ -217,10 +212,11 @@ const meta = (k: Kort) =>
   .hog-topp {
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    gap: 12px;
     margin: -6px 0 8px;
   }
   .kvar {
+    flex: 1;
     margin: 0;
     color: var(--text-2);
     font-size: var(--t-fot);
@@ -258,7 +254,7 @@ const meta = (k: Kort) =>
   .ytan {
     position: relative;
     z-index: 0;
-    height: 212px;
+    height: 232px;
   }
   .hk {
     position: absolute;
@@ -325,6 +321,7 @@ const meta = (k: Kort) =>
     flex-direction: column;
     gap: 4px;
     padding: 14px 14px 12px 0;
+    overflow: hidden;
   }
   .liknar {
     align-self: flex-start;
@@ -351,14 +348,24 @@ const meta = (k: Kort) =>
     overflow: hidden;
     -webkit-user-drag: none;
   }
+  /* Texten bryts i stället för att kortas; högst två rader var. */
   .meta,
+  .genrer,
   .fakta,
   .teman {
     font-size: 12px;
     line-height: 1.35;
-    white-space: nowrap;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
     overflow: hidden;
-    text-overflow: ellipsis;
+  }
+  .meta {
+    -webkit-line-clamp: 1;
+  }
+  .genrer {
+    color: var(--text-2);
+    -webkit-line-clamp: 1;
   }
   .meta {
     color: var(--text);
@@ -436,7 +443,7 @@ const meta = (k: Kort) =>
     height: 100%;
     width: calc(100% + 40px);
     aspect-ratio: 16 / 9;
-    min-width: calc(212px * 16 / 9);
+    min-width: calc(232px * 16 / 9);
     transform: translate(-50%, -50%);
     border: 0;
     pointer-events: none;
@@ -573,12 +580,6 @@ const meta = (k: Kort) =>
     border: 0;
     background: var(--text);
     color: var(--bg);
-  }
-  .tips {
-    margin: 10px 0 0;
-    text-align: center;
-    color: var(--text-2);
-    font-size: 12px;
   }
 
   @media (prefers-reduced-motion: reduce) {

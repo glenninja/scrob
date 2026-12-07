@@ -1,18 +1,21 @@
 // Scrob Mobil – högen i För dig (ForDig.astro). Ingången blir högen på samma plats.
 // Svep (eller knapparna): vänster = Inte intresserad, uppåt = Begär, höger = Att se.
 // Ångra tar tillbaka det senaste, även en begäran. Trailern startar bara med Trailerknappen.
-// Spelaren för översta kortet förvärms dold och tyst och pausas, så att ett tryck startar den direkt
+// Spelaren för översta kortet spelar dold och tyst i bakgrunden, så att ett tryck visar den direkt
 // (iOS spelar bara upp med ljud efter ett tryck, och ett YouTube-fönster tar flera sekunder att ladda).
 // Bara en trailer spelar åt gången: medan den spelar står Utvalt still (mobil:fordig).
+import { navigate } from "astro:transitions/client";
 import { angraBegaran, begarFranHog } from "../begaran";
 import { visaToast } from "../toast";
 
 type Handling = "vanster" | "upp" | "hoger";
 
 const GE_UPP_MS = 9000;
+const NY_HOG_MS = 1500; // paus efter sista kortet innan nya förslag hämtas (hinner ångra)
+const OPPNA = "mobil_oppna_hog";
 // YouTube visar titel och logga de första sekunderna av uppspelningen.
-const VARM_MS = 3000; // så länge förvärmningen spelar innan den pausas
-const VISA_KORT_MS = 400; // från tryck till bild när spelaren är förvärmd
+const VARM_MS = 3000; // så länge YouTubes titel och logga syns efter start
+const VISA_KORT_MS = 300; // från tryck till bild när spelaren redan rullar
 const VISA_MS = 2500; // från start till bild när den inte hann förvärmas
 const START_S = 2; // trailern börjar här (hoppar över bolagsloggor)
 // Ett snabbt svep räknas även om det är kort.
@@ -43,7 +46,6 @@ function init(sektion: HTMLElement): void {
   const valKnappar = [...hog.querySelectorAll<HTMLButtonElement>("[data-handling]")];
   const totalt = Number(sektion.dataset.totalt) || 0;
   const svep = sektion.dataset.styrning !== "knappar";
-  const nasta = sektion.dataset.nasta || "på måndag";
   const kvar: HTMLElement[] = [...ytan.querySelectorAll<HTMLElement>("[data-kort]")];
   const logg: { el: HTMLElement; handling: Handling }[] = [];
   let upptagen = false;
@@ -61,15 +63,15 @@ function init(sektion: HTMLElement): void {
     });
     klar.hidden = kvar.length > 0;
     const n = kvar.length;
-    kvarText.textContent = n ? `${n} av ${Math.max(totalt, n)} kvar · ny hög ${nasta}` : `Ny hög ${nasta}`;
+    kvarText.textContent = n ? `${n} av ${Math.max(totalt, n)} kvar` : "";
     const antal = (h: Handling) => logg.filter((l) => l.handling === h).length;
     klarText.textContent = logg.length
-      ? `${antal("hoger")} i Att se, ${antal("upp")} begärda och ${antal("vanster")} bortvalda. Ny hög ${nasta}.`
-      : `Ny hög ${nasta}.`;
+      ? `${antal("hoger")} i Att se, ${antal("upp")} begärda och ${antal("vanster")} bortvalda. Hämtar nya förslag …`
+      : "Hämtar nya förslag …";
     angraKnapp.disabled = !logg.length || upptagen;
     valKnappar.forEach((b) => (b.disabled = !n || upptagen));
     const rubrik = ingang!.querySelector<HTMLElement>("[data-ingang-rubrik]");
-    if (rubrik) rubrik.textContent = n === 0 ? "Klart för veckan" : n === 1 ? "1 nytt förslag" : `${n} nya förslag`;
+    if (rubrik) rubrik.textContent = n === 1 ? "1 nytt förslag" : `${n} nya förslag`;
   }
 
   function satt(el: HTMLElement, dx: number, dy: number): void {
@@ -94,12 +96,11 @@ function init(sektion: HTMLElement): void {
   }
 
   // ── Trailern ───────────────────────────────────────────────────────────────
-  // Förvärmning: spelaren för översta kortet startar dold och tyst, spelar förbi YouTubes titel
-  // och logga (VARM_MS) och pausas. Ett tryck på Trailer spolar till början, spelar och slår på
-  // ljudet i samma tryck, och bilden visas nästan direkt (VISA_KORT_MS). Gick förvärmningen inte
-  // (iOS kan vägra dold uppspelning) visas bilden först efter VISA_MS.
+  // Förvärmning: spelaren för översta kortet rullar dold och tyst (pausas den visar YouTube sina
+  // knappar igen). Ett tryck på Trailer spolar till början och slår på ljudet i samma tryck, och
+  // bilden visas så snart YouTubes titel och logga försvunnit. Gick förvärmningen inte (iOS kan
+  // vägra dold uppspelning) visas bilden först VISA_MS efter starten.
   let geUpp = 0;
-  let varmTimer = 0;
   let spelar = false;
   const varmStart = new WeakMap<HTMLElement, number>();
   const skicka = (iframe: HTMLIFrameElement | null | undefined, func: string, args: unknown[] = []) =>
@@ -112,7 +113,6 @@ function init(sektion: HTMLElement): void {
   /** Tar bort alla spelare och visar korten igen. */
   function stoppaTrailer(): void {
     clearTimeout(geUpp);
-    clearTimeout(varmTimer);
     if (spelar) document.dispatchEvent(new CustomEvent("mobil:fordig", { detail: { aktiv: false } }));
     spelar = false;
     for (const el of ytan.querySelectorAll<HTMLElement>("[data-kort]")) {
@@ -121,7 +121,6 @@ function init(sektion: HTMLElement): void {
       delete el.dataset.redo;
       delete el.dataset.startad;
       delete el.dataset.villSpela;
-      delete el.dataset.forvarmd;
       varmStart.delete(el);
       laddar(el, false);
       const ljud = el.querySelector<HTMLButtonElement>("[data-ljud]");
@@ -154,7 +153,7 @@ function init(sektion: HTMLElement): void {
     ruta.replaceChildren(iframe);
   }
 
-  /** Förvärmer spelaren för översta kortet, dold och utan ljud. */
+  /** Startar spelaren för översta kortet, dold och utan ljud. */
   function forladda(): void {
     const el = kvar[0];
     if (!el || !oppen || spelar || document.hidden || el.querySelector("[data-ruta] iframe")) return;
@@ -176,7 +175,6 @@ function init(sektion: HTMLElement): void {
     document.dispatchEvent(new CustomEvent("mobil:trailer", { detail: { kalla: "fordig" } }));
     document.dispatchEvent(new CustomEvent("mobil:fordig", { detail: { aktiv: true } }));
     spelar = true;
-    clearTimeout(varmTimer);
     el.dataset.villSpela = "1";
     laddar(el, true);
     satt_ljud(el.querySelector<HTMLButtonElement>("[data-ljud]")!, true);
@@ -187,10 +185,7 @@ function init(sektion: HTMLElement): void {
       skicka(iframe, "playVideo");
       skicka(iframe, "unMute");
       const borjade = varmStart.get(el);
-      if (!el.dataset.forvarmd && borjade !== undefined) {
-        // Förvärmningen spelar fortfarande: visa när titeln hunnit försvinna.
-        visa(el, Math.max(VISA_KORT_MS, VARM_MS - (performance.now() - borjade)));
-      }
+      if (borjade !== undefined) visa(el, Math.max(VISA_KORT_MS, VARM_MS - (performance.now() - borjade)));
     } else if (!iframe) {
       skapaSpelare(el);
     }
@@ -230,20 +225,12 @@ function init(sektion: HTMLElement): void {
     }
     if (lage !== 1) return;
     if (!el.dataset.villSpela) {
-      // Förvärmningen har börjat: pausa när YouTubes titel och logga försvunnit.
-      if (varmStart.has(el)) return;
-      varmStart.set(el, performance.now());
-      clearTimeout(varmTimer);
-      varmTimer = window.setTimeout(() => {
-        if (el.dataset.villSpela || kvar[0] !== el) return;
-        skicka(iframe, "pauseVideo");
-        el.dataset.forvarmd = "1";
-      }, VARM_MS);
+      if (!varmStart.has(el)) varmStart.set(el, performance.now());
       return;
     }
     if (el.dataset.startad) return;
     skicka(iframe, "unMute");
-    visa(el, el.dataset.forvarmd ? VISA_KORT_MS : VISA_MS);
+    visa(el, VISA_MS);
   }, { signal });
 
   // ── Handlingarna ───────────────────────────────────────────────────────────
@@ -293,12 +280,24 @@ function init(sektion: HTMLElement): void {
       rita();
       stoppaTrailer();
       forladda();
+      if (!kvar.length) planeraNyHog();
     }
+  }
+
+  // Genomsvept: sidan laddas om med en ny hög (backend bygger den) som öppnas direkt.
+  let nyHog = 0;
+  function planeraNyHog(): void {
+    clearTimeout(nyHog);
+    nyHog = window.setTimeout(() => {
+      sessionStorage.setItem(OPPNA, "1");
+      void navigate(location.pathname + location.search, { history: "replace" });
+    }, NY_HOG_MS);
   }
 
   async function angra(): Promise<void> {
     const sista = logg[logg.length - 1];
     if (!sista || upptagen) return;
+    clearTimeout(nyHog);
     upptagen = true;
     rita();
     const { el, handling } = sista;
@@ -449,6 +448,11 @@ function init(sektion: HTMLElement): void {
   }, { once: true, signal });
 
   rita();
+  if (sessionStorage.getItem(OPPNA)) {
+    sessionStorage.removeItem(OPPNA);
+    ingang.click();
+    sektion.scrollIntoView({ block: "start" });
+  }
 }
 
 document.addEventListener("astro:page-load", () => {

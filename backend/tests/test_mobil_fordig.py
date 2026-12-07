@@ -84,9 +84,9 @@ class OvrigtTests(unittest.TestCase):
 class InstallningTests(unittest.TestCase):
     def test_rensa_val_standard_och_okant(self):
         self.assertEqual(rensa_val(None), {"gillar": [], "undvik": [], "fran_ar": None, "typ": "bada",
-                                           "fordig_takt": "vecka", "utvalt_takt": "dag"})
-        v = rensa_val({"gillar": ["scifi", "x"], "undvik": ["scifi", "skrack"], "fran_ar": 1999, "typ": "film", "fordig_takt": "dag"})
-        self.assertEqual((v["gillar"], v["undvik"], v["fran_ar"], v["typ"], v["fordig_takt"]), (["scifi"], ["skrack"], None, "film", "dag"))
+                                           "utvalt_takt": "dag"})
+        v = rensa_val({"gillar": ["scifi", "x"], "undvik": ["scifi", "skrack"], "fran_ar": 1999, "typ": "film", "utvalt_takt": "vecka"})
+        self.assertEqual((v["gillar"], v["undvik"], v["fran_ar"], v["typ"], v["utvalt_takt"]), (["scifi"], ["skrack"], None, "film", "vecka"))
 
     def test_passar(self):
         val = rensa_val({"undvik": ["skrack"], "fran_ar": 2010, "typ": "film"})
