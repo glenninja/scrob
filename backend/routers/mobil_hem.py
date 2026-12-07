@@ -878,6 +878,8 @@ class InstallningarIn(BaseModel):
     tema: Optional[str] = Field(None, pattern=r"^(biograf|streaming|scrob)$")
     # Betygskällor som visas (IMDb, kritiker, publik). Tom lista = inga.
     kallor: Optional[list[str]] = None
+    # För dig och Utvalt (mobil_fordig.rensa_val): genrer, år, typ och hur ofta listorna byts.
+    fordig: Optional[dict] = None
 
 
 def rensa_kallor(v) -> list[str]:
@@ -889,7 +891,13 @@ def rensa_kallor(v) -> list[str]:
 
 def _installningar_ut(mobil: dict) -> dict:
     tema = mobil.get("tema")
-    return {"tema": tema if tema in TEMAN else "biograf", "kallor": rensa_kallor(mobil.get("kallor"))}
+    from routers.mobil_fordig import GENRE_VAL, rensa_val
+    return {
+        "tema": tema if tema in TEMAN else "biograf",
+        "kallor": rensa_kallor(mobil.get("kallor")),
+        "fordig": rensa_val(mobil.get("fordig_val")),
+        "genrer": [{"id": g, "namn": namn} for g, (namn, _) in GENRE_VAL.items()],
+    }
 
 
 @router.get("/installningar")
@@ -917,6 +925,9 @@ async def spara_installningar(
         mobil["tema"] = body.tema
     if body.kallor is not None:
         mobil["kallor"] = rensa_kallor(body.kallor)
+    if body.fordig is not None:
+        from routers.mobil_fordig import rensa_val
+        mobil["fordig_val"] = rensa_val({**rensa_val(mobil.get("fordig_val")), **body.fordig})
     prefs["mobil"] = mobil
     settings.preferences = prefs
     flag_modified(settings, "preferences")

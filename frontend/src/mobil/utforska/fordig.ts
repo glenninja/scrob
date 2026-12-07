@@ -1,19 +1,15 @@
 // Scrob Mobil – högen i För dig (ForDig.astro). Ingången blir högen på samma plats.
 // Svep (eller knapparna): vänster = Inte intresserad, uppåt = Begär, höger = Att se.
-// Ångra tar tillbaka det senaste, även en begäran. Trailern laddas dold när kortet legat
-// still en stund och tonar fram tidigast VISA_MS efter det, utan ljud. Trailerknappen
-// startar den direkt med ljud. Bara en trailer spelar åt gången (se mobil:fordig i utvalda.ts).
+// Ångra tar tillbaka det senaste, även en begäran. Trailern startar bara med Trailerknappen,
+// med ljud. Bara en trailer spelar åt gången: medan den spelar står Utvalt still (mobil:fordig).
 import { angraBegaran, begarFranHog } from "../begaran";
 import { visaToast } from "../toast";
 
 type Handling = "vanster" | "upp" | "hoger";
 
-const VANTA_MS = 300;
-const VISA_MS = 2500;
 const GE_UPP_MS = 9000;
 const GRANS_X = 90;
 const GRANS_Y = 80;
-const rorelseAv = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 async function anrop(url: string, init: RequestInit = {}): Promise<void> {
   const res = await fetch(url, { credentials: "same-origin", ...init });
@@ -35,11 +31,11 @@ function init(sektion: HTMLElement): void {
   const angraKnapp = hog.querySelector<HTMLButtonElement>("[data-angra]")!;
   const valKnappar = [...hog.querySelectorAll<HTMLButtonElement>("[data-handling]")];
   const totalt = Number(sektion.dataset.totalt) || 0;
+  const nasta = sektion.dataset.nasta || "på måndag";
   const kvar: HTMLElement[] = [...ytan.querySelectorAll<HTMLElement>("[data-kort]")];
   const logg: { el: HTMLElement; handling: Handling }[] = [];
   let upptagen = false;
   let oppen = false;
-  let synlig = true;
   const slut = new AbortController();
   const signal = slut.signal;
 
@@ -53,11 +49,11 @@ function init(sektion: HTMLElement): void {
     });
     klar.hidden = kvar.length > 0;
     const n = kvar.length;
-    kvarText.textContent = n ? `${n} av ${Math.max(totalt, n)} kvar · ny hög på måndag` : "Ny hög på måndag";
+    kvarText.textContent = n ? `${n} av ${Math.max(totalt, n)} kvar · ny hög ${nasta}` : `Ny hög ${nasta}`;
     const antal = (h: Handling) => logg.filter((l) => l.handling === h).length;
     klarText.textContent = logg.length
-      ? `${antal("hoger")} i Att se, ${antal("upp")} begärda och ${antal("vanster")} bortvalda. Ny hög på måndag.`
-      : "Ny hög på måndag.";
+      ? `${antal("hoger")} i Att se, ${antal("upp")} begärda och ${antal("vanster")} bortvalda. Ny hög ${nasta}.`
+      : `Ny hög ${nasta}.`;
     angraKnapp.disabled = !logg.length || upptagen;
     valKnappar.forEach((b) => (b.disabled = !n || upptagen));
     const rubrik = ingang!.querySelector<HTMLElement>("[data-ingang-rubrik]");
@@ -86,15 +82,13 @@ function init(sektion: HTMLElement): void {
   }
 
   // ── Trailern ───────────────────────────────────────────────────────────────
-  let timer = 0;
   let geUpp = 0;
-  let visas = 0;
-  let stannade = 0;
+  let spelar = false;
 
   function stoppaTrailer(): void {
-    clearTimeout(timer);
     clearTimeout(geUpp);
-    clearTimeout(visas);
+    if (spelar) document.dispatchEvent(new CustomEvent("mobil:fordig", { detail: { aktiv: false } }));
+    spelar = false;
     for (const el of ytan.querySelectorAll<HTMLElement>("[data-kort]")) {
       el.classList.remove("spelar");
       const ruta = el.querySelector<HTMLElement>("[data-ruta]");
@@ -110,14 +104,15 @@ function init(sektion: HTMLElement): void {
     ljud.setAttribute("aria-label", pa ? "Stäng av ljudet" : "Slå på ljudet");
   }
 
-  function startaTrailer(el: HTMLElement, medLjud: boolean): void {
+  function startaTrailer(el: HTMLElement): void {
     const nyckel = el.dataset.trailer;
     const ruta = el.querySelector<HTMLElement>("[data-ruta]");
     if (!nyckel || !ruta || !oppen) return;
-    if (!medLjud && (rorelseAv() || !synlig || document.hidden)) return;
     document.dispatchEvent(new CustomEvent("mobil:trailer", { detail: { kalla: "fordig" } }));
+    document.dispatchEvent(new CustomEvent("mobil:fordig", { detail: { aktiv: true } }));
+    spelar = true;
     const q = new URLSearchParams({
-      autoplay: "1", mute: medLjud ? "0" : "1", controls: "0", playsinline: "1",
+      autoplay: "1", mute: "0", controls: "0", playsinline: "1",
       rel: "0", iv_load_policy: "3", disablekb: "1", fs: "0", modestbranding: "1",
       enablejsapi: "1", origin: location.origin, start: "4",
     });
@@ -131,23 +126,14 @@ function init(sektion: HTMLElement): void {
     });
     delete el.dataset.startad;
     ruta.replaceChildren(iframe);
-    satt_ljud(el.querySelector<HTMLButtonElement>("[data-ljud]")!, medLjud);
-    if (medLjud) {
-      stannade = performance.now() - VISA_MS; // visas så fort den spelar
-      el.classList.add("spelar");
-    }
+    satt_ljud(el.querySelector<HTMLButtonElement>("[data-ljud]")!, true);
+    el.classList.add("spelar");
     clearTimeout(geUpp);
     geUpp = window.setTimeout(() => {
       if (!el.dataset.startad) stoppaTrailer();
     }, GE_UPP_MS);
   }
 
-  function planera(): void {
-    stoppaTrailer();
-    stannade = performance.now();
-    const el = kvar[0];
-    if (el && oppen) timer = window.setTimeout(() => startaTrailer(el, false), VANTA_MS);
-  }
 
   window.addEventListener("message", (e) => {
     if (!/^https:\/\/www\.youtube(-nocookie)?\.com$/.test(e.origin) || typeof e.data !== "string") return;
@@ -165,9 +151,6 @@ function init(sektion: HTMLElement): void {
     if (lage !== 1 || el.dataset.startad) return;
     el.dataset.startad = "1";
     clearTimeout(geUpp);
-    visas = window.setTimeout(() => {
-      if (iframe.isConnected && kvar[0] === el) el.classList.add("spelar");
-    }, Math.max(0, stannade + VISA_MS - performance.now()));
   }, { signal });
 
   // ── Handlingarna ───────────────────────────────────────────────────────────
@@ -215,7 +198,7 @@ function init(sektion: HTMLElement): void {
     } finally {
       upptagen = false;
       rita();
-      planera();
+      stoppaTrailer();
     }
   }
 
@@ -250,7 +233,7 @@ function init(sektion: HTMLElement): void {
     } finally {
       upptagen = false;
       rita();
-      planera();
+      stoppaTrailer();
     }
   }
 
@@ -276,9 +259,7 @@ function init(sektion: HTMLElement): void {
     if (!flyttat && Math.hypot(dx, dy) > 6) {
       flyttat = true;
       el.classList.add("drar");
-      if (el.classList.contains("spelar")) el.classList.remove("spelar");
-      clearTimeout(timer);
-      clearTimeout(visas);
+      stoppaTrailer();
     }
     if (flyttat) satt(el, dx, dy);
   }, { signal });
@@ -290,10 +271,7 @@ function init(sektion: HTMLElement): void {
     if (dx > GRANS_X) void utfor("hoger");
     else if (dx < -GRANS_X) void utfor("vanster");
     else if (dy < -GRANS_Y) void utfor("upp");
-    else {
-      tillbaka(el);
-      planera();
-    }
+    else tillbaka(el);
   };
   ytan.addEventListener("pointerup", slapp, { signal });
   ytan.addEventListener("pointercancel", slapp, { signal });
@@ -311,16 +289,13 @@ function init(sektion: HTMLElement): void {
     oppen = true;
     ingang.hidden = true;
     hog.hidden = false;
-    document.dispatchEvent(new CustomEvent("mobil:fordig", { detail: { aktiv: true } }));
     rita();
-    planera();
   }, { signal });
   hog.querySelector("[data-stang]")!.addEventListener("click", () => {
     oppen = false;
     stoppaTrailer();
     hog.hidden = true;
     ingang.hidden = false;
-    document.dispatchEvent(new CustomEvent("mobil:fordig", { detail: { aktiv: false } }));
     ingang.focus();
   }, { signal });
   angraKnapp.addEventListener("click", () => void angra(), { signal });
@@ -332,7 +307,7 @@ function init(sektion: HTMLElement): void {
     if (t.closest("[data-spela]")) {
       e.preventDefault();
       stoppaTrailer();
-      startaTrailer(el, true);
+      startaTrailer(el);
       return;
     }
     const ljud = t.closest<HTMLButtonElement>("[data-ljud]");
@@ -349,11 +324,10 @@ function init(sektion: HTMLElement): void {
     if ((e as CustomEvent).detail?.kalla !== "fordig") stoppaTrailer();
   }, { signal });
   const iakttagare = new IntersectionObserver(([post]) => {
-    synlig = post.isIntersecting;
-    if (synlig) planera(); else stoppaTrailer();
+    if (!post.isIntersecting) stoppaTrailer();
   }, { threshold: 0.6 });
   iakttagare.observe(ytan);
-  document.addEventListener("visibilitychange", () => (document.hidden ? stoppaTrailer() : planera()), { signal });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) stoppaTrailer(); }, { signal });
   document.addEventListener("astro:before-swap", () => {
     stoppaTrailer();
     iakttagare.disconnect();

@@ -6,7 +6,10 @@ from datetime import date
 os.environ.setdefault("SECRET_KEY", "test-secret")
 os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://test:test@localhost/test")
 
-from routers.mobil_fordig import fakta, genitiv, genrer_text, omfang, ska_doljas, teman, vecka_for
+from routers.mobil_fordig import (
+    fakta, genitiv, genrer_text, gillade_forst, nasta_byte, omfang, passar, period_for, rensa_val, ska_doljas, teman, val_nyckel,
+    vecka_for,
+)
 
 DUNE2 = {
     "id": 693134,
@@ -76,6 +79,38 @@ class OvrigtTests(unittest.TestCase):
         self.assertTrue(ska_doljas({"status": None, "att_se": True}))
         self.assertTrue(ska_doljas({"status": None, "sett": True}))
         self.assertFalse(ska_doljas({"status": None, "att_se": False, "sett": False}))
+
+
+class InstallningTests(unittest.TestCase):
+    def test_rensa_val_standard_och_okant(self):
+        self.assertEqual(rensa_val(None), {"gillar": [], "undvik": [], "fran_ar": None, "typ": "bada",
+                                           "fordig_takt": "vecka", "utvalt_takt": "dag"})
+        v = rensa_val({"gillar": ["scifi", "x"], "undvik": ["scifi", "skrack"], "fran_ar": 1999, "typ": "film", "fordig_takt": "dag"})
+        self.assertEqual((v["gillar"], v["undvik"], v["fran_ar"], v["typ"], v["fordig_takt"]), (["scifi"], ["skrack"], None, "film", "dag"))
+
+    def test_passar(self):
+        val = rensa_val({"undvik": ["skrack"], "fran_ar": 2010, "typ": "film"})
+        self.assertTrue(passar({"typ": "film", "ar": 2015, "genrer": [18]}, val))
+        self.assertFalse(passar({"typ": "serie", "ar": 2015, "genrer": [18]}, val))
+        self.assertFalse(passar({"typ": "film", "ar": 2005, "genrer": [18]}, val))
+        self.assertFalse(passar({"typ": "film", "ar": 2015, "genrer": [27, 18]}, val))
+
+    def test_gillade_forst_och_serie_genrer(self):
+        val = rensa_val({"gillar": ["scifi"]})
+        kort = [{"tmdb_id": 1, "genrer": [18]}, {"tmdb_id": 2, "genrer": [10765]}, {"tmdb_id": 3, "genrer": [878]}]
+        self.assertEqual([k["tmdb_id"] for k in gillade_forst(kort, val)], [2, 3, 1])
+
+    def test_period_och_nasta_byte(self):
+        self.assertEqual(period_for("dag", date(2026, 12, 7)), "2026-12-07")
+        self.assertEqual(period_for("vecka", date(2026, 12, 7)), "2026-W50")
+        self.assertEqual(period_for("tvavecka", date(2026, 12, 7)), period_for("tvavecka", date(2026, 11, 30)))
+        self.assertNotEqual(period_for("tvavecka", date(2026, 12, 7)), period_for("tvavecka", date(2026, 12, 14)))
+        self.assertEqual(nasta_byte("dag", date(2026, 12, 7)), "i morgon")
+        self.assertEqual(nasta_byte("vecka", date(2026, 12, 9)), "på måndag")
+        self.assertEqual(nasta_byte("tvavecka", date(2026, 12, 14)), "måndag 28 dec")
+
+    def test_val_nyckel_andras_med_val(self):
+        self.assertNotEqual(val_nyckel(rensa_val({})), val_nyckel(rensa_val({"typ": "film"})))
 
 
 if __name__ == "__main__":

@@ -154,9 +154,10 @@ export interface Utforska {
   har_froer: boolean;
   /** Hur många förslag veckans hög i För dig hade från början. */
   hog_totalt?: number;
+  nasta_hog?: string;
 }
 
-/** Attribut för långtryck (snabbmeny.ts) och filtren i Utforska, för ett TMDB-kort. */
+/** Attribut för långtryck (snabbmeny.ts) för ett TMDB-kort. */
 export function snabbData(k: Kort): Record<string, string> {
   const d: Record<string, string> = {
     "data-snabb": "",
@@ -343,7 +344,22 @@ export function lasKallor(kaka: string | undefined | null): KallaId[] {
 export function kallorKaka(valda: KallaId[]): string {
   return valda.length ? valda.join(",") : "-";
 }
-export function hamtaInstallningar(token: string): Promise<{ tema: Tema; kallor?: KallaId[] }> {
+export type Takt = "dag" | "vecka" | "tvavecka";
+export interface ForDigVal {
+  gillar: string[];
+  undvik: string[];
+  fran_ar: number | null;
+  typ: "bada" | "film" | "serie";
+  fordig_takt: Takt;
+  utvalt_takt: "dag" | "vecka";
+}
+export interface Installningar {
+  tema: Tema;
+  kallor?: KallaId[];
+  fordig?: ForDigVal;
+  genrer?: { id: string; namn: string }[];
+}
+export function hamtaInstallningar(token: string): Promise<Installningar> {
   return hamta(token, "/mobil/installningar");
 }
 

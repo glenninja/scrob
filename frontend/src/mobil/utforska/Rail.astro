@@ -8,7 +8,7 @@ interface Props { rubrik: string; id: string; kort: Kort[]; under?: (k: Kort) =>
 const { rubrik, id, kort, under } = Astro.props;
 ---
 {kort.length > 0 && (
-  <section class="rail-sektion" aria-labelledby={id} data-filtrerbar>
+  <section class="rail-sektion" aria-labelledby={id}>
     <h2 id={id} class="serif">{rubrik}</h2>
     <ul class="spar">
       {kort.map((k) => (

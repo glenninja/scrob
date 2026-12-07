@@ -8,7 +8,7 @@ nyckelord, översatta med en egen ordlista. Ord som saknas i listan visas inte.
 from __future__ import annotations
 
 import asyncio
-from datetime import date
+from datetime import date, timedelta
 
 from core import tmdb
 
@@ -229,3 +229,101 @@ async def berika_hog(api_key: str | None, lang: str | None, kort: list[dict]) ->
 def ska_doljas(k: dict) -> bool:
     """Ur högen: det som redan finns, är begärt, laddas ner, ligger i Att se eller är sett."""
     return k.get("status") in ("jellyfin", "begard", "hamtas") or bool(k.get("att_se")) or bool(k.get("sett"))
+
+
+# ── Inställningar för För dig och Utvalt (fas 2) ─────────────────────────────
+
+# Genrer att välja bland i inställningarna. Filmer och serier har delvis olika id i TMDB,
+# så varje val täcker båda.
+GENRE_VAL: dict[str, tuple[str, set[int]]] = {
+    "action": ("Action", {28, 10759}),
+    "aventyr": ("Äventyr", {12, 10759}),
+    "animerat": ("Animerat", {16}),
+    "komedi": ("Komedi", {35}),
+    "kriminal": ("Kriminal", {80}),
+    "dokumentar": ("Dokumentär", {99}),
+    "drama": ("Drama", {18}),
+    "familj": ("Familj", {10751}),
+    "fantasy": ("Fantasy", {14, 10765}),
+    "historia": ("Historia", {36}),
+    "skrack": ("Skräck", {27}),
+    "musik": ("Musik", {10402}),
+    "mysterium": ("Mysterium", {9648}),
+    "romantik": ("Romantik", {10749}),
+    "scifi": ("Sci-fi", {878, 10765}),
+    "thriller": ("Thriller", {53}),
+    "krig": ("Krig", {10752, 10768}),
+    "western": ("Western", {37}),
+}
+FRAN_AR = (None, 1990, 2000, 2010, 2020)
+TYPER = ("bada", "film", "serie")
+FORDIG_TAKT = ("dag", "vecka", "tvavecka")
+UTVALT_TAKT = ("dag", "vecka")
+FORDIG_STD = {"gillar": [], "undvik": [], "fran_ar": None, "typ": "bada", "fordig_takt": "vecka", "utvalt_takt": "dag"}
+
+
+def rensa_val(v) -> dict:
+    """Bara kända värden; det som saknas eller är fel får standardvärdet."""
+    v = v if isinstance(v, dict) else {}
+    gillar = [g for g in GENRE_VAL if g in (v.get("gillar") or [])]
+    undvik = [g for g in GENRE_VAL if g in (v.get("undvik") or []) and g not in gillar]
+    return {
+        "gillar": gillar,
+        "undvik": undvik,
+        "fran_ar": v.get("fran_ar") if v.get("fran_ar") in FRAN_AR else None,
+        "typ": v.get("typ") if v.get("typ") in TYPER else "bada",
+        "fordig_takt": v.get("fordig_takt") if v.get("fordig_takt") in FORDIG_TAKT else "vecka",
+        "utvalt_takt": v.get("utvalt_takt") if v.get("utvalt_takt") in UTVALT_TAKT else "dag",
+    }
+
+
+def _genre_ids(val: list[str]) -> set[int]:
+    return set().union(*(GENRE_VAL[g][1] for g in val)) if val else set()
+
+
+def passar(k: dict, val: dict) -> bool:
+    """Om ett förslag passar inställningarna: typ, tidigaste år och genrer att undvika."""
+    if val["typ"] != "bada" and k.get("typ") != val["typ"]:
+        return False
+    if val["fran_ar"] and (k.get("ar") or 0) < val["fran_ar"]:
+        return False
+    return not (set(k.get("genrer") or []) & _genre_ids(val["undvik"]))
+
+
+def gillade_forst(kort: list[dict], val: dict) -> list[dict]:
+    """Förslag i genrer jag gillar först, annars samma ordning."""
+    ids = _genre_ids(val["gillar"])
+    if not ids:
+        return kort
+    return sorted(kort, key=lambda k: 0 if set(k.get("genrer") or []) & ids else 1)
+
+
+def period_for(takt: str, d: date) -> str:
+    """Nyckeln för perioden en lista gäller: dag, ISO-vecka eller två ISO-veckor."""
+    if takt == "dag":
+        return d.isoformat()
+    ar, v, _ = d.isocalendar()
+    if takt == "tvavecka":
+        return f"{ar}-W{v - (v - 1) % 2:02d}+"
+    return f"{ar}-W{v:02d}"
+
+
+def nasta_byte(takt: str, d: date) -> str:
+    """När nästa lista kommer, som text: "i morgon", "på måndag" eller "måndag 21 dec"."""
+    if takt == "dag":
+        return "i morgon"
+    kvar = 7 - d.weekday()  # till nästa måndag
+    if takt == "tvavecka":
+        _, v, _ = d.isocalendar()
+        if v % 2 == 1:  # perioden började en udda vecka och slutar efter nästa vecka
+            kvar += 7
+    if kvar <= 7:
+        return "på måndag"
+    m = d + timedelta(days=kvar)
+    manader = ("jan", "feb", "mars", "april", "maj", "juni", "juli", "aug", "sep", "okt", "nov", "dec")
+    return f"måndag {m.day} {manader[m.month - 1]}"
+
+
+def val_nyckel(val: dict) -> str:
+    """Ändras inställningarna görs listan om."""
+    return "|".join([",".join(val["gillar"]), ",".join(val["undvik"]), str(val["fran_ar"] or ""), val["typ"]])

@@ -1,13 +1,14 @@
 ---
 // U2: För dig som en hög att svepa igenom. Från början syns bara ingången; ett tryck gör den
 // till högen på samma plats. Vänster: Inte intresserad, uppåt: Begär, höger: Att se.
-// Logiken finns i fordig.ts. Veckans hög byts på måndag (backend sparar den per ISO-vecka).
+// Logiken finns i fordig.ts. Hur ofta högen byts väljs i Inställningar (nasta = "på måndag", "i morgon" …).
 import type { Kort } from "../api";
 import { bild, titelLank } from "../api";
 import Kallor from "../Kallor.astro";
 
-interface Props { kort: Kort[]; harFroer: boolean; totalt: number }
-const { kort, harFroer, totalt } = Astro.props;
+interface Props { kort: Kort[]; harFroer: boolean; totalt: number; nasta?: string }
+const { kort, harFroer, totalt, nasta = "på måndag" } = Astro.props;
+const nyHog = `Ny hög ${nasta}.`;
 
 const lista = (delar: string[]) =>
   delar.length <= 1 ? (delar[0] ?? "") : `${delar.slice(0, -1).join(", ")} och ${delar[delar.length - 1]}`;
@@ -15,12 +16,12 @@ const liknar = [...new Set(kort.map((k) => k.liknar?.replace(/^Liknar /, "")).fi
 const meta = (k: Kort) =>
   [k.typ === "film" ? "Film" : "Serie", k.ar, k.omfang, (k.genrer_text ?? []).join(", ")].filter(Boolean).join(" · ");
 ---
-<section class="for-dig" aria-labelledby="fordig-rubrik" data-fordig data-totalt={totalt}>
+<section class="for-dig" aria-labelledby="fordig-rubrik" data-fordig data-totalt={totalt} data-nasta={nasta}>
   <h2 id="fordig-rubrik" class="serif">För dig</h2>
   {kort.length === 0 ? (
     <p class="tomt">
       {harFroer
-        ? "Inga nya förslag den här veckan. Allt som liknar det du gett höga betyg har du redan sett eller valt."
+        ? "Inga nya förslag just nu. Allt som liknar det du gett höga betyg har du redan sett eller valt."
         : "Ge några filmer eller säsonger 8 eller mer, så kommer förslag som liknar dem."}
     </p>
   ) : (
@@ -34,7 +35,7 @@ const meta = (k: Kort) =>
         </span>
         <span class="ingang-text">
           <span class="ingang-rubrik serif" data-ingang-rubrik>{kort.length === 1 ? "1 nytt förslag" : `${kort.length} nya förslag`}</span>
-          <span class="ingang-under">{liknar.length ? `Liknar ${lista(liknar)}. ` : ""}Ny hög på måndag.</span>
+          <span class="ingang-under">{liknar.length ? `Liknar ${lista(liknar)}. ` : ""}{nyHog}</span>
           <span class="ingang-knapp">Börja svepa</span>
         </span>
       </button>
@@ -89,7 +90,7 @@ const meta = (k: Kort) =>
           })}
           <div class="klar" data-klar hidden>
             <p class="klar-rubrik serif">Klart för veckan</p>
-            <p class="klar-text" data-klar-text>Ny hög på måndag.</p>
+            <p class="klar-text" data-klar-text>{nyHog}</p>
           </div>
         </div>
         <div class="knappar">
