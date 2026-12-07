@@ -451,7 +451,15 @@ def bred_logo(logos: list[dict], sprak: list[str | None]) -> str | None:
         if b.get("aspect_ratio"):
             return float(b["aspect_ratio"])
         return (b.get("width") or 0) / max(1, b.get("height") or 1)
-    return basta_bild([b for b in logos if format_(b) >= MIN_LOGO_FORMAT], sprak)
+    breda = [b for b in logos if format_(b) >= MIN_LOGO_FORMAT]
+    # PNG före SVG på samma språk: TMDB:s PNG-kopior av SVG-logotyper blir ibland tomma,
+    # och Safari kan inte mäta SVG:er.
+    for s in sprak:
+        pa_sprak = [b for b in breda if (b.get("iso_639_1") if b.get("iso_639_1") != "xx" else None) == s]
+        if pa_sprak:
+            ej_svg = [b for b in pa_sprak if not str(b.get("file_path") or "").lower().endswith(".svg")]
+            return basta_bild(ej_svg or pa_sprak, [s])
+    return None
 
 
 async def _utvalda_extra(api_key: str | None, lang: str | None, kort: list[dict]) -> None:
