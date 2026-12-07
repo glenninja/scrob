@@ -33,7 +33,7 @@ try {
   {data ? (
     <>
       <Utvalda kort={data.utvalda} />
-      <ForDig kort={data.for_dig} harFroer={data.har_froer} totalt={data.hog_totalt ?? data.for_dig.length} nasta={data.nasta_hog} test={data.test} styrning={data.styrning} />
+      <ForDig kort={data.for_dig} harFroer={data.har_froer} totalt={data.hog_totalt ?? data.for_dig.length} test={data.test} styrning={data.styrning} />
       <Rail rubrik="Populära filmer" id="pop-filmer" kort={data.filmer} />
       <Rail rubrik="Populära serier" id="pop-serier" kort={data.serier} />
       <Rail rubrik="Snart på bio" id="snart-bio" kort={data.snart_bio ?? []} under={premiar} />

@@ -11,7 +11,7 @@ const user = Astro.locals.user;
 let tema: Tema = arTema(Astro.cookies.get("mobil_tema")?.value) ? (Astro.cookies.get("mobil_tema")!.value as Tema) : "biograf";
 let kallor: KallaId[] = lasKallor(Astro.cookies.get("mobil_kallor")?.value);
 // Prov: nytt Utvalt i Utforska (bara en kaka i den här webbläsaren, tills Jacob bestämt sig).
-let fordig: ForDigVal = { gillar: [], undvik: [], fran_ar: null, typ: "bada", fordig_takt: "vecka", utvalt_takt: "dag" };
+let fordig: ForDigVal = { gillar: [], undvik: [], fran_ar: null, typ: "bada", utvalt_takt: "dag" };
 let genrer: { id: string; namn: string }[] = [];
 let fordigTest = false;
 let styrning = "bada";
@@ -40,8 +40,6 @@ const SEGMENT: { namn: string; rubrik: string; val: [string, string][]; varde: s
   { namn: "fran_ar", rubrik: "Från år", varde: String(fordig.fran_ar ?? ""),
     val: [["", "Alla"], ["1990", "1990"], ["2000", "2000"], ["2010", "2010"], ["2020", "2020"]] },
   { namn: "typ", rubrik: "Visa", varde: fordig.typ, val: [["bada", "Båda"], ["film", "Filmer"], ["serie", "Serier"]] },
-  { namn: "fordig_takt", rubrik: "Ny hög i För dig", varde: fordig.fordig_takt,
-    val: [["dag", "Varje dag"], ["vecka", "Varje vecka"], ["tvavecka", "Varannan"]] },
   { namn: "utvalt_takt", rubrik: "Nytt Utvalt", varde: fordig.utvalt_takt, val: [["dag", "Varje dag"], ["vecka", "Varje vecka"]] },
   { namn: "styrning", rubrik: "Styr högen med", varde: styrning,
     val: [["bada", "Båda"], ["svep", "Svep"], ["knappar", "Knappar"]] },
@@ -130,7 +128,7 @@ const namn = user?.display_name || user?.username || "";
       <label class="kalla">
         <span class="tema-text">
           <span class="tema-namn">Testläge</span>
-          <span class="tema-besk">15 slumpade förslag vid varje besök i stället för din hög</span>
+          <span class="tema-besk">15 slumpade förslag vid varje besök i stället för dina</span>
         </span>
         <input type="checkbox" role="switch" class="vaxel" data-fordig-test checked={fordigTest} />
       </label>
@@ -230,7 +228,6 @@ const namn = user?.display_name || user?.username || "";
         undvik: chips.filter((c) => c.dataset.lage === "undvik").map((c) => c.dataset.genre),
         fran_ar: radio("fran_ar") ? Number(radio("fran_ar")) : null,
         typ: radio("typ"),
-        fordig_takt: radio("fordig_takt"),
         utvalt_takt: radio("utvalt_takt"),
       };
     };

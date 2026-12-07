@@ -259,7 +259,7 @@ FRAN_AR = (None, 1990, 2000, 2010, 2020)
 TYPER = ("bada", "film", "serie")
 FORDIG_TAKT = ("dag", "vecka", "tvavecka")
 UTVALT_TAKT = ("dag", "vecka")
-FORDIG_STD = {"gillar": [], "undvik": [], "fran_ar": None, "typ": "bada", "fordig_takt": "vecka", "utvalt_takt": "dag"}
+FORDIG_STD = {"gillar": [], "undvik": [], "fran_ar": None, "typ": "bada", "utvalt_takt": "dag"}
 
 
 def rensa_val(v) -> dict:
@@ -272,7 +272,6 @@ def rensa_val(v) -> dict:
         "undvik": undvik,
         "fran_ar": v.get("fran_ar") if v.get("fran_ar") in FRAN_AR else None,
         "typ": v.get("typ") if v.get("typ") in TYPER else "bada",
-        "fordig_takt": v.get("fordig_takt") if v.get("fordig_takt") in FORDIG_TAKT else "vecka",
         "utvalt_takt": v.get("utvalt_takt") if v.get("utvalt_takt") in UTVALT_TAKT else "dag",
     }
 
