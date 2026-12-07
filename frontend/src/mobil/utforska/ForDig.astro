@@ -15,7 +15,7 @@ const liknar = [...new Set(kort.map((k) => k.liknar?.replace(/^Liknar /, "")).fi
 const meta = (k: Kort) =>
   [k.typ === "film" ? "Film" : "Serie", k.ar, k.omfang].filter(Boolean).join(" · ");
 ---
-<section class="for-dig" aria-labelledby="fordig-rubrik" data-fordig data-totalt={totalt} data-styrning={styrning}>
+<section class="for-dig" aria-labelledby="fordig-rubrik" data-fordig data-totalt={totalt} data-styrning={styrning} data-test={test ? "1" : undefined}>
   <h2 id="fordig-rubrik" class="serif">För dig</h2>
   {kort.length === 0 ? (
     <p class="tomt">

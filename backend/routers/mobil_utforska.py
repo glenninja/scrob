@@ -20,7 +20,7 @@ import asyncio
 import itertools
 import re
 import time
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -337,6 +337,15 @@ async def _listor(db: AsyncSession, user_id: int, lang: str | None) -> dict:
     from routers.media import _dropped_tmdb_ids, get_user_tmdb_key
     api_key = await get_user_tmdb_key(db, user_id)
     froer = await _froer(db, user_id, lang)
+    # Fas 3: det jag nyss begärt eller lagt i Att se från högen blir också frön.
+    signaler = _mobil_prefs(await _installningar(db, user_id)).get("fordig_signaler") or []
+    i_froer = {(typ, tid) for _, typ, tid, _ in froer}
+    for sg in mobil_fordig.signal_froer(signaler):
+        if (sg["typ"], sg["tmdb_id"]) in i_froer:
+            continue
+        namn = sg.get("titel") or ""
+        varfor = f"Eftersom du begärde {namn}" if sg["handling"] == "begar" else f"Eftersom du lade {namn} i Att se"
+        froer.append((varfor, sg["typ"], sg["tmdb_id"], namn))
 
     async def recs(typ: str, tid: int) -> dict:
         if typ == "film":
@@ -511,10 +520,14 @@ async def _bygg_hog(db: AsyncSession, user_id: int, mobil: dict, val: dict, api_
     är begärda, ligger i Att se, är sedda eller bortvalda."""
     redan = set(mobil.get("fordig_visade") or []) | (listor.get("utesluten") or set())
     pool = [(v, [k for k in ks if mobil_fordig.passar(k, val)]) for v, ks in listor.get("for_dig_pool") or []]
-    kandidater = [{f: k.get(f) for f in HOG_FALT} for k in blanda_rattvist(pool, MAX_FOR_DIG * 3, redan)]
+    kandidater = [{f: k.get(f) for f in HOG_FALT} for k in blanda_rattvist(pool, MAX_FOR_DIG * 4, redan)]
     berikade = await _berika(db, user_id, [dict(k) for k in kandidater])
     ok = {(k["typ"], k["tmdb_id"]) for k in berikade if not mobil_fordig.ska_doljas(k)}
-    hog = mobil_fordig.gillade_forst([k for k in kandidater if (k["typ"], k["tmdb_id"]) in ok], val)[:MAX_FOR_DIG]
+    # Fas 3: bäst matchning mot mina svep och valda genrer först, nyare titlar med försprång.
+    hog = mobil_fordig.sortera_efter_smak(
+        [k for k in kandidater if (k["typ"], k["tmdb_id"]) in ok],
+        mobil.get("fordig_signaler") or [], val, datetime.now(timezone.utc),
+    )[:MAX_FOR_DIG]
     if hog:
         await mobil_fordig.berika_hog(api_key, lang, hog)
     return hog
@@ -747,6 +760,77 @@ async def angra_ej_intresserad(
     return {"ej_intresserad": False}
 
 
+# ── Fas 3: svepen i högen som signaler ───────────────────────────────────────
+
+def _signaler(settings) -> list[dict]:
+    return list(_mobil_prefs(settings).get("fordig_signaler") or [])
+
+
+def _spara_signaler(settings, lista: list[dict]) -> None:
+    from sqlalchemy.orm.attributes import flag_modified
+    prefs = dict(settings.preferences or {})
+    mobil = dict(prefs.get("mobil") or {})
+    mobil["fordig_signaler"] = lista
+    prefs["mobil"] = mobil
+    settings.preferences = prefs
+    flag_modified(settings, "preferences")
+
+
+def _glom_listor(user_id: int) -> None:
+    """Nya frön: TMDB-listorna byggs om vid nästa besök."""
+    for k in [k for k in _cache if k[0] == user_id]:
+        _cache.pop(k, None)
+
+
+class SignalIn(BaseModel):
+    typ: str = Field(..., pattern=r"^(film|serie)$")
+    tmdb_id: int = Field(..., gt=0)
+    handling: str = Field(..., pattern=r"^(begar|att_se|nej)$")
+    titel: str = Field("", max_length=200)
+    genrer: list[int] = Field(default_factory=list, max_length=12)
+
+
+@router.post("/fordig/signal")
+async def fordig_signal(
+    body: SignalIn,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user_or_api_key),
+):
+    """Ett svep i högen: Begär, Att se eller Nej tack (testläget skickar inga)."""
+    settings = await _installningar(db, current_user.id)
+    if settings is None:
+        raise HTTPException(status_code=404, detail="Inställningar saknas")
+    ny = {
+        "nyckel": nyckel_for(body.typ, body.tmdb_id), "typ": body.typ, "tmdb_id": body.tmdb_id,
+        "titel": body.titel, "handling": body.handling, "genrer": body.genrer,
+        "tid": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+    }
+    _spara_signaler(settings, mobil_fordig.lagg_till_signal(_signaler(settings), ny))
+    await db.commit()
+    if body.handling != "nej":
+        _glom_listor(current_user.id)
+    return {"signal": True}
+
+
+@router.delete("/fordig/signal")
+async def angra_fordig_signal(
+    typ: str = Query(..., pattern=r"^(film|serie)$"),
+    tmdb_id: int = Query(..., gt=0),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user_or_api_key),
+):
+    settings = await _installningar(db, current_user.id)
+    if settings is not None:
+        n = nyckel_for(typ, tmdb_id)
+        fore = _signaler(settings)
+        efter = [sg for sg in fore if sg.get("nyckel") != n]
+        if len(efter) != len(fore):
+            _spara_signaler(settings, efter)
+            await db.commit()
+            _glom_listor(current_user.id)
+    return {"signal": False}
+
+
 @router.post("/fordig/aterstall")
 async def aterstall_fordig(
     db: AsyncSession = Depends(get_db),
@@ -766,6 +850,7 @@ async def aterstall_fordig(
     kvar = [e for e in ej if e.get("nyckel") not in nycklar]
     bortvalda = len(ej) - len(kvar)
     _spara_ej(settings, kvar)
+    _spara_signaler(settings, [sg for sg in _signaler(settings) if sg.get("nyckel") not in nycklar])
     await db.commit()
 
     att_se = 0

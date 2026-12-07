@@ -115,3 +115,71 @@ class InstallningTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SmakTests(unittest.TestCase):
+    """Fas 3: svepen som signaler."""
+
+    def setUp(self):
+        from datetime import datetime, timezone
+        self.nu = datetime(2026, 12, 7, 12, tzinfo=timezone.utc)
+
+    def sig(self, handling, genrer, dagar=0, nyckel=None, **x):
+        from datetime import timedelta
+        t = (self.nu - timedelta(days=dagar)).isoformat()
+        return {"nyckel": nyckel or f"film:{len(genrer)}{handling}{dagar}", "handling": handling, "genrer": genrer, "tid": t, **x}
+
+    def test_vikt_avtar_med_tiden(self):
+        from routers.mobil_fordig import signal_vikt
+        self.assertAlmostEqual(signal_vikt(self.sig("begar", [18]), self.nu), 2.0)
+        self.assertAlmostEqual(signal_vikt(self.sig("att_se", [18], dagar=30), self.nu), 0.5)
+        self.assertAlmostEqual(signal_vikt(self.sig("nej", [18], dagar=60), self.nu), -0.25)
+        self.assertEqual(signal_vikt({"handling": "nej"}, self.nu), 0.0)
+
+    def test_smak_ar_begransad(self):
+        from routers.mobil_fordig import genre_smak, SMAK_TAK
+        smak = genre_smak([self.sig("begar", [878], nyckel=f"film:{i}") for i in range(20)] + [self.sig("nej", [27])], self.nu)
+        self.assertLessEqual(smak[878], SMAK_TAK)
+        self.assertGreater(smak[878], 1.9)
+        self.assertLess(smak[27], 0)
+
+    def test_sortering_smak_gillat_och_nytt(self):
+        from routers.mobil_fordig import sortera_efter_smak, FORDIG_STD
+        val = dict(FORDIG_STD, gillar=["drama"])
+        kort = [
+            {"tmdb_id": 1, "genrer": [27], "ar": 2026},      # skräck, nytt men ogillat
+            {"tmdb_id": 2, "genrer": [878], "ar": 2012},     # sci-fi, gillat via svep men gammalt
+            {"tmdb_id": 3, "genrer": [35], "ar": 2026},      # komedi, nytt
+            {"tmdb_id": 4, "genrer": [18], "ar": 2025},      # drama: vald genre och nytt
+            {"tmdb_id": 5, "genrer": [35], "ar": 2001},      # komedi, gammalt
+        ]
+        signaler = [self.sig("begar", [878], nyckel="a"), self.sig("att_se", [878], nyckel="b"),
+                    self.sig("nej", [27], nyckel="c"), self.sig("nej", [27], nyckel="d")]
+        ut = [k["tmdb_id"] for k in sortera_efter_smak(kort, signaler, val, self.nu)]
+        # Vald genre och nytt först; gillat via svep före nytt i övrigt; bortvald genre sist trots att den är ny.
+        self.assertEqual(ut, [4, 2, 3, 5, 1])
+
+    def test_utan_signaler_nyast_forst_och_stabilt(self):
+        from routers.mobil_fordig import sortera_efter_smak, FORDIG_STD
+        kort = [{"tmdb_id": i, "genrer": [18], "ar": a} for i, a in enumerate([2005, 2026, 2005, 2023])]
+        self.assertEqual([k["tmdb_id"] for k in sortera_efter_smak(kort, [], FORDIG_STD, self.nu)], [1, 3, 0, 2])
+
+    def test_lagg_till_ersatter_och_klipper(self):
+        from routers import mobil_fordig as f
+        lista = [self.sig("nej", [1], nyckel=f"film:{i}") for i in range(f.MAX_SIGNALER)]
+        lista = f.lagg_till_signal(lista, self.sig("begar", [1], nyckel="film:5"))
+        self.assertEqual(len(lista), f.MAX_SIGNALER)
+        self.assertEqual([s["handling"] for s in lista if s["nyckel"] == "film:5"], ["begar"])
+        self.assertEqual(lista[-1]["nyckel"], "film:5")
+
+    def test_signal_froer_senaste_positiva(self):
+        from routers.mobil_fordig import signal_froer
+        lista = [
+            self.sig("begar", [1], nyckel="film:1", typ="film", tmdb_id=1),
+            self.sig("nej", [1], nyckel="film:2", typ="film", tmdb_id=2),
+            self.sig("att_se", [1], nyckel="serie:3", typ="serie", tmdb_id=3),
+            self.sig("att_se", [1], nyckel="film:4", typ="film", tmdb_id=4),
+            self.sig("att_se", [1], nyckel="film:5", typ="film", tmdb_id="x"),
+        ]
+        self.assertEqual([s["nyckel"] for s in signal_froer(lista, 2)], ["film:4", "serie:3"])
+        self.assertEqual([s["nyckel"] for s in signal_froer(lista)], ["film:4", "serie:3", "film:1"])
