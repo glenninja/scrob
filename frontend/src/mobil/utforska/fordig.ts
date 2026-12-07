@@ -1,13 +1,16 @@
 // Scrob Mobil – högen i För dig (ForDig.astro). Ingången blir högen på samma plats.
 // Svep (eller knapparna): vänster = Inte intresserad, uppåt = Begär, höger = Att se.
-// Ångra tar tillbaka det senaste, även en begäran. Trailern startar bara med Trailerknappen,
-// med ljud. Bara en trailer spelar åt gången: medan den spelar står Utvalt still (mobil:fordig).
+// Ångra tar tillbaka det senaste, även en begäran. Trailern startar bara med Trailerknappen.
+// Spelaren för översta kortet förladdas pausad och utan ljud, så att ett tryck startar den direkt
+// (iOS spelar bara upp med ljud efter ett tryck, och ett YouTube-fönster tar flera sekunder att ladda).
+// Bara en trailer spelar åt gången: medan den spelar står Utvalt still (mobil:fordig).
 import { angraBegaran, begarFranHog } from "../begaran";
 import { visaToast } from "../toast";
 
 type Handling = "vanster" | "upp" | "hoger";
 
 const GE_UPP_MS = 9000;
+const rorelseAv = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const GRANS_X = 90;
 const GRANS_Y = 80;
 
@@ -84,16 +87,25 @@ function init(sektion: HTMLElement): void {
   // ── Trailern ───────────────────────────────────────────────────────────────
   let geUpp = 0;
   let spelar = false;
+  const skicka = (iframe: HTMLIFrameElement | null | undefined, func: string, args: unknown[] = []) =>
+    iframe?.contentWindow?.postMessage(JSON.stringify({ event: "command", func, args }), "*");
 
+  function laddar(el: HTMLElement, pa: boolean): void {
+    el.querySelector<HTMLButtonElement>("[data-spela]")?.toggleAttribute("data-laddar", pa);
+  }
+
+  /** Tar bort alla spelare och visar korten igen. */
   function stoppaTrailer(): void {
     clearTimeout(geUpp);
     if (spelar) document.dispatchEvent(new CustomEvent("mobil:fordig", { detail: { aktiv: false } }));
     spelar = false;
     for (const el of ytan.querySelectorAll<HTMLElement>("[data-kort]")) {
       el.classList.remove("spelar");
-      const ruta = el.querySelector<HTMLElement>("[data-ruta]");
-      const iframe = ruta?.firstElementChild;
-      if (iframe) setTimeout(() => iframe.remove(), 500);
+      el.querySelector("[data-ruta] iframe")?.remove();
+      delete el.dataset.redo;
+      delete el.dataset.startad;
+      delete el.dataset.villSpela;
+      laddar(el, false);
       const ljud = el.querySelector<HTMLButtonElement>("[data-ljud]");
       if (ljud) satt_ljud(ljud, false);
     }
@@ -104,15 +116,12 @@ function init(sektion: HTMLElement): void {
     ljud.setAttribute("aria-label", pa ? "Stäng av ljudet" : "Slå på ljudet");
   }
 
-  function startaTrailer(el: HTMLElement): void {
+  function skapaSpelare(el: HTMLElement, spelaNu: boolean): void {
     const nyckel = el.dataset.trailer;
     const ruta = el.querySelector<HTMLElement>("[data-ruta]");
-    if (!nyckel || !ruta || !oppen) return;
-    document.dispatchEvent(new CustomEvent("mobil:trailer", { detail: { kalla: "fordig" } }));
-    document.dispatchEvent(new CustomEvent("mobil:fordig", { detail: { aktiv: true } }));
-    spelar = true;
+    if (!nyckel || !ruta) return;
     const q = new URLSearchParams({
-      autoplay: "1", mute: "0", controls: "0", playsinline: "1",
+      autoplay: spelaNu ? "1" : "0", mute: "1", controls: "0", playsinline: "1",
       rel: "0", iv_load_policy: "3", disablekb: "1", fs: "0", modestbranding: "1",
       enablejsapi: "1", origin: location.origin, start: "4",
     });
@@ -124,33 +133,69 @@ function init(sektion: HTMLElement): void {
     iframe.addEventListener("load", () => {
       iframe.contentWindow?.postMessage(JSON.stringify({ event: "listening", id: 1, channel: "widget" }), "*");
     });
-    delete el.dataset.startad;
     ruta.replaceChildren(iframe);
-    satt_ljud(el.querySelector<HTMLButtonElement>("[data-ljud]")!, true);
-    el.classList.add("spelar");
-    clearTimeout(geUpp);
-    geUpp = window.setTimeout(() => {
-      if (!el.dataset.startad) stoppaTrailer();
-    }, GE_UPP_MS);
   }
 
+  /** Förladdar spelaren för översta kortet, pausad och utan ljud. */
+  function forladda(): void {
+    const el = kvar[0];
+    if (!el || !oppen || spelar || document.hidden || el.querySelector("[data-ruta] iframe")) return;
+    skapaSpelare(el, false);
+  }
+
+  function startaTrailer(el: HTMLElement): void {
+    if (!el.dataset.trailer || !oppen) return;
+    document.dispatchEvent(new CustomEvent("mobil:trailer", { detail: { kalla: "fordig" } }));
+    document.dispatchEvent(new CustomEvent("mobil:fordig", { detail: { aktiv: true } }));
+    spelar = true;
+    el.dataset.villSpela = "1";
+    laddar(el, true);
+    const iframe = el.querySelector<HTMLIFrameElement>("[data-ruta] iframe");
+    if (iframe && el.dataset.redo) {
+      // Inom trycket: starta och slå på ljudet direkt.
+      skicka(iframe, "playVideo");
+      skicka(iframe, "unMute");
+    } else {
+      skapaSpelare(el, true);
+    }
+    satt_ljud(el.querySelector<HTMLButtonElement>("[data-ljud]")!, true);
+    clearTimeout(geUpp);
+    geUpp = window.setTimeout(() => {
+      if (el.dataset.startad) return;
+      stoppaTrailer();
+      forladda();
+      visaToast("Trailern gick inte att starta.");
+    }, GE_UPP_MS);
+  }
 
   window.addEventListener("message", (e) => {
     if (!/^https:\/\/www\.youtube(-nocookie)?\.com$/.test(e.origin) || typeof e.data !== "string") return;
     let d: { event?: string; info?: { playerState?: number } };
     try { d = JSON.parse(e.data); } catch { return; }
     const el = kvar[0];
-    const iframe = el?.querySelector("iframe");
+    const iframe = el?.querySelector<HTMLIFrameElement>("[data-ruta] iframe");
     if (!iframe || e.source !== iframe.contentWindow) return;
+    if (!el.dataset.redo) {
+      el.dataset.redo = "1";
+      // Trycket kom innan spelaren var klar: starta nu.
+      if (el.dataset.villSpela && !el.dataset.startad) {
+        skicka(iframe, "playVideo");
+        skicka(iframe, "unMute");
+      }
+    }
     if (d.event !== "infoDelivery" || typeof d.info?.playerState !== "number") return;
     const lage = d.info.playerState;
     if (lage === 0) {
       stoppaTrailer();
+      forladda();
       return;
     }
-    if (lage !== 1 || el.dataset.startad) return;
+    if (lage !== 1 || !el.dataset.villSpela || el.dataset.startad) return;
     el.dataset.startad = "1";
     clearTimeout(geUpp);
+    skicka(iframe, "unMute");
+    laddar(el, false);
+    el.classList.add("spelar");
   }, { signal });
 
   // ── Handlingarna ───────────────────────────────────────────────────────────
@@ -199,6 +244,7 @@ function init(sektion: HTMLElement): void {
       upptagen = false;
       rita();
       stoppaTrailer();
+      forladda();
     }
   }
 
@@ -234,6 +280,7 @@ function init(sektion: HTMLElement): void {
       upptagen = false;
       rita();
       stoppaTrailer();
+      forladda();
     }
   }
 
@@ -259,7 +306,7 @@ function init(sektion: HTMLElement): void {
     if (!flyttat && Math.hypot(dx, dy) > 6) {
       flyttat = true;
       el.classList.add("drar");
-      stoppaTrailer();
+      if (spelar) stoppaTrailer();
     }
     if (flyttat) satt(el, dx, dy);
   }, { signal });
@@ -271,7 +318,10 @@ function init(sektion: HTMLElement): void {
     if (dx > GRANS_X) void utfor("hoger");
     else if (dx < -GRANS_X) void utfor("vanster");
     else if (dy < -GRANS_Y) void utfor("upp");
-    else tillbaka(el);
+    else {
+      tillbaka(el);
+      forladda();
+    }
   };
   ytan.addEventListener("pointerup", slapp, { signal });
   ytan.addEventListener("pointercancel", slapp, { signal });
@@ -290,6 +340,7 @@ function init(sektion: HTMLElement): void {
     ingang.hidden = true;
     hog.hidden = false;
     rita();
+    forladda();
   }, { signal });
   hog.querySelector("[data-stang]")!.addEventListener("click", () => {
     oppen = false;
@@ -306,8 +357,7 @@ function init(sektion: HTMLElement): void {
     if (!el) return;
     if (t.closest("[data-spela]")) {
       e.preventDefault();
-      stoppaTrailer();
-      startaTrailer(el);
+      if (!el.dataset.villSpela) startaTrailer(el);
       return;
     }
     const ljud = t.closest<HTMLButtonElement>("[data-ljud]");
@@ -321,13 +371,19 @@ function init(sektion: HTMLElement): void {
 
   // Bara en trailer åt gången, och ingen när högen är utanför skärmen eller appen i bakgrunden.
   document.addEventListener("mobil:trailer", (e) => {
-    if ((e as CustomEvent).detail?.kalla !== "fordig") stoppaTrailer();
+    if ((e as CustomEvent).detail?.kalla !== "fordig" && spelar) {
+      stoppaTrailer();
+      forladda();
+    }
   }, { signal });
   const iakttagare = new IntersectionObserver(([post]) => {
-    if (!post.isIntersecting) stoppaTrailer();
+    if (!post.isIntersecting && spelar) {
+      stoppaTrailer();
+      forladda();
+    }
   }, { threshold: 0.6 });
   iakttagare.observe(ytan);
-  document.addEventListener("visibilitychange", () => { if (document.hidden) stoppaTrailer(); }, { signal });
+  document.addEventListener("visibilitychange", () => (document.hidden ? stoppaTrailer() : forladda()), { signal });
   document.addEventListener("astro:before-swap", () => {
     stoppaTrailer();
     iakttagare.disconnect();
