@@ -10,6 +10,11 @@ import { visaToast } from "../toast";
 type Handling = "vanster" | "upp" | "hoger";
 
 const GE_UPP_MS = 9000;
+// YouTube visar titel och logga de första sekunderna; trailern tonas fram först efter dem (ljudet hörs direkt).
+const VISA_MS = 2500;
+// Ett snabbt svep räknas även om det är kort.
+const SNABB_PX = 40;
+const SNABB_FART = 0.5; // px per ms
 const rorelseAv = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const GRANS_X = 90;
 const GRANS_Y = 80;
@@ -34,6 +39,7 @@ function init(sektion: HTMLElement): void {
   const angraKnapp = hog.querySelector<HTMLButtonElement>("[data-angra]")!;
   const valKnappar = [...hog.querySelectorAll<HTMLButtonElement>("[data-handling]")];
   const totalt = Number(sektion.dataset.totalt) || 0;
+  const svep = sektion.dataset.styrning !== "knappar";
   const nasta = sektion.dataset.nasta || "på måndag";
   const kvar: HTMLElement[] = [...ytan.querySelectorAll<HTMLElement>("[data-kort]")];
   const logg: { el: HTMLElement; handling: Handling }[] = [];
@@ -123,7 +129,7 @@ function init(sektion: HTMLElement): void {
     const q = new URLSearchParams({
       autoplay: spelaNu ? "1" : "0", mute: "1", controls: "0", playsinline: "1",
       rel: "0", iv_load_policy: "3", disablekb: "1", fs: "0", modestbranding: "1",
-      enablejsapi: "1", origin: location.origin, start: "4",
+      enablejsapi: "1", origin: location.origin, start: "2",
     });
     const iframe = document.createElement("iframe");
     iframe.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(nyckel)}?${q}`;
@@ -185,7 +191,8 @@ function init(sektion: HTMLElement): void {
     }
     if (d.event !== "infoDelivery" || typeof d.info?.playerState !== "number") return;
     const lage = d.info.playerState;
-    if (lage === 0) {
+    // Slut, eller pausad (då visar YouTube sina knappar och förslag): tillbaka till kortet.
+    if (lage === 0 || (lage === 2 && el.dataset.startad)) {
       stoppaTrailer();
       forladda();
       return;
@@ -194,8 +201,11 @@ function init(sektion: HTMLElement): void {
     el.dataset.startad = "1";
     clearTimeout(geUpp);
     skicka(iframe, "unMute");
-    laddar(el, false);
-    el.classList.add("spelar");
+    geUpp = window.setTimeout(() => {
+      if (!iframe.isConnected || kvar[0] !== el) return;
+      laddar(el, false);
+      el.classList.add("spelar");
+    }, VISA_MS);
   }, { signal });
 
   // ── Handlingarna ───────────────────────────────────────────────────────────
@@ -290,13 +300,15 @@ function init(sektion: HTMLElement): void {
   let dx = 0;
   let dy = 0;
 
+  let startTid = 0;
   ytan.addEventListener("pointerdown", (e) => {
     const el = kvar[0];
-    if (!el || upptagen || !el.contains(e.target as Node) || (e.target as Element).closest("button")) return;
+    if (!svep || !el || upptagen || !el.contains(e.target as Node) || (e.target as Element).closest("button")) return;
     start = { x: e.clientX, y: e.clientY, id: e.pointerId };
+    startTid = performance.now();
     flyttat = false;
     dx = dy = 0;
-    el.setPointerCapture(e.pointerId);
+    try { el.setPointerCapture(e.pointerId); } catch { /* pekaren redan släppt */ }
   }, { signal });
   ytan.addEventListener("pointermove", (e) => {
     const el = kvar[0];
@@ -315,15 +327,23 @@ function init(sektion: HTMLElement): void {
     if (!start || !el || e.pointerId !== start.id) return;
     start = null;
     if (!flyttat) return;
-    if (dx > GRANS_X) void utfor("hoger");
-    else if (dx < -GRANS_X) void utfor("vanster");
-    else if (dy < -GRANS_Y) void utfor("upp");
+    // Långt nog, eller kort men snabbt, i den riktning som dominerar.
+    const fart = Math.hypot(dx, dy) / Math.max(1, performance.now() - startTid);
+    const snabb = fart > SNABB_FART && Math.hypot(dx, dy) > SNABB_PX;
+    const sidled = Math.abs(dx) >= Math.abs(dy);
+    if (sidled && (dx > GRANS_X || (snabb && dx > 0))) void utfor("hoger");
+    else if (sidled && (dx < -GRANS_X || (snabb && dx < 0))) void utfor("vanster");
+    else if (!sidled && (dy < -GRANS_Y || (snabb && dy < 0))) void utfor("upp");
     else {
       tillbaka(el);
       forladda();
     }
   };
   ytan.addEventListener("pointerup", slapp, { signal });
+  // Safari tar annars över ett svep uppåt som en rullning av sidan (och avbryter svepet).
+  ytan.addEventListener("touchmove", (e) => {
+    if (start) e.preventDefault();
+  }, { passive: false, signal });
   ytan.addEventListener("pointercancel", slapp, { signal });
   // Ett svep ska inte räknas som ett tryck på länken till titelsidan.
   ytan.addEventListener("click", (e) => {

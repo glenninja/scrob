@@ -11,7 +11,7 @@ from routers.mobil_hem import (
     HoppaIn, aktiva, film_fortsatt, kommande, nytt_fran_radarr, nytt_fran_sonarr, ordna_nytt, sen_sist, smart_ordning,
     _sla_ihop,
 )
-from routers.mobil_hem import nyckel_film, nyckel_sasong, sasong_fardigsand, sasong_klar, sortera_ko
+from routers.mobil_hem import nyckel_film, nyckel_sasong, sasong_fardigsand, sasong_klar, sortera_ko, styrning_for
 
 
 def _show(seasons, status="Ended", last=None, next_=None):
@@ -203,6 +203,14 @@ class OrdningTests(unittest.TestCase):
         self.assertEqual([n["tmdb_id"] for n in nytt], [5])
         self.assertEqual([r["tmdb_id"] for r in redo], [6])
         self.assertEqual((fortsatt[0]["ny"], fortsatt[0]["status"]), (True, "laddas"))
+
+
+
+class StyrningTests(unittest.TestCase):
+    def test_standard_och_kanda_varden(self):
+        self.assertEqual(styrning_for({}), "bada")
+        self.assertEqual(styrning_for({"hog_styrning": "svep"}), "svep")
+        self.assertEqual(styrning_for({"hog_styrning": "x"}), "bada")
 
 
 if __name__ == "__main__":

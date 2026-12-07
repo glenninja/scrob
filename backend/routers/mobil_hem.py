@@ -882,6 +882,8 @@ class InstallningarIn(BaseModel):
     fordig: Optional[dict] = None
     # Testläge för högen: 15 slumpade förslag vid varje besök.
     fordig_test: Optional[bool] = None
+    # Hur högen styrs: svep och knappar, bara svep eller bara knappar.
+    styrning: Optional[str] = Field(None, pattern=r"^(bada|svep|knappar)$")
 
 
 def rensa_kallor(v) -> list[str]:
@@ -889,6 +891,11 @@ def rensa_kallor(v) -> list[str]:
     if not isinstance(v, list):
         return list(KALLOR)
     return [k for k in KALLOR if k in v]
+
+
+def styrning_for(mobil: dict) -> str:
+    s = mobil.get("hog_styrning")
+    return s if s in ("bada", "svep", "knappar") else "bada"
 
 
 def _installningar_ut(mobil: dict) -> dict:
@@ -899,6 +906,7 @@ def _installningar_ut(mobil: dict) -> dict:
         "kallor": rensa_kallor(mobil.get("kallor")),
         "fordig": rensa_val(mobil.get("fordig_val")),
         "fordig_test": bool(mobil.get("fordig_test")),
+        "styrning": styrning_for(mobil),
         "genrer": [{"id": g, "namn": namn} for g, (namn, _) in GENRE_VAL.items()],
     }
 
@@ -931,6 +939,8 @@ async def spara_installningar(
     if body.fordig is not None:
         from routers.mobil_fordig import rensa_val
         mobil["fordig_val"] = rensa_val({**rensa_val(mobil.get("fordig_val")), **body.fordig})
+    if body.styrning is not None:
+        mobil["hog_styrning"] = body.styrning
     if body.fordig_test is not None:
         mobil["fordig_test"] = body.fordig_test
     prefs["mobil"] = mobil
