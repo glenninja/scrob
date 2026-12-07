@@ -94,12 +94,12 @@ const namn = user?.display_name || user?.username || "";
     {genrer.length > 0 && (
       <div class="rad">
         <span class="rad-namn">Genrer</span>
-        <span class="rad-besk">Tryck en gång för gillar, två för undvik.</span>
+        <span class="rad-besk">Tryck en gång för gillar (grön), två för undvik (överstruken).</span>
         <div class="chips">
           {genrer.map((g) => (
             <button type="button" class="chip" data-genre={g.id} data-lage={lage(g.id)}
               aria-label={`${g.namn}${lage(g.id) ? `, ${LAGE_TEXT[lage(g.id)]}` : ""}`} data-namn={g.namn}>
-              <span class="chip-tecken" aria-hidden="true"></span>{g.namn}
+              {g.namn}
             </button>
           ))}
         </div>
@@ -494,31 +494,14 @@ const namn = user?.display_name || user?.username || "";
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
   }
-  .chip-tecken:empty {
-    display: none;
-  }
   .chip[data-lage="gillar"] {
     background: color-mix(in srgb, var(--ok, #34c759) 22%, var(--yta-2));
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ok, #34c759) 70%, transparent);
-  }
-  .chip[data-lage="gillar"] .chip-tecken::before {
-    content: "♥";
-    color: var(--ok, #34c759);
   }
   .chip[data-lage="undvik"] {
     color: var(--text-3);
     text-decoration: line-through;
     background: transparent;
-  }
-  .chip[data-lage="undvik"] .chip-tecken::before {
-    content: "✕";
-    color: var(--fara);
-    text-decoration: none;
-    display: inline-block;
-  }
-  .chip[data-lage="gillar"] .chip-tecken,
-  .chip[data-lage="undvik"] .chip-tecken {
-    display: inline;
   }
   .chip:focus-visible {
     outline: 2px solid var(--accent);

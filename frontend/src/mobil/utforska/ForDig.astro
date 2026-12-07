@@ -385,6 +385,15 @@ const meta = (k: Kort) =>
     font-size: 12px;
     font-weight: 600;
   }
+  .trailerknapp[data-laddar] {
+    animation: laddar 1s ease-in-out infinite alternate;
+  }
+  @keyframes laddar {
+    to { opacity: 0.45; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .trailerknapp[data-laddar] { animation: none; opacity: 0.6; }
+  }
   .trailerknapp svg {
     width: 10px;
     height: 10px;
