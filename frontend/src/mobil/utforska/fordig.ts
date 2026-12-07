@@ -1,7 +1,7 @@
 // Scrob Mobil – högen i För dig (ForDig.astro). Ingången blir högen på samma plats.
 // Svep (eller knapparna): vänster = Inte intresserad, uppåt = Begär, höger = Att se.
 // Ångra tar tillbaka det senaste, även en begäran. Trailern startar bara med Trailerknappen.
-// Spelaren för översta kortet förladdas pausad och utan ljud, så att ett tryck startar den direkt
+// Spelaren för översta kortet förvärms dold och tyst och pausas, så att ett tryck startar den direkt
 // (iOS spelar bara upp med ljud efter ett tryck, och ett YouTube-fönster tar flera sekunder att ladda).
 // Bara en trailer spelar åt gången: medan den spelar står Utvalt still (mobil:fordig).
 import { angraBegaran, begarFranHog } from "../begaran";
@@ -10,8 +10,11 @@ import { visaToast } from "../toast";
 type Handling = "vanster" | "upp" | "hoger";
 
 const GE_UPP_MS = 9000;
-// YouTube visar titel och logga de första sekunderna; trailern tonas fram först efter dem (ljudet hörs direkt).
-const VISA_MS = 2500;
+// YouTube visar titel och logga de första sekunderna av uppspelningen.
+const VARM_MS = 3000; // så länge förvärmningen spelar innan den pausas
+const VISA_KORT_MS = 400; // från tryck till bild när spelaren är förvärmd
+const VISA_MS = 2500; // från start till bild när den inte hann förvärmas
+const START_S = 2; // trailern börjar här (hoppar över bolagsloggor)
 // Ett snabbt svep räknas även om det är kort.
 const SNABB_PX = 40;
 const SNABB_FART = 0.5; // px per ms
@@ -91,8 +94,14 @@ function init(sektion: HTMLElement): void {
   }
 
   // ── Trailern ───────────────────────────────────────────────────────────────
+  // Förvärmning: spelaren för översta kortet startar dold och tyst, spelar förbi YouTubes titel
+  // och logga (VARM_MS) och pausas. Ett tryck på Trailer spolar till början, spelar och slår på
+  // ljudet i samma tryck, och bilden visas nästan direkt (VISA_KORT_MS). Gick förvärmningen inte
+  // (iOS kan vägra dold uppspelning) visas bilden först efter VISA_MS.
   let geUpp = 0;
+  let varmTimer = 0;
   let spelar = false;
+  const varmStart = new WeakMap<HTMLElement, number>();
   const skicka = (iframe: HTMLIFrameElement | null | undefined, func: string, args: unknown[] = []) =>
     iframe?.contentWindow?.postMessage(JSON.stringify({ event: "command", func, args }), "*");
 
@@ -103,6 +112,7 @@ function init(sektion: HTMLElement): void {
   /** Tar bort alla spelare och visar korten igen. */
   function stoppaTrailer(): void {
     clearTimeout(geUpp);
+    clearTimeout(varmTimer);
     if (spelar) document.dispatchEvent(new CustomEvent("mobil:fordig", { detail: { aktiv: false } }));
     spelar = false;
     for (const el of ytan.querySelectorAll<HTMLElement>("[data-kort]")) {
@@ -111,6 +121,8 @@ function init(sektion: HTMLElement): void {
       delete el.dataset.redo;
       delete el.dataset.startad;
       delete el.dataset.villSpela;
+      delete el.dataset.forvarmd;
+      varmStart.delete(el);
       laddar(el, false);
       const ljud = el.querySelector<HTMLButtonElement>("[data-ljud]");
       if (ljud) satt_ljud(ljud, false);
@@ -122,14 +134,14 @@ function init(sektion: HTMLElement): void {
     ljud.setAttribute("aria-label", pa ? "Stäng av ljudet" : "Slå på ljudet");
   }
 
-  function skapaSpelare(el: HTMLElement, spelaNu: boolean): void {
+  function skapaSpelare(el: HTMLElement): void {
     const nyckel = el.dataset.trailer;
     const ruta = el.querySelector<HTMLElement>("[data-ruta]");
     if (!nyckel || !ruta) return;
     const q = new URLSearchParams({
-      autoplay: spelaNu ? "1" : "0", mute: "1", controls: "0", playsinline: "1",
+      autoplay: "1", mute: "1", controls: "0", playsinline: "1",
       rel: "0", iv_load_policy: "3", disablekb: "1", fs: "0", modestbranding: "1",
-      enablejsapi: "1", origin: location.origin, start: "2",
+      enablejsapi: "1", origin: location.origin, start: String(START_S),
     });
     const iframe = document.createElement("iframe");
     iframe.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(nyckel)}?${q}`;
@@ -142,11 +154,21 @@ function init(sektion: HTMLElement): void {
     ruta.replaceChildren(iframe);
   }
 
-  /** Förladdar spelaren för översta kortet, pausad och utan ljud. */
+  /** Förvärmer spelaren för översta kortet, dold och utan ljud. */
   function forladda(): void {
     const el = kvar[0];
     if (!el || !oppen || spelar || document.hidden || el.querySelector("[data-ruta] iframe")) return;
-    skapaSpelare(el, false);
+    skapaSpelare(el);
+  }
+
+  function visa(el: HTMLElement, efter: number): void {
+    clearTimeout(geUpp);
+    el.dataset.startad = "1";
+    geUpp = window.setTimeout(() => {
+      if (kvar[0] !== el || !el.querySelector("[data-ruta] iframe")) return;
+      laddar(el, false);
+      el.classList.add("spelar");
+    }, efter);
   }
 
   function startaTrailer(el: HTMLElement): void {
@@ -154,24 +176,33 @@ function init(sektion: HTMLElement): void {
     document.dispatchEvent(new CustomEvent("mobil:trailer", { detail: { kalla: "fordig" } }));
     document.dispatchEvent(new CustomEvent("mobil:fordig", { detail: { aktiv: true } }));
     spelar = true;
+    clearTimeout(varmTimer);
     el.dataset.villSpela = "1";
     laddar(el, true);
+    satt_ljud(el.querySelector<HTMLButtonElement>("[data-ljud]")!, true);
     const iframe = el.querySelector<HTMLIFrameElement>("[data-ruta] iframe");
     if (iframe && el.dataset.redo) {
-      // Inom trycket: starta och slå på ljudet direkt.
+      // Inom trycket: till början, spela och slå på ljudet.
+      skicka(iframe, "seekTo", [START_S, true]);
       skicka(iframe, "playVideo");
       skicka(iframe, "unMute");
-    } else {
-      skapaSpelare(el, true);
+      const borjade = varmStart.get(el);
+      if (!el.dataset.forvarmd && borjade !== undefined) {
+        // Förvärmningen spelar fortfarande: visa när titeln hunnit försvinna.
+        visa(el, Math.max(VISA_KORT_MS, VARM_MS - (performance.now() - borjade)));
+      }
+    } else if (!iframe) {
+      skapaSpelare(el);
     }
-    satt_ljud(el.querySelector<HTMLButtonElement>("[data-ljud]")!, true);
-    clearTimeout(geUpp);
-    geUpp = window.setTimeout(() => {
-      if (el.dataset.startad) return;
-      stoppaTrailer();
-      forladda();
-      visaToast("Trailern gick inte att starta.");
-    }, GE_UPP_MS);
+    if (!el.dataset.startad) {
+      clearTimeout(geUpp);
+      geUpp = window.setTimeout(() => {
+        if (el.dataset.startad) return;
+        stoppaTrailer();
+        forladda();
+        visaToast("Trailern gick inte att starta.");
+      }, GE_UPP_MS);
+    }
   }
 
   window.addEventListener("message", (e) => {
@@ -191,21 +222,28 @@ function init(sektion: HTMLElement): void {
     }
     if (d.event !== "infoDelivery" || typeof d.info?.playerState !== "number") return;
     const lage = d.info.playerState;
-    // Slut, eller pausad (då visar YouTube sina knappar och förslag): tillbaka till kortet.
+    // Slut, eller pausad under uppspelning (då visar YouTube sina knappar och förslag): tillbaka till kortet.
     if (lage === 0 || (lage === 2 && el.dataset.startad)) {
       stoppaTrailer();
       forladda();
       return;
     }
-    if (lage !== 1 || !el.dataset.villSpela || el.dataset.startad) return;
-    el.dataset.startad = "1";
-    clearTimeout(geUpp);
+    if (lage !== 1) return;
+    if (!el.dataset.villSpela) {
+      // Förvärmningen har börjat: pausa när YouTubes titel och logga försvunnit.
+      if (varmStart.has(el)) return;
+      varmStart.set(el, performance.now());
+      clearTimeout(varmTimer);
+      varmTimer = window.setTimeout(() => {
+        if (el.dataset.villSpela || kvar[0] !== el) return;
+        skicka(iframe, "pauseVideo");
+        el.dataset.forvarmd = "1";
+      }, VARM_MS);
+      return;
+    }
+    if (el.dataset.startad) return;
     skicka(iframe, "unMute");
-    geUpp = window.setTimeout(() => {
-      if (!iframe.isConnected || kvar[0] !== el) return;
-      laddar(el, false);
-      el.classList.add("spelar");
-    }, VISA_MS);
+    visa(el, el.dataset.forvarmd ? VISA_KORT_MS : VISA_MS);
   }, { signal });
 
   // ── Handlingarna ───────────────────────────────────────────────────────────
