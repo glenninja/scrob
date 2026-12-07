@@ -269,8 +269,14 @@ function kollaLogo(img: HTMLImageElement): void {
         summa += 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2];
         antal++;
       }
-      // Mörk, eller så tunn att nästan inget syns i den lilla kopian: ge den ett ljust sken.
-      if (!antal || summa / antal / 255 < 0.3) img.classList.add("mork");
+      // Nästan tom (TMDB:s PNG-kopia av en SVG blir ibland genomskinlig): visa titeln som text.
+      // SVG-originalet hoppas över, för det som inte gick att rita som PNG syns sällan i Safari.
+      if (antal < (px.length / 4) * 0.02) {
+        delete img.dataset.reserv;
+        return reserv();
+      }
+      // Mörk: ge den ett ljust sken.
+      if (summa / antal / 255 < 0.3) img.classList.add("mork");
     } catch {
       // Bilden gick inte att läsa (Safari och SVG): ge den skenet för säkerhets skull.
       img.classList.add("mork");

@@ -152,5 +152,14 @@ class BredLogoTests(unittest.TestCase):
         ]
         self.assertEqual(bred_logo(logos, ["en"]), "/namn.png")
 
+    def test_png_fore_svg(self):
+        logos = [
+            {"file_path": "/a.svg", "iso_639_1": "en", "vote_average": 9, "aspect_ratio": 3},
+            {"file_path": "/b.png", "iso_639_1": "en", "vote_average": 2, "aspect_ratio": 3},
+            {"file_path": "/sv.svg", "iso_639_1": "sv", "vote_average": 1, "aspect_ratio": 3},
+        ]
+        self.assertEqual(bred_logo(logos, ["en"]), "/b.png")
+        self.assertEqual(bred_logo(logos, ["sv", "en"]), "/sv.svg")
+
     def test_bara_emblem_ger_ingen_logo(self):
         self.assertIsNone(bred_logo([{"file_path": "/e.png", "iso_639_1": "en", "width": 500, "height": 480}], ["en", None]))
