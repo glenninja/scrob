@@ -17,6 +17,7 @@ cachas en stund per användare; status, Att se och betyg räknas alltid om.
 from __future__ import annotations
 
 import asyncio
+import random
 import re
 import time
 from datetime import date, timedelta
@@ -549,6 +550,43 @@ async def _period_listor(db: AsyncSession, settings, api_key: str | None, lang: 
     return utvalda, hog, val
 
 
+MAX_VISADE = 300
+
+
+def _minns_visade(mobil: dict, kort: list[dict]) -> bool:
+    """Kommer ihåg titlar som visats i högen, så att Återställ kan ta bort valen för dem."""
+    visade = list(mobil.get("fordig_visade") or [])
+    nya = [nyckel_for(k["typ"], k["tmdb_id"]) for k in kort]
+    nya = [n for n in nya if n not in visade]
+    if not nya:
+        return False
+    mobil["fordig_visade"] = (visade + nya)[-MAX_VISADE:]
+    return True
+
+
+async def _testhog(db: AsyncSession, user_id: int, api_key: str | None, lang: str | None, listor: dict, bort: set) -> list[dict]:
+    """Testläget: 15 slumpade titlar ur alla listor, nya vid varje besök. Det som redan finns,
+    är begärt, ligger i Att se, är sett eller bortvalt tas inte med."""
+    sett: set = set()
+    kandidater: list[dict] = []
+    alla = [k for _, ks in (listor.get("for_dig_pool") or []) for k in ks]
+    for namn in ("filmer", "serier", "snart_bio", "nya_serier", "utvalda"):
+        alla += listor.get(namn) or []
+    for k in alla:
+        n = nyckel_for(k["typ"], k["tmdb_id"])
+        if n in sett or n in bort:
+            continue
+        sett.add(n)
+        kandidater.append({f: k.get(f) for f in HOG_FALT})
+    random.shuffle(kandidater)
+    berikade = await _berika(db, user_id, kandidater[: MAX_FOR_DIG * 3])
+    hog = [k for k in berikade if not mobil_fordig.ska_doljas(k)][:MAX_FOR_DIG]
+    for k in hog:
+        k["liknar"] = "Testförslag"
+    await mobil_fordig.berika_hog(api_key, lang, hog)
+    return hog
+
+
 def _kopia(kort: list[dict]) -> list[dict]:
     return [dict(k) for k in kort]
 
@@ -576,10 +614,23 @@ async def utforska(
     # För dig är periodens hög. Det som redan visas överst upprepas inte, och det som redan
     # finns, är begärt, ligger i Att se eller är sett hoppas över.
     i_utvalda = {(k["typ"], k["tmdb_id"]) for k in utvalda}
-    for_dig = sortera_bort_ovilja([k for k in rensa(hog) if (k["typ"], k["tmdb_id"]) not in i_utvalda], antal)
-    for_dig = [k for k in await _berika(db, current_user.id, for_dig) if not mobil_fordig.ska_doljas(k)]
-    ut = {"utvalda": utvalda, "for_dig": for_dig, "hog_totalt": len(hog),
-          "nasta_hog": mobil_fordig.nasta_byte(val["fordig_takt"], date.today())}
+    mobil = _mobil_prefs(settings)
+    test = bool(mobil.get("fordig_test"))
+    if test:
+        for_dig = await _testhog(db, current_user.id, tmdb_nyckel, lang, listor, bort | {nyckel_for(t, i) for t, i in i_utvalda})
+        hog = for_dig
+    else:
+        for_dig = sortera_bort_ovilja([k for k in rensa(hog) if (k["typ"], k["tmdb_id"]) not in i_utvalda], antal)
+        for_dig = [k for k in await _berika(db, current_user.id, for_dig) if not mobil_fordig.ska_doljas(k)]
+    if settings is not None and _minns_visade(mobil, hog):
+        from sqlalchemy.orm.attributes import flag_modified
+        prefs = dict(settings.preferences or {})
+        prefs["mobil"] = mobil
+        settings.preferences = prefs
+        flag_modified(settings, "preferences")
+        await db.commit()
+    ut = {"utvalda": utvalda, "for_dig": for_dig, "hog_totalt": len(hog), "test": test,
+          "nasta_hog": "vid nästa besök" if test else mobil_fordig.nasta_byte(val["fordig_takt"], date.today())}
     for namn in ("filmer", "serier", "snart_bio", "nya_serier"):
         ut[namn] = await _berika(db, current_user.id, sortera_bort_ovilja(rensa(listor.get(namn, [])), antal))
     ut["har_froer"] = listor["har_froer"]
@@ -647,6 +698,43 @@ async def angra_ej_intresserad(
         _spara_ej(settings, [e for e in _ej_intresserad(settings) if e.get("nyckel") != n])
         await db.commit()
     return {"ej_intresserad": False}
+
+
+@router.post("/fordig/aterstall")
+async def aterstall_fordig(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user_or_api_key),
+):
+    """Tar bort Att se och Inte intresserad för allt som visats i högen (även testläget).
+    Titlarna lades i högen bara om de inte redan fanns i Att se eller var bortvalda, så valen
+    kommer härifrån. Begäranden till Radarr och Sonarr lämnas orörda."""
+    settings = await _installningar(db, current_user.id)
+    if settings is None:
+        raise HTTPException(status_code=404, detail="Inställningar saknas")
+    mobil = _mobil_prefs(settings)
+    nycklar = set(mobil.get("fordig_visade") or [])
+    nycklar |= {nyckel_for(k["typ"], k["tmdb_id"]) for k in (mobil.get("fordig") or {}).get("kort") or []}
+    ej = _ej_intresserad(settings)
+    kvar = [e for e in ej if e.get("nyckel") not in nycklar]
+    bortvalda = len(ej) - len(kvar)
+    _spara_ej(settings, kvar)
+    await db.commit()
+
+    att_se = 0
+    lista = await get_watchlist(db, current_user.id)
+    if lista and nycklar:
+        from routers.lists import remove_list_item
+        rader = (await db.execute(
+            select(ListItem.id, Media.tmdb_id, Media.media_type).join(Media, Media.id == ListItem.media_id).where(
+                ListItem.list_id == lista.id, ListItem.season_number.is_(None),
+            )
+        )).all()
+        for item_id, tmdb_id, mt in rader:
+            typ = "film" if mt == MediaType.movie else "serie"
+            if nyckel_for(typ, tmdb_id) in nycklar:
+                await remove_list_item(lista.id, item_id, db=db, current_user=current_user)
+                att_se += 1
+    return {"att_se": att_se, "ej_intresserad": bortvalda}
 
 
 # ── Sök och person ───────────────────────────────────────────────────────────

@@ -8,12 +8,20 @@ os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://test:test@localhost/
 
 from routers.mobil_utforska import (
     basta_bild, betyg_text, bred_logo, blanda_rattvist, bra_forslag, externa_betyg, kort_fran_tmdb, motivering, nyckel_for, ovilja,
-    regissorens_filmer, sortera_bort_ovilja, status_for,
+    regissorens_filmer, sortera_bort_ovilja, status_for, _minns_visade,
 )
 
 
 def _k(typ, tid):
     return {"typ": typ, "tmdb_id": tid, "titel": f"{typ}{tid}"}
+
+
+class VisadeTests(unittest.TestCase):
+    def test_nya_laggs_till_utan_dubbletter(self):
+        mobil = {"fordig_visade": ["film:1"]}
+        self.assertTrue(_minns_visade(mobil, [_k("film", 1), _k("serie", 2)]))
+        self.assertEqual(mobil["fordig_visade"], ["film:1", "serie:2"])
+        self.assertFalse(_minns_visade(mobil, [_k("film", 1)]))
 
 
 class KortTests(unittest.TestCase):

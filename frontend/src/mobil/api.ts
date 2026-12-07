@@ -155,6 +155,7 @@ export interface Utforska {
   /** Hur många förslag veckans hög i För dig hade från början. */
   hog_totalt?: number;
   nasta_hog?: string;
+  test?: boolean;
 }
 
 /** Attribut för långtryck (snabbmeny.ts) för ett TMDB-kort. */
@@ -357,6 +358,7 @@ export interface Installningar {
   tema: Tema;
   kallor?: KallaId[];
   fordig?: ForDigVal;
+  fordig_test?: boolean;
   genrer?: { id: string; namn: string }[];
 }
 export function hamtaInstallningar(token: string): Promise<Installningar> {
