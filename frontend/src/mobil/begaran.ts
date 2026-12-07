@@ -90,6 +90,55 @@ async function uppdatera(typ: string, tmdb: string): Promise<void> {
 
 // ── Panelen (B1, B2) ─────────────────────────────────────────────────────────
 
+async function skickaBegaran(
+  typ: string, tmdb: string,
+  val: { profil: number | null; rotmapp: string | null; sasonger?: SasongsVal; valda?: number[] },
+): Promise<{ ny: boolean; status: BegaranStatus }> {
+  return json(await fetch("/api/proxy/mobil/begaran", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "same-origin",
+    body: JSON.stringify({ typ, tmdb_id: Number(tmdb), sasonger: "alla", valda: [], ...val }),
+  }));
+}
+
+/**
+ * Begäran från högen i För dig (svep uppåt). En film begärs direkt med samma kvalitet och
+ * mapp som förra gången. En serie, eller en film utan sparat val, öppnar panelen.
+ * Svarar true när begäran gått iväg och false när den avbröts eller misslyckades.
+ */
+export async function begarFranHog(typ: string, tmdb: string, namn: string): Promise<boolean> {
+  if (typ === "film") {
+    try {
+      const d = await json<BegaranPanel>(await fetch(`/api/proxy/mobil/begaran/${typ}/${tmdb}`, { credentials: "same-origin" }));
+      const f = d.forval;
+      if (d.konfigurerad && !d.finns && f?.profil != null && f.rotmapp) {
+        const svar = await skickaBegaran(typ, tmdb, { profil: f.profil, rotmapp: f.rotmapp });
+        const profil = d.profiler?.find((p) => p.id === f.profil)?.namn;
+        visa(typ, tmdb, svar.status);
+        visaToast(profil ? `${namn} är begärd i ${profil}` : `${namn} är begärd`);
+        return true;
+      }
+    } catch (e) {
+      visaToast(`Begäran gick inte iväg: ${(e as Error).message}`);
+      return false;
+    }
+  }
+  return new Promise((klar) => void oppnaPanel(typ, tmdb, namn, klar));
+}
+
+/** Ångra en begäran från högen. Svarar false om den inte gick att ångra (till exempel redan på väg ner). */
+export async function angraBegaran(typ: string, tmdb: string, namn: string): Promise<boolean> {
+  try {
+    await json(await fetch(`/api/proxy/mobil/begaran/${typ}/${tmdb}`, { method: "DELETE", credentials: "same-origin" }));
+    visa(typ, tmdb, { steg: "ingen" });
+    return true;
+  } catch (e) {
+    visaToast(`Det gick inte att ångra begäran för ${namn}: ${(e as Error).message}`);
+    return false;
+  }
+}
+
 interface Lage {
   typ: string;
   tmdb: string;
@@ -99,8 +148,17 @@ interface Lage {
   rotmapp: string | null;
   sasonger: SasongsVal;
   valda: Set<number>;
+  /** Anropas en gång: true när begäran gått iväg, false när panelen stängs utan begäran. */
+  klar?: (ok: boolean) => void;
 }
 let lage: Lage | null = null;
+
+function avsluta(l: Lage | null, ok: boolean): void {
+  const f = l?.klar;
+  if (!l || !f) return;
+  l.klar = undefined;
+  f(ok);
+}
 
 const panel = () => document.querySelector<HTMLDialogElement>("[data-begaranpanel]");
 
@@ -168,12 +226,21 @@ function rita(): void {
 }
 
 async function oppna(k: HTMLElement): Promise<void> {
+  await oppnaPanel(k.dataset.typ!, k.dataset.tmdb!, k.dataset.namn ?? "");
+}
+
+async function oppnaPanel(typ: string, tmdb: string, namn: string, klar?: (ok: boolean) => void): Promise<void> {
   const p = panel();
-  if (!p) return;
-  lage = {
-    typ: k.dataset.typ!, tmdb: k.dataset.tmdb!, namn: k.dataset.namn ?? "",
-    data: null, profil: null, rotmapp: null, sasonger: "alla", valda: new Set(),
-  };
+  if (!p) {
+    klar?.(false);
+    return;
+  }
+  avsluta(lage, false);
+  lage = { typ, tmdb, namn, data: null, profil: null, rotmapp: null, sasonger: "alla", valda: new Set(), klar };
+  if (!p.dataset.lyssnar) {
+    p.dataset.lyssnar = "1";
+    p.addEventListener("close", () => avsluta(lage, false));
+  }
   const mitt = lage;
   p.querySelector("[data-begaran-namn]")!.textContent = mitt.namn || "Begär";
   rita();
@@ -203,6 +270,15 @@ async function skicka(p: HTMLDialogElement): Promise<void> {
   knapp.disabled = true;
   knapp.textContent = "Skickar …";
   try {
+    if (l.klar) {
+      // Från högen i För dig: högens egen Ångra-knapp gäller, så rutan visar bara beskedet.
+      const svar = await skickaBegaran(l.typ, l.tmdb, { profil: l.profil, rotmapp: l.rotmapp, sasonger: l.sasonger, valda: [...l.valda] });
+      avsluta(l, true);
+      p.close();
+      visa(l.typ, l.tmdb, svar.status);
+      visaToast(`${l.namn} är begärd`);
+      return;
+    }
     const svar = await json<{ ny: boolean; status: BegaranStatus }>(await fetch("/api/proxy/mobil/begaran", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -212,6 +288,7 @@ async function skicka(p: HTMLDialogElement): Promise<void> {
         sasonger: l.sasonger, valda: [...l.valda],
       }),
     }));
+    avsluta(l, true);
     p.close();
     visa(l.typ, l.tmdb, svar.status);
     void uppdatera(l.typ, l.tmdb);

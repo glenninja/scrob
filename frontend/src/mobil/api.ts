@@ -130,6 +130,12 @@ export interface Kort {
   logo?: string | null;
   affisch_textlos?: string | null;
   trailer?: string | null;
+  /** Bara i För dig: "Liknar Oppenheimer", längd eller antal säsonger, genrer, fakta och teman. */
+  liknar?: string | null;
+  omfang?: string | null;
+  genrer_text?: string[];
+  fakta?: string[];
+  teman?: string[];
 }
 
 export interface Mer {
@@ -146,6 +152,8 @@ export interface Utforska {
   snart_bio?: Kort[];
   nya_serier?: Kort[];
   har_froer: boolean;
+  /** Hur många förslag veckans hög i För dig hade från början. */
+  hog_totalt?: number;
 }
 
 /** Attribut för långtryck (snabbmeny.ts) och filtren i Utforska, för ett TMDB-kort. */
