@@ -672,7 +672,11 @@ async def utforska(
     from routers import mobil_trailerfil
     mobil_trailerfil.markera(utvalda)
     mobil_trailerfil.markera(for_dig)
-    mobil_trailerfil.forbered([k.get("trailer") for k in utvalda + for_dig])
+    mobil_trailerfil.forbered(
+        [k.get("trailer") for k in utvalda + for_dig],
+        {k["trailer"]: f"{var} · {k.get('titel') or ''}" for var, lista in (("För dig", for_dig), ("Utvalt", utvalda))
+         for k in lista if k.get("trailer")},
+    )
     ut = {"utvalda": utvalda, "for_dig": for_dig, "hog_totalt": len(hog), "test": test, "styrning": styrning_for(mobil)}
     for namn in ("filmer", "serier", "snart_bio", "nya_serier"):
         ut[namn] = await _berika(db, current_user.id, sortera_bort_ovilja(rensa(listor.get(namn, [])), antal))

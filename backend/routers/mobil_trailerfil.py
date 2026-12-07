@@ -35,7 +35,7 @@ NYCKEL = re.compile(r"^[A-Za-z0-9_-]{11}$")
 MAX_BYTES = int(float(os.environ.get("MOBIL_TRAILER_MAX_GB", "1.5")) * 1024**3)
 MAX_ALDER = 24 * 3600      # en fil som inte visas längre får ligga så här länge
 HALV_ALDER = 3600          # halvfärdiga hämtningar
-NY_CHANS = 6 * 3600        # en trailer som inte gick att hämta försöks igen efter så här länge
+NY_CHANS = 30 * 60         # en trailer som inte gick att hämta försöks igen efter så här länge
 TIDSGRANS = 240            # sekunder per hämtning
 SAMTIDIGT = 2
 FORMAT = (
@@ -47,8 +47,11 @@ FORMAT = (
 _aktuella: set[str] = set()       # det som visas just nu (behålls alltid vid städning)
 _pagar: set[str] = set()
 _misslyckad: dict[str, float] = {}
+_fel: dict[str, str] = {}          # senaste felet per nyckel (visas i Inställningar)
+_namn: dict[str, str] = {}         # var trailern visas, till exempel "Utvalt · Dune"
 _sem: asyncio.Semaphore | None = None
 _uppgifter: set[asyncio.Task] = set()
+_ordning: list[str] = []           # _aktuella i visningsordning
 
 
 def giltig(nyckel: str | None) -> bool:
@@ -73,11 +76,14 @@ def markera(kort: list[dict]) -> None:
         k["trailer_fil"] = fil_klar(k.get("trailer"))
 
 
-def forbered(nycklar: list[str | None]) -> None:
+def forbered(nycklar: list[str | None], namn: dict[str, str] | None = None) -> None:
     """Hämtar trailers i bakgrunden och städar efteråt. Väntar inte."""
     giltiga = [n for n in dict.fromkeys(nycklar) if giltig(n)]
     _aktuella.clear()
     _aktuella.update(giltiga)
+    _ordning[:] = giltiga
+    if namn:
+        _namn.update({k: v for k, v in namn.items() if k in _aktuella})
     if not finns_verktyg():
         return
     nu = time.time()
@@ -137,8 +143,10 @@ async def _hamta(nyckel: str) -> None:
                 raise RuntimeError((fel or b"").decode(errors="replace").strip()[-300:] or f"kod {proc.returncode}")
             os.replace(klar, fil(nyckel))
             _misslyckad.pop(nyckel, None)
+            _fel.pop(nyckel, None)
         except Exception as e:  # noqa: BLE001
             _misslyckad[nyckel] = time.time()
+            _fel[nyckel] = str(e).removeprefix("ERROR: ")[:300]
             log.warning("Trailern %s gick inte att hämta: %s", nyckel, e)
             for rest in MAPP.glob(f".tmp-{nyckel}*"):
                 rest.unlink(missing_ok=True)
@@ -178,6 +186,36 @@ def stada(nu: float | None = None) -> list[str]:
         borttagna.append(p.name)
         summa -= storlek
     return borttagna
+
+
+def status() -> dict:
+    """Läget för trailerna som visas just nu (Inställningar, För dig · test)."""
+    nu = time.time()
+    rader = []
+    for n in _ordning:
+        p = fil(n)
+        if p.is_file():
+            lage = "klar"
+        elif n in _pagar:
+            lage = "hamtas"
+        elif n in _misslyckad:
+            lage = "fel"
+        else:
+            lage = "vantar"
+        rad = {"nyckel": n, "namn": _namn.get(n, n), "lage": lage}
+        if lage == "klar":
+            rad["mb"] = round(p.stat().st_size / 1024**2, 1)
+        if lage == "fel":
+            rad["fel"] = _fel.get(n, "")
+            rad["nytt_forsok_min"] = max(0, round((_misslyckad[n] + NY_CHANS - nu) / 60))
+        rader.append(rad)
+    mapp_mb = round(sum(p.stat().st_size for p in MAPP.glob("*.mp4")) / 1024**2) if MAPP.is_dir() else 0
+    return {"verktyg": finns_verktyg(), "mapp_mb": mapp_mb, "tak_mb": round(MAX_BYTES / 1024**2), "trailers": rader}
+
+
+@router.get("/trailerfil-status")
+async def trailerfil_status(current_user: User = Depends(get_current_user_or_api_key)):
+    return status()
 
 
 @router.get("/trailerfil/{namn}")

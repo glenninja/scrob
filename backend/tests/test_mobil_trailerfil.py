@@ -124,3 +124,20 @@ class ForberedTests(Bas):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StatusTests(Bas):
+    def test_lagen(self):
+        tf.YTDLP = "/finns/inte/yt-dlp"
+        tf.forbered(["aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc", "ddddddddddd"],
+                    {"aaaaaaaaaaa": "Utvalt · A", "bbbbbbbbbbb": "För dig · B"})
+        self.skapa("aaaaaaaaaaa.mp4", MB)
+        tf._pagar.add("bbbbbbbbbbb")
+        tf._misslyckad["ccccccccccc"] = time.time()
+        tf._fel["ccccccccccc"] = "Sign in to confirm your age"
+        s = tf.status()
+        self.assertTrue(s["mapp_mb"] >= 1)
+        lagen = [(r["namn"], r["lage"]) for r in s["trailers"]]
+        self.assertEqual(lagen, [("Utvalt · A", "klar"), ("För dig · B", "hamtas"), ("ccccccccccc", "fel"), ("ddddddddddd", "vantar")])
+        self.assertEqual(s["trailers"][2]["fel"], "Sign in to confirm your age")
+        self.assertEqual(s["trailers"][0]["mb"], 1.0)

@@ -115,6 +115,10 @@ function initProv(sektion: HTMLElement): void {
     film.addEventListener("ended", () => {
       if (!film.dataset.stoppad) stoppaTrailer();
     });
+    // autoplay räcker inte alltid i Safari (till exempel direkt efter ett svep): starta själv också.
+    film.addEventListener("canplay", () => {
+      if (film.paused && !film.dataset.stoppad && film.isConnected) film.play().catch(() => { /* GE_UPP_MS städar */ });
+    }, { once: true });
     film.addEventListener("error", () => {
       if (film.dataset.stoppad || !film.isConnected) return;
       // Filen gick inte: YouTube i stället.
