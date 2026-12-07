@@ -14,8 +14,9 @@ const GE_UPP_MS = 9000;
 const NY_HOG_MS = 1500; // paus efter sista kortet innan nya förslag hämtas (hinner ångra)
 const OPPNA = "mobil_oppna_hog";
 // YouTube visar titel och logga de första sekunderna av uppspelningen.
-const VARM_MS = 3000; // så länge YouTubes titel och logga syns efter start
+const VARM_MS = 3000; // så länge YouTubes titel och logga syns efter start eller spolning
 const VISA_KORT_MS = 300; // från tryck till bild när spelaren redan rullar
+const VARV_MS = 15000; // den dolda spelaren spolar tillbaka hit, så att man missar högst så mycket
 const VISA_MS = 2500; // från start till bild när den inte hann förvärmas
 const START_S = 2; // trailern börjar här (hoppar över bolagsloggor)
 // Ett snabbt svep räknas även om det är kort.
@@ -96,12 +97,15 @@ function init(sektion: HTMLElement): void {
   }
 
   // ── Trailern ───────────────────────────────────────────────────────────────
-  // Förvärmning: spelaren för översta kortet rullar dold och tyst (pausas den visar YouTube sina
-  // knappar igen). Ett tryck på Trailer spolar till början och slår på ljudet i samma tryck, och
-  // bilden visas så snart YouTubes titel och logga försvunnit. Gick förvärmningen inte (iOS kan
-  // vägra dold uppspelning) visas bilden först VISA_MS efter starten.
+  // Förvärmning: spelaren för översta kortet rullar dold och tyst och spolar tillbaka till början
+  // var VARV_MS. YouTube visar titel, logga och knappar efter start, spolning och paus, så ett tryck
+  // på Trailer spolar inte: det slår bara på ljudet, och bilden visas när YouTubes knappar försvunnit.
+  // Gick förvärmningen inte (iOS kan vägra dold uppspelning) startar trycket spelaren och bilden
+  // visas VISA_MS efter att den börjat spela.
   let geUpp = 0;
   let spelar = false;
+  let varv = 0;
+  const senaste = new WeakMap<HTMLElement, number>();
   const varmStart = new WeakMap<HTMLElement, number>();
   const skicka = (iframe: HTMLIFrameElement | null | undefined, func: string, args: unknown[] = []) =>
     iframe?.contentWindow?.postMessage(JSON.stringify({ event: "command", func, args }), "*");
@@ -113,6 +117,7 @@ function init(sektion: HTMLElement): void {
   /** Tar bort alla spelare och visar korten igen. */
   function stoppaTrailer(): void {
     clearTimeout(geUpp);
+    clearTimeout(varv);
     if (spelar) document.dispatchEvent(new CustomEvent("mobil:fordig", { detail: { aktiv: false } }));
     spelar = false;
     for (const el of ytan.querySelectorAll<HTMLElement>("[data-kort]")) {
@@ -122,6 +127,7 @@ function init(sektion: HTMLElement): void {
       delete el.dataset.startad;
       delete el.dataset.villSpela;
       varmStart.delete(el);
+      senaste.delete(el);
       laddar(el, false);
       const ljud = el.querySelector<HTMLButtonElement>("[data-ljud]");
       if (ljud) satt_ljud(ljud, false);
@@ -175,17 +181,19 @@ function init(sektion: HTMLElement): void {
     document.dispatchEvent(new CustomEvent("mobil:trailer", { detail: { kalla: "fordig" } }));
     document.dispatchEvent(new CustomEvent("mobil:fordig", { detail: { aktiv: true } }));
     spelar = true;
+    clearTimeout(varv);
     el.dataset.villSpela = "1";
     laddar(el, true);
     satt_ljud(el.querySelector<HTMLButtonElement>("[data-ljud]")!, true);
     const iframe = el.querySelector<HTMLIFrameElement>("[data-ruta] iframe");
-    if (iframe && el.dataset.redo) {
-      // Inom trycket: till början, spela och slå på ljudet.
-      skicka(iframe, "seekTo", [START_S, true]);
+    const borjade = varmStart.get(el);
+    if (iframe && el.dataset.redo && borjade !== undefined && senaste.get(el) === 1) {
+      // Rullar redan: bara ljud på (inom trycket), ingen spolning som tar fram YouTubes knappar.
+      skicka(iframe, "unMute");
+      visa(el, Math.max(VISA_KORT_MS, VARM_MS - (performance.now() - borjade)));
+    } else if (iframe && el.dataset.redo) {
       skicka(iframe, "playVideo");
       skicka(iframe, "unMute");
-      const borjade = varmStart.get(el);
-      if (borjade !== undefined) visa(el, Math.max(VISA_KORT_MS, VARM_MS - (performance.now() - borjade)));
     } else if (!iframe) {
       skapaSpelare(el);
     }
@@ -217,6 +225,7 @@ function init(sektion: HTMLElement): void {
     }
     if (d.event !== "infoDelivery" || typeof d.info?.playerState !== "number") return;
     const lage = d.info.playerState;
+    senaste.set(el, lage);
     // Slut, eller pausad under uppspelning (då visar YouTube sina knappar och förslag): tillbaka till kortet.
     if (lage === 0 || (lage === 2 && el.dataset.startad)) {
       stoppaTrailer();
@@ -225,7 +234,20 @@ function init(sektion: HTMLElement): void {
     }
     if (lage !== 1) return;
     if (!el.dataset.villSpela) {
-      if (!varmStart.has(el)) varmStart.set(el, performance.now());
+      if (!varmStart.has(el)) {
+        varmStart.set(el, performance.now());
+        // Tillbaka till början med jämna mellanrum medan den rullar dold.
+        const runda = () => {
+          varv = window.setTimeout(() => {
+            if (el.dataset.villSpela || kvar[0] !== el || !iframe.isConnected) return;
+            skicka(iframe, "seekTo", [START_S, true]);
+            varmStart.set(el, performance.now());
+            runda();
+          }, VARV_MS);
+        };
+        clearTimeout(varv);
+        runda();
+      }
       return;
     }
     if (el.dataset.startad) return;
@@ -339,6 +361,8 @@ function init(sektion: HTMLElement): void {
 
   let startTid = 0;
   ytan.addEventListener("pointerdown", (e) => {
+    // Ett avslutat svep ger oftast inget klick på pekskärm; nollställ så att nästa tryck går fram.
+    flyttat = false;
     const el = kvar[0];
     if (!svep || !el || upptagen || !el.contains(e.target as Node) || (e.target as Element).closest("button")) return;
     start = { x: e.clientX, y: e.clientY, id: e.pointerId };
