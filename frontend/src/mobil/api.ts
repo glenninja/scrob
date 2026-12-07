@@ -156,6 +156,7 @@ export interface Utforska {
   hog_totalt?: number;
   nasta_hog?: string;
   test?: boolean;
+  styrning?: Styrning;
 }
 
 /** Attribut för långtryck (snabbmeny.ts) för ett TMDB-kort. */
@@ -345,6 +346,7 @@ export function lasKallor(kaka: string | undefined | null): KallaId[] {
 export function kallorKaka(valda: KallaId[]): string {
   return valda.length ? valda.join(",") : "-";
 }
+export type Styrning = "bada" | "svep" | "knappar";
 export type Takt = "dag" | "vecka" | "tvavecka";
 export interface ForDigVal {
   gillar: string[];
@@ -359,6 +361,7 @@ export interface Installningar {
   kallor?: KallaId[];
   fordig?: ForDigVal;
   fordig_test?: boolean;
+  styrning?: Styrning;
   genrer?: { id: string; namn: string }[];
 }
 export function hamtaInstallningar(token: string): Promise<Installningar> {

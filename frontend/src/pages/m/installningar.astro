@@ -14,6 +14,7 @@ let kallor: KallaId[] = lasKallor(Astro.cookies.get("mobil_kallor")?.value);
 let fordig: ForDigVal = { gillar: [], undvik: [], fran_ar: null, typ: "bada", fordig_takt: "vecka", utvalt_takt: "dag" };
 let genrer: { id: string; namn: string }[] = [];
 let fordigTest = false;
+let styrning = "bada";
 const KAKA = { path: "/", maxAge: 60 * 60 * 24 * 400, sameSite: "lax" } as const;
 try {
   const sparat = await hamtaInstallningar(Astro.locals.token!);
@@ -24,6 +25,7 @@ try {
   if (sparat.fordig) fordig = sparat.fordig;
   if (Array.isArray(sparat.genrer)) genrer = sparat.genrer;
   fordigTest = Boolean(sparat.fordig_test);
+  if (sparat.styrning) styrning = sparat.styrning;
   if (Array.isArray(sparat.kallor)) {
     kallor = lasKallor(kallorKaka(sparat.kallor));
     Astro.cookies.set("mobil_kallor", kallorKaka(kallor), KAKA);
@@ -41,6 +43,8 @@ const SEGMENT: { namn: string; rubrik: string; val: [string, string][]; varde: s
   { namn: "fordig_takt", rubrik: "Ny hög i För dig", varde: fordig.fordig_takt,
     val: [["dag", "Varje dag"], ["vecka", "Varje vecka"], ["tvavecka", "Varannan"]] },
   { namn: "utvalt_takt", rubrik: "Nytt Utvalt", varde: fordig.utvalt_takt, val: [["dag", "Varje dag"], ["vecka", "Varje vecka"]] },
+  { namn: "styrning", rubrik: "Styr högen med", varde: styrning,
+    val: [["bada", "Båda"], ["svep", "Svep"], ["knappar", "Knappar"]] },
 ];
 const namn = user?.display_name || user?.username || "";
 ---
@@ -230,13 +234,13 @@ const namn = user?.display_name || user?.username || "";
         utvalt_takt: radio("utvalt_takt"),
       };
     };
-    const spara = async (angra: () => void) => {
+    const spara = async (angra: () => void, styrning?: string) => {
       try {
         const svar = await fetch("/api/proxy/mobil/installningar", {
           method: "POST",
           credentials: "same-origin",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ fordig: las() }),
+          body: JSON.stringify(styrning ? { styrning } : { fordig: las() }),
         });
         if (!svar.ok) throw new Error(String(svar.status));
       } catch {
@@ -264,7 +268,7 @@ const namn = user?.display_name || user?.username || "";
         const gammal = grupp.querySelector<HTMLInputElement>(`input[name="${r.name}"][value="${fore}"]`);
         if (gammal) gammal.checked = true;
         minns();
-      });
+      }, r.name === "styrning" ? r.value : undefined);
     });
   }
   document.addEventListener("astro:page-load", initForDig);

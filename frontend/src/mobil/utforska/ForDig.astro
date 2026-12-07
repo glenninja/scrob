@@ -6,8 +6,8 @@ import type { Kort } from "../api";
 import { bild, titelLank } from "../api";
 import Kallor from "../Kallor.astro";
 
-interface Props { kort: Kort[]; harFroer: boolean; totalt: number; nasta?: string; test?: boolean }
-const { kort, harFroer, totalt, nasta = "på måndag", test = false } = Astro.props;
+interface Props { kort: Kort[]; harFroer: boolean; totalt: number; nasta?: string; test?: boolean; styrning?: string }
+const { kort, harFroer, totalt, nasta = "på måndag", test = false, styrning = "bada" } = Astro.props;
 const nyHog = `Ny hög ${nasta}.`;
 
 const lista = (delar: string[]) =>
@@ -16,7 +16,7 @@ const liknar = [...new Set(kort.map((k) => k.liknar?.replace(/^Liknar /, "")).fi
 const meta = (k: Kort) =>
   [k.typ === "film" ? "Film" : "Serie", k.ar, k.omfang, (k.genrer_text ?? []).join(", ")].filter(Boolean).join(" · ");
 ---
-<section class="for-dig" aria-labelledby="fordig-rubrik" data-fordig data-totalt={totalt} data-nasta={nasta}>
+<section class="for-dig" aria-labelledby="fordig-rubrik" data-fordig data-totalt={totalt} data-nasta={nasta} data-styrning={styrning}>
   <h2 id="fordig-rubrik" class="serif">För dig</h2>
   {kort.length === 0 ? (
     <p class="tomt">
@@ -101,7 +101,7 @@ const meta = (k: Kort) =>
           <button type="button" class="val begar" data-handling="upp">Begär</button>
           <button type="button" class="val attse" data-handling="hoger">Att se</button>
         </div>
-        <p class="tips">Vänster: nej tack · Upp: begär · Höger: Att se</p>
+        {styrning !== "knappar" && <p class="tips">Vänster: nej tack · Upp: begär · Höger: Att se</p>}
       </div>
     </>
   )}
@@ -110,6 +110,16 @@ const meta = (k: Kort) =>
 <style>
   .for-dig {
     margin-bottom: 30px;
+  }
+  /* Bara svep: valknapparna döljs (Ångra finns kvar). Bara knappar: kortet går inte att svepa. */
+  [data-styrning="svep"] .val {
+    display: none;
+  }
+  [data-styrning="svep"] .knappar {
+    justify-content: flex-start;
+  }
+  [data-styrning="knappar"] .hk {
+    touch-action: auto;
   }
   h2 {
     margin: 0 0 12px;

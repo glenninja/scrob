@@ -629,7 +629,8 @@ async def utforska(
         settings.preferences = prefs
         flag_modified(settings, "preferences")
         await db.commit()
-    ut = {"utvalda": utvalda, "for_dig": for_dig, "hog_totalt": len(hog), "test": test,
+    from routers.mobil_hem import styrning_for
+    ut = {"utvalda": utvalda, "for_dig": for_dig, "hog_totalt": len(hog), "test": test, "styrning": styrning_for(mobil),
           "nasta_hog": "vid nästa besök" if test else mobil_fordig.nasta_byte(val["fordig_takt"], date.today())}
     for namn in ("filmer", "serier", "snart_bio", "nya_serier"):
         ut[namn] = await _berika(db, current_user.id, sortera_bort_ovilja(rensa(listor.get(namn, [])), antal))
