@@ -3,7 +3,7 @@
 // vilka betygskällor som visas och länkar till gamla Scrob. Länkar till gamla Scrob laddar om sidan, eftersom de
 // ligger utanför mobilappen.
 import MobilLayout from "../../mobil/MobilLayout.astro";
-import { KALLOR, TEMAN, arTema, hamtaInstallningar, kallorKaka, lasKallor, type KallaId, type Tema } from "../../mobil/api";
+import { KALLOR, TEMAN, arTema, hamtaInstallningar, kallorKaka, lasKallor, type ForDigVal, type KallaId, type Tema } from "../../mobil/api";
 import KallaIkon from "../../mobil/KallaIkon.astro";
 
 const user = Astro.locals.user;
@@ -11,6 +11,8 @@ const user = Astro.locals.user;
 let tema: Tema = arTema(Astro.cookies.get("mobil_tema")?.value) ? (Astro.cookies.get("mobil_tema")!.value as Tema) : "biograf";
 let kallor: KallaId[] = lasKallor(Astro.cookies.get("mobil_kallor")?.value);
 // Prov: nytt Utvalt i Utforska (bara en kaka i den här webbläsaren, tills Jacob bestämt sig).
+let fordig: ForDigVal = { gillar: [], undvik: [], fran_ar: null, typ: "bada", fordig_takt: "vecka", utvalt_takt: "dag" };
+let genrer: { id: string; namn: string }[] = [];
 const KAKA = { path: "/", maxAge: 60 * 60 * 24 * 400, sameSite: "lax" } as const;
 try {
   const sparat = await hamtaInstallningar(Astro.locals.token!);
@@ -18,6 +20,8 @@ try {
     tema = sparat.tema;
     Astro.cookies.set("mobil_tema", tema, KAKA);
   }
+  if (sparat.fordig) fordig = sparat.fordig;
+  if (Array.isArray(sparat.genrer)) genrer = sparat.genrer;
   if (Array.isArray(sparat.kallor)) {
     kallor = lasKallor(kallorKaka(sparat.kallor));
     Astro.cookies.set("mobil_kallor", kallorKaka(kallor), KAKA);
@@ -25,6 +29,17 @@ try {
 } catch (e) {
   console.error("[mobil] Inställningarna kunde inte hämtas:", e);
 }
+// Fas 2: val för För dig och hur ofta Utforska byter innehåll.
+const lage = (id: string) => (fordig.gillar.includes(id) ? "gillar" : fordig.undvik.includes(id) ? "undvik" : "");
+const LAGE_TEXT: Record<string, string> = { "": "", gillar: "gillar", undvik: "undvik" };
+const SEGMENT: { namn: string; rubrik: string; val: [string, string][]; varde: string }[] = [
+  { namn: "fran_ar", rubrik: "Från år", varde: String(fordig.fran_ar ?? ""),
+    val: [["", "Alla"], ["1990", "1990"], ["2000", "2000"], ["2010", "2010"], ["2020", "2020"]] },
+  { namn: "typ", rubrik: "Visa", varde: fordig.typ, val: [["bada", "Båda"], ["film", "Filmer"], ["serie", "Serier"]] },
+  { namn: "fordig_takt", rubrik: "Ny hög i För dig", varde: fordig.fordig_takt,
+    val: [["dag", "Varje dag"], ["vecka", "Varje vecka"], ["tvavecka", "Varannan"]] },
+  { namn: "utvalt_takt", rubrik: "Nytt Utvalt", varde: fordig.utvalt_takt, val: [["dag", "Varje dag"], ["vecka", "Varje vecka"]] },
+];
 const namn = user?.display_name || user?.username || "";
 ---
 <MobilLayout titel="Inställningar" flikrad={false}>
@@ -73,6 +88,35 @@ const namn = user?.display_name || user?.username || "";
     ))}
   </ul>
   <p class="fot">Gäller affischer, Utforska och titelsidan.</p>
+
+  <p class="rubrik" id="fordig-rubrik">För dig</p>
+  <div class="grupp fordig" aria-labelledby="fordig-rubrik" data-fordig-val>
+    {genrer.length > 0 && (
+      <div class="rad">
+        <span class="rad-namn">Genrer</span>
+        <span class="rad-besk">Tryck en gång för gillar, två för undvik.</span>
+        <div class="chips">
+          {genrer.map((g) => (
+            <button type="button" class="chip" data-genre={g.id} data-lage={lage(g.id)}
+              aria-label={`${g.namn}${lage(g.id) ? `, ${LAGE_TEXT[lage(g.id)]}` : ""}`} data-namn={g.namn}>
+              <span class="chip-tecken" aria-hidden="true"></span>{g.namn}
+            </button>
+          ))}
+        </div>
+      </div>
+    )}
+    {SEGMENT.map((seg) => (
+      <div class="rad" role="radiogroup" aria-label={seg.rubrik}>
+        <span class="rad-namn">{seg.rubrik}</span>
+        <div class="segment" style={`--antal:${seg.val.length}`}>
+          {seg.val.map(([v, text]) => (
+            <label><input type="radio" name={seg.namn} value={v} checked={v === seg.varde} /><span>{text}</span></label>
+          ))}
+        </div>
+      </div>
+    ))}
+  </div>
+  <p class="fot">Gillade genrer kommer först i högen, undvikna visas inte. Ändringar gäller från nästa besök i Utforska.</p>
 
 
   <p class="rubrik">Scrob</p>
@@ -146,6 +190,67 @@ const namn = user?.display_name || user?.username || "";
     });
   }
   document.addEventListener("astro:page-load", initKallor);
+
+  // För dig: genrer i tre lägen (neutral → gillar → undvik) och segmentval. Allt sparas på en gång.
+  function initForDig(): void {
+    const grupp = document.querySelector<HTMLElement>("[data-fordig-val]");
+    if (!grupp || grupp.dataset.init) return;
+    grupp.dataset.init = "1";
+    const NASTA: Record<string, string> = { "": "gillar", gillar: "undvik", undvik: "" };
+    const satt = (chip: HTMLElement, lage: string) => {
+      chip.dataset.lage = lage;
+      chip.setAttribute("aria-label", `${chip.dataset.namn}${lage ? `, ${lage}` : ""}`);
+    };
+    const las = () => {
+      const chips = [...grupp.querySelectorAll<HTMLElement>("[data-genre]")];
+      const radio = (n: string) => grupp.querySelector<HTMLInputElement>(`input[name="${n}"]:checked`)?.value ?? "";
+      return {
+        gillar: chips.filter((c) => c.dataset.lage === "gillar").map((c) => c.dataset.genre),
+        undvik: chips.filter((c) => c.dataset.lage === "undvik").map((c) => c.dataset.genre),
+        fran_ar: radio("fran_ar") ? Number(radio("fran_ar")) : null,
+        typ: radio("typ"),
+        fordig_takt: radio("fordig_takt"),
+        utvalt_takt: radio("utvalt_takt"),
+      };
+    };
+    const spara = async (angra: () => void) => {
+      try {
+        const svar = await fetch("/api/proxy/mobil/installningar", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ fordig: las() }),
+        });
+        if (!svar.ok) throw new Error(String(svar.status));
+      } catch {
+        angra();
+        visaToast("Valet gick inte att spara. Försök igen.");
+      }
+    };
+    grupp.addEventListener("click", (e) => {
+      const chip = (e.target as Element).closest<HTMLElement>("[data-genre]");
+      if (!chip) return;
+      const fore = chip.dataset.lage ?? "";
+      satt(chip, NASTA[fore]);
+      void spara(() => satt(chip, fore));
+    });
+    let forra = new Map<string, string>();
+    const minns = () => {
+      forra = new Map([...grupp.querySelectorAll<HTMLInputElement>("input:checked")].map((i) => [i.name, i.value]));
+    };
+    minns();
+    grupp.addEventListener("change", (e) => {
+      const r = e.target as HTMLInputElement;
+      const fore = forra.get(r.name) ?? "";
+      minns();
+      void spara(() => {
+        const gammal = grupp.querySelector<HTMLInputElement>(`input[name="${r.name}"][value="${fore}"]`);
+        if (gammal) gammal.checked = true;
+        minns();
+      });
+    });
+  }
+  document.addEventListener("astro:page-load", initForDig);
 
 </script>
 
@@ -350,6 +455,111 @@ const namn = user?.display_name || user?.username || "";
   .vaxel:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
+  }
+  .fordig .rad {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px 16px 14px;
+  }
+  .fordig .rad + .rad {
+    border-top: 1px solid var(--linje-2);
+  }
+  .rad-namn {
+    font-weight: 600;
+  }
+  .rad-besk {
+    margin-top: -6px;
+    font-size: var(--t-fot);
+    color: var(--text-2);
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 36px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--yta-2);
+    color: var(--text);
+    font: inherit;
+    font-size: var(--t-fot);
+    box-shadow: inset 0 0 0 1px var(--linje-2);
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .chip-tecken:empty {
+    display: none;
+  }
+  .chip[data-lage="gillar"] {
+    background: color-mix(in srgb, var(--ok, #34c759) 22%, var(--yta-2));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ok, #34c759) 70%, transparent);
+  }
+  .chip[data-lage="gillar"] .chip-tecken::before {
+    content: "♥";
+    color: var(--ok, #34c759);
+  }
+  .chip[data-lage="undvik"] {
+    color: var(--text-3);
+    text-decoration: line-through;
+    background: transparent;
+  }
+  .chip[data-lage="undvik"] .chip-tecken::before {
+    content: "✕";
+    color: var(--fara);
+    text-decoration: none;
+    display: inline-block;
+  }
+  .chip[data-lage="gillar"] .chip-tecken,
+  .chip[data-lage="undvik"] .chip-tecken {
+    display: inline;
+  }
+  .chip:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .segment {
+    display: grid;
+    grid-template-columns: repeat(var(--antal), 1fr);
+    padding: 2px;
+    border-radius: var(--radie-m);
+    background: var(--yta-2);
+  }
+  .segment label {
+    position: relative;
+  }
+  .segment input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .segment span {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 36px;
+    padding: 0 4px;
+    border-radius: calc(var(--radie-m) - 2px);
+    font-size: var(--t-fot);
+    color: var(--text-2);
+    text-align: center;
+    cursor: pointer;
+  }
+  .segment input:checked + span {
+    background: var(--yta);
+    color: var(--text);
+    font-weight: 600;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  }
+  .segment input:focus-visible + span {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
   }
   @media (prefers-reduced-motion: reduce) {
     .vaxel,

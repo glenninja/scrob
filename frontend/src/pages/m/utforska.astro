@@ -1,12 +1,11 @@
 ---
-// Scrob Mobil – Utforska: sök, Utvalt, filter, För dig, populärt, Snart på bio och Nya serier.
+// Scrob Mobil – Utforska: sök, Utvalt, För dig, populärt, Snart på bio och Nya serier.
 // Långtryck på ett kort öppnar snabbmenyn med Inte intresserad (U9).
 import MobilLayout from "../../mobil/MobilLayout.astro";
 import SidHuvud from "../../mobil/SidHuvud.astro";
 import Utvalda from "../../mobil/utforska/Utvalda.astro";
 import ForDig from "../../mobil/utforska/ForDig.astro";
 import Rail from "../../mobil/utforska/Rail.astro";
-import Filter from "../../mobil/utforska/Filter.astro";
 import { hamtaUtforska, type Kort, type Utforska } from "../../mobil/api";
 import { datumText } from "../../mobil/format";
 
@@ -34,8 +33,7 @@ try {
   {data ? (
     <>
       <Utvalda kort={data.utvalda} />
-      <Filter />
-      <ForDig kort={data.for_dig} harFroer={data.har_froer} totalt={data.hog_totalt ?? data.for_dig.length} />
+      <ForDig kort={data.for_dig} harFroer={data.har_froer} totalt={data.hog_totalt ?? data.for_dig.length} nasta={data.nasta_hog} />
       <Rail rubrik="Populära filmer" id="pop-filmer" kort={data.filmer} />
       <Rail rubrik="Populära serier" id="pop-serier" kort={data.serier} />
       <Rail rubrik="Snart på bio" id="snart-bio" kort={data.snart_bio ?? []} under={premiar} />
@@ -50,7 +48,6 @@ try {
 </MobilLayout>
 
 <script>
-  import "../../mobil/utforska/filter";
   import "../../mobil/utforska/utvalda";
   import "../../mobil/utforska/fordig";
   import "../../mobil/utforska/sokrad";
