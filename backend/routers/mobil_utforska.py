@@ -655,6 +655,11 @@ async def utforska(
         flag_modified(settings, "preferences")
         await db.commit()
     from routers.mobil_hem import styrning_for
+    # Trailers som egna filer (utan YouTubes knappar): det som är hämtat märks, resten hämtas.
+    from routers import mobil_trailerfil
+    mobil_trailerfil.markera(utvalda)
+    mobil_trailerfil.markera(for_dig)
+    mobil_trailerfil.forbered([k.get("trailer") for k in utvalda + for_dig])
     ut = {"utvalda": utvalda, "for_dig": for_dig, "hog_totalt": len(hog), "test": test, "styrning": styrning_for(mobil)}
     for namn in ("filmer", "serier", "snart_bio", "nya_serier"):
         ut[namn] = await _berika(db, current_user.id, sortera_bort_ovilja(rensa(listor.get(namn, [])), antal))

@@ -81,6 +81,7 @@ function lankMedVarfor(k: Kort): string | undefined {
             aria-roledescription="bild"
             aria-label={`${i + 1} av ${kort.length}: ${k.titel}`}
             data-trailer={k.trailer ?? undefined}
+            data-fil={k.trailer && k.trailer_fil ? `/api/proxy/mobil/trailerfil/${k.trailer}.mp4` : undefined}
           >
             <div class="ram">
             {b.src && (
@@ -301,6 +302,15 @@ function lankMedVarfor(k: Kort): string | undefined {
     -webkit-mask-image: linear-gradient(180deg, transparent 0, transparent 11%, #000 25%, #000 75%, transparent 89%);
     mask-image: linear-gradient(180deg, transparent 0, transparent 11%, #000 25%, #000 75%, transparent 89%);
   }
+  .video :global(video) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    /* Fyller kvadraten; bioformatets svarta band hamnar utanför. */
+    object-fit: cover;
+    transform: scale(1.04);
+  }
   .video :global(iframe) {
     position: absolute;
     top: 50%;
@@ -518,6 +528,7 @@ function lankMedVarfor(k: Kort): string | undefined {
     width: min(100vw, calc(100dvh * 16 / 9));
     aspect-ratio: 16 / 9;
   }
+  .bio-ruta :global(video),
   .bio-ruta :global(iframe) {
     width: 100%;
     height: 100%;

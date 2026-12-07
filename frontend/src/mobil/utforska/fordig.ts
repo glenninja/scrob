@@ -4,6 +4,9 @@
 // Spelaren för översta kortet spelar dold och tyst i bakgrunden, så att ett tryck visar den direkt
 // (iOS spelar bara upp med ljud efter ett tryck, och ett YouTube-fönster tar flera sekunder att ladda).
 // Bara en trailer spelar åt gången: medan den spelar står Utvalt still (mobil:fordig).
+// Finns trailern som fil på servern (data-fil) spelas den i en egen <video> utan YouTubes knappar
+// och titel. Den laddas i förväg men startar först vid trycket. Går filen inte att spela tas
+// YouTube-spelaren i stället.
 import { navigate } from "astro:transitions/client";
 import { angraBegaran, begarFranHog } from "../begaran";
 import { visaToast } from "../toast";
@@ -110,6 +113,8 @@ function init(sektion: HTMLElement): void {
   const skicka = (iframe: HTMLIFrameElement | null | undefined, func: string, args: unknown[] = []) =>
     iframe?.contentWindow?.postMessage(JSON.stringify({ event: "command", func, args }), "*");
 
+  const video = (el: HTMLElement | undefined) => el?.querySelector<HTMLVideoElement>("[data-ruta] video") ?? null;
+
   function laddar(el: HTMLElement, pa: boolean): void {
     el.querySelector<HTMLButtonElement>("[data-spela]")?.toggleAttribute("data-laddar", pa);
   }
@@ -123,6 +128,13 @@ function init(sektion: HTMLElement): void {
     for (const el of ytan.querySelectorAll<HTMLElement>("[data-kort]")) {
       el.classList.remove("spelar");
       el.querySelector("[data-ruta] iframe")?.remove();
+      const v = video(el);
+      if (v) {
+        v.pause();
+        v.removeAttribute("src");
+        v.load(); // släpper filen
+        v.remove();
+      }
       delete el.dataset.redo;
       delete el.dataset.startad;
       delete el.dataset.villSpela;
@@ -139,10 +151,52 @@ function init(sektion: HTMLElement): void {
     ljud.setAttribute("aria-label", pa ? "Stäng av ljudet" : "Slå på ljudet");
   }
 
+  /** Egen spelare för filen: laddas utan ljud och står still tills någon trycker. */
+  function skapaVideo(el: HTMLElement, ruta: HTMLElement): void {
+    const v = document.createElement("video");
+    v.muted = true;
+    v.playsInline = true;
+    v.preload = "auto";
+    v.disablePictureInPicture = true;
+    v.setAttribute("playsinline", "");
+    v.setAttribute("muted", "");
+    v.tabIndex = -1;
+    v.src = el.dataset.fil!;
+    v.addEventListener("loadedmetadata", () => {
+      if (!el.dataset.villSpela) v.currentTime = START_S;
+    }, { once: true });
+    v.addEventListener("canplay", () => { el.dataset.redo = "1"; });
+    v.addEventListener("playing", () => {
+      if (kvar[0] !== el || !el.dataset.villSpela || el.dataset.startad) return;
+      // Bilden visas när den faktiskt rullar; ingen YouTube-text att vänta ut.
+      visa(el, 120);
+    });
+    v.addEventListener("ended", () => {
+      if (kvar[0] !== el) return;
+      stoppaTrailer();
+      forladda();
+    });
+    v.addEventListener("error", () => {
+      // Filen gick inte (borttagen eller trasig): YouTube i stället.
+      if (!v.isConnected) return;
+      const ville = Boolean(el.dataset.villSpela);
+      delete el.dataset.fil;
+      delete el.dataset.redo;
+      v.remove();
+      skapaSpelare(el);
+      if (ville) startaTrailer(el);
+    });
+    ruta.replaceChildren(v);
+  }
+
   function skapaSpelare(el: HTMLElement): void {
     const nyckel = el.dataset.trailer;
     const ruta = el.querySelector<HTMLElement>("[data-ruta]");
     if (!nyckel || !ruta) return;
+    if (el.dataset.fil) {
+      skapaVideo(el, ruta);
+      return;
+    }
     const q = new URLSearchParams({
       autoplay: "1", mute: "1", controls: "0", playsinline: "1",
       rel: "0", iv_load_policy: "3", disablekb: "1", fs: "0", modestbranding: "1",
@@ -162,7 +216,7 @@ function init(sektion: HTMLElement): void {
   /** Startar spelaren för översta kortet, dold och utan ljud. */
   function forladda(): void {
     const el = kvar[0];
-    if (!el || !oppen || spelar || document.hidden || el.querySelector("[data-ruta] iframe")) return;
+    if (!el || !oppen || spelar || document.hidden || el.querySelector("[data-ruta] iframe, [data-ruta] video")) return;
     skapaSpelare(el);
   }
 
@@ -170,7 +224,7 @@ function init(sektion: HTMLElement): void {
     clearTimeout(geUpp);
     el.dataset.startad = "1";
     geUpp = window.setTimeout(() => {
-      if (kvar[0] !== el || !el.querySelector("[data-ruta] iframe")) return;
+      if (kvar[0] !== el || !el.querySelector("[data-ruta] iframe, [data-ruta] video")) return;
       laddar(el, false);
       el.classList.add("spelar");
     }, efter);
@@ -185,6 +239,19 @@ function init(sektion: HTMLElement): void {
     el.dataset.villSpela = "1";
     laddar(el, true);
     satt_ljud(el.querySelector<HTMLButtonElement>("[data-ljud]")!, true);
+    if (el.dataset.fil) {
+      // Egen fil: spela med ljud inom trycket (iOS tillåter ljud bara då).
+      if (!video(el)) skapaSpelare(el);
+      const v = video(el)!;
+      if (v.readyState >= 1 && v.currentTime < START_S) v.currentTime = START_S;
+      v.muted = false;
+      v.play().catch(() => {
+        // Vägrat (till exempel strömsparläge): försök utan ljud hellre än inget.
+        v.muted = true;
+        satt_ljud(el.querySelector<HTMLButtonElement>("[data-ljud]")!, false);
+        v.play().catch(() => { /* GE_UPP_MS städar */ });
+      });
+    }
     const iframe = el.querySelector<HTMLIFrameElement>("[data-ruta] iframe");
     const borjade = varmStart.get(el);
     if (iframe && el.dataset.redo && borjade !== undefined && senaste.get(el) === 1) {
@@ -194,7 +261,7 @@ function init(sektion: HTMLElement): void {
     } else if (iframe && el.dataset.redo) {
       skicka(iframe, "playVideo");
       skicka(iframe, "unMute");
-    } else if (!iframe) {
+    } else if (!iframe && !el.dataset.fil) {
       skapaSpelare(el);
     }
     if (!el.dataset.startad) {
@@ -445,6 +512,8 @@ function init(sektion: HTMLElement): void {
     if (ljud) {
       e.preventDefault();
       const pa = ljud.getAttribute("aria-pressed") !== "true";
+      const v = video(el);
+      if (v) v.muted = !pa;
       el.querySelector("iframe")?.contentWindow?.postMessage(JSON.stringify({ event: "command", func: pa ? "unMute" : "mute", args: [] }), "*");
       satt_ljud(ljud, pa);
     }

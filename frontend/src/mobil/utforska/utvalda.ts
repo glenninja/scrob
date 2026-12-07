@@ -3,6 +3,8 @@
 // YouTube-spelaren tar flera sekunder att ladda på telefonen. Den laddas därför dold nästan
 // direkt när kortet stannat, och tonar fram när den spelar, men tidigast VISA_MS efter att
 // kortet stannat (så att ett snabbt svep inte blinkar till en trailer).
+// Finns trailern som fil på servern (data-fil) spelas den i en egen <video>, utan YouTubes
+// knappar och titel; går den inte att spela tas YouTube i stället.
 const VANTA_MS = 300;
 const VISA_MS = 2500;
 const GE_UPP_MS = 9000; // spelar den inte inom så här lång tid (till exempel strömsparläge) tas den bort
@@ -31,8 +33,19 @@ function initProv(sektion: HTMLElement): void {
       const v = k.querySelector<HTMLElement>("[data-video]");
       if (v?.firstChild) {
         v.classList.remove("spelar");
-        const iframe = v.firstElementChild;
-        setTimeout(() => iframe?.remove(), 500);
+        const ruta = v.firstElementChild;
+        const film = ruta?.querySelector("video");
+        if (film) {
+          film.pause();
+          film.dataset.stoppad = "1";
+        }
+        setTimeout(() => {
+          ruta?.remove();
+          if (film) {
+            film.removeAttribute("src");
+            film.load(); // släpper filen
+          }
+        }, 500);
       }
       const ljud = k.querySelector<HTMLButtonElement>("[data-ljud]");
       if (ljud) {
@@ -47,6 +60,10 @@ function initProv(sektion: HTMLElement): void {
     const v = k.querySelector<HTMLElement>("[data-video]");
     if (!nyckel || !v || rorelseAv() || !synlig || document.hidden || bio.open || fordigOppen) return;
     document.dispatchEvent(new CustomEvent("mobil:trailer", { detail: { kalla: "utvalt" } }));
+    if (k.dataset.fil) {
+      startaFil(k, v);
+      return;
+    }
     const q = new URLSearchParams({
       // Ingen loop/playlist: då visar YouTubes mobilspelare knappar för föregående och nästa.
       autoplay: "1", mute: "1", controls: "0", playsinline: "1",
@@ -66,6 +83,48 @@ function initProv(sektion: HTMLElement): void {
     const ruta = document.createElement("div");
     ruta.className = "trailer-ruta";
     ruta.append(iframe);
+    delete v.dataset.startad;
+    v.replaceChildren(ruta);
+    geUpp = window.setTimeout(() => {
+      if (!v.classList.contains("spelar")) stoppaTrailer();
+    }, GE_UPP_MS);
+  }
+
+  /** Trailern som egen fil: ljudlös, tonar fram när den spelar och tidigast VISA_MS efter stoppet. */
+  function startaFil(k: HTMLElement, v: HTMLElement): void {
+    const film = document.createElement("video");
+    film.muted = true;
+    film.playsInline = true;
+    film.autoplay = true;
+    film.preload = "auto";
+    film.disablePictureInPicture = true;
+    film.setAttribute("playsinline", "");
+    film.setAttribute("muted", "");
+    film.tabIndex = -1;
+    film.src = `${k.dataset.fil}#t=4`;
+    film.addEventListener("playing", () => {
+      if (v.dataset.startad || film.dataset.stoppad) return;
+      v.dataset.startad = "1";
+      clearTimeout(geUpp);
+      visas = window.setTimeout(() => {
+        if (!film.isConnected || film.dataset.stoppad) return;
+        v.classList.add("spelar");
+        k.querySelector<HTMLElement>("[data-ljud]")!.hidden = false;
+      }, Math.max(0, stannade + VISA_MS - performance.now()));
+    });
+    film.addEventListener("ended", () => {
+      if (!film.dataset.stoppad) stoppaTrailer();
+    });
+    film.addEventListener("error", () => {
+      if (film.dataset.stoppad || !film.isConnected) return;
+      // Filen gick inte: YouTube i stället.
+      delete k.dataset.fil;
+      stoppaTrailer();
+      startaTrailer(k);
+    });
+    const ruta = document.createElement("div");
+    ruta.className = "trailer-ruta";
+    ruta.append(film);
     delete v.dataset.startad;
     v.replaceChildren(ruta);
     geUpp = window.setTimeout(() => {
@@ -171,6 +230,29 @@ function initProv(sektion: HTMLElement): void {
     if (!nyckel) return;
     stoppaTrailer();
     clearTimeout(stilla);
+    bio.querySelector("[data-bio-namn]")!.textContent = k.querySelector("h2")?.textContent?.trim() || k.querySelector<HTMLImageElement>(".logo")?.alt || "";
+    if (k.dataset.fil) {
+      // Safaris egna knappar (inte YouTubes); helskärm går via dem.
+      const film = document.createElement("video");
+      film.src = k.dataset.fil;
+      film.controls = true;
+      film.playsInline = true;
+      film.setAttribute("playsinline", "");
+      film.muted = !medLjud;
+      film.addEventListener("error", () => {
+        if (!film.isConnected) return;
+        delete k.dataset.fil;
+        bio.close();
+      });
+      film.addEventListener("ended", () => bio.close());
+      bio.querySelector("[data-bio-ruta]")!.replaceChildren(film);
+      bio.showModal();
+      film.play().catch(() => {
+        film.muted = true;
+        film.play().catch(() => { /* knapparna finns */ });
+      });
+      return;
+    }
     const q = new URLSearchParams({
       autoplay: "1", mute: medLjud ? "0" : "1", controls: "1", playsinline: "1", rel: "0",
       modestbranding: "1", iv_load_policy: "3", enablejsapi: "1", origin: location.origin,
@@ -181,10 +263,10 @@ function initProv(sektion: HTMLElement): void {
     iframe.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
     iframe.allowFullscreen = true;
     bio.querySelector("[data-bio-ruta]")!.replaceChildren(iframe);
-    bio.querySelector("[data-bio-namn]")!.textContent = k.querySelector("h2")?.textContent?.trim() || k.querySelector<HTMLImageElement>(".logo")?.alt || "";
     bio.showModal();
   }
   bio.addEventListener("close", () => {
+    bio.querySelector<HTMLVideoElement>("[data-bio-ruta] video")?.pause();
     bio.querySelector("[data-bio-ruta]")!.replaceChildren();
     planera();
   }, { signal });
@@ -216,6 +298,8 @@ function initProv(sektion: HTMLElement): void {
     e.stopPropagation();
     const iframe = ljud.closest(".kort")?.querySelector("iframe");
     const pa = ljud.getAttribute("aria-pressed") !== "true";
+    const film = ljud.closest(".kort")?.querySelector<HTMLVideoElement>("[data-video] video");
+    if (film) film.muted = !pa;
     iframe?.contentWindow?.postMessage(JSON.stringify({ event: "command", func: pa ? "unMute" : "mute", args: [] }), "*");
     satt(ljud, pa);
   }, true);
