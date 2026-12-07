@@ -50,6 +50,7 @@ function init(sektion: HTMLElement): void {
   const valKnappar = [...hog.querySelectorAll<HTMLButtonElement>("[data-handling]")];
   const totalt = Number(sektion.dataset.totalt) || 0;
   const svep = sektion.dataset.styrning !== "knappar";
+  const test = Boolean(sektion.dataset.test); // testläget lär inte högen något
   const kvar: HTMLElement[] = [...ytan.querySelectorAll<HTMLElement>("[data-kort]")];
   const logg: { el: HTMLElement; handling: Handling }[] = [];
   let upptagen = false;
@@ -323,6 +324,21 @@ function init(sektion: HTMLElement): void {
   }, { signal });
 
   // ── Handlingarna ───────────────────────────────────────────────────────────
+  // Fas 3: varje svep sparas som en signal som formar nästa hög. Misslyckas det märks inget.
+  const SIGNAL: Record<Handling, string> = { hoger: "att_se", upp: "begar", vanster: "nej" };
+  function skickaSignal(el: HTMLElement, h: Handling): void {
+    if (test) return;
+    const genrer = (el.dataset.genrer ?? "").split(",").filter(Boolean).map(Number);
+    void anrop("/api/proxy/mobil/fordig/signal", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ typ: el.dataset.typ, tmdb_id: Number(el.dataset.tmdb), handling: SIGNAL[h], titel: el.dataset.namn ?? "", genrer }),
+    }).catch(() => { /* inget */ });
+  }
+  function glomSignal(el: HTMLElement): void {
+    if (test) return;
+    void anrop(`/api/proxy/mobil/fordig/signal?typ=${el.dataset.typ}&tmdb_id=${el.dataset.tmdb}`, { method: "DELETE" }).catch(() => { /* inget */ });
+  }
+
   async function utfor(h: Handling): Promise<void> {
     const el = kvar[0];
     if (!el || upptagen) return;
@@ -357,6 +373,7 @@ function init(sektion: HTMLElement): void {
         }
         await fard;
       }
+      skickaSignal(el, h);
       kvar.shift();
       el.hidden = true;
       el.classList.remove("spelar");
@@ -401,6 +418,7 @@ function init(sektion: HTMLElement): void {
         return;
       }
       logg.pop();
+      glomSignal(el);
       stoppaTrailer();
       kvar.unshift(el);
       // Kortet kommer tillbaka från det håll det försvann åt.

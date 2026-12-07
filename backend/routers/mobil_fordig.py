@@ -8,7 +8,8 @@ nyckelord, översatta med en egen ordlista. Ord som saknas i listan visas inte.
 from __future__ import annotations
 
 import asyncio
-from datetime import date, timedelta
+import math
+from datetime import date, datetime, timedelta, timezone
 
 from core import tmdb
 
@@ -326,3 +327,96 @@ def nasta_byte(takt: str, d: date) -> str:
 def val_nyckel(val: dict) -> str:
     """Ändras inställningarna görs listan om."""
     return "|".join([",".join(val["gillar"]), ",".join(val["undvik"]), str(val["fran_ar"] or ""), val["typ"]])
+
+
+# ── Fas 3: svepen lär högen min smak ─────────────────────────────────────────
+#
+# Varje svep i högen sparas som en signal (mobil.fordig_signaler): Begär väger mest, Att se
+# lite, Nej tack drar ner. Signalerna ger en smak per genre som avtar med tiden (halveras på
+# HALVERING_DAGAR), och titlarna jag begärt eller lagt i Att se blir egna frön till förslag.
+# Nyare titlar får ett försprång, men en riktigt bra matchning kan gå före ändå.
+
+SIGNAL_VIKT = {"begar": 2.0, "att_se": 1.0, "nej": -1.0}
+HALVERING_DAGAR = 30
+MAX_SIGNALER = 300
+MAX_SIGNALFROER = 3
+GILLAD_BONUS = 2.0
+SMAK_TAK = 2.0          # en genres smak hålls inom ±SMAK_TAK, hur många svep det än blir
+
+
+def _tid(s: dict) -> datetime | None:
+    try:
+        t = datetime.fromisoformat(str(s.get("tid")))
+    except (TypeError, ValueError):
+        return None
+    return t if t.tzinfo else t.replace(tzinfo=timezone.utc)
+
+
+def signal_vikt(s: dict, nu: datetime) -> float:
+    bas = SIGNAL_VIKT.get(s.get("handling"), 0.0)
+    t = _tid(s)
+    if not bas or t is None:
+        return 0.0
+    dagar = max(0.0, (nu - t).total_seconds() / 86400)
+    return bas * 0.5 ** (dagar / HALVERING_DAGAR)
+
+
+def genre_smak(signaler: list[dict], nu: datetime) -> dict[int, float]:
+    """Smak per genre: summan av svepens vikt, mjukt begränsad till ±SMAK_TAK."""
+    summa: dict[int, float] = {}
+    for s in signaler or []:
+        v = signal_vikt(s, nu)
+        if not v:
+            continue
+        for g in s.get("genrer") or []:
+            summa[g] = summa.get(g, 0.0) + v
+    return {g: SMAK_TAK * math.tanh(v / SMAK_TAK) for g, v in summa.items()}
+
+
+def nyhet(ar: int | None, i_ar: int) -> float:
+    """Försprång för nyare titlar: i år och i fjol mest, sedan avtagande."""
+    if not ar:
+        return 0.0
+    if ar >= i_ar - 1:
+        return 1.5
+    if ar >= i_ar - 4:
+        return 0.75
+    if ar >= i_ar - 10:
+        return 0.25
+    return 0.0
+
+
+def poang(k: dict, smak: dict[int, float], val: dict, i_ar: int) -> float:
+    g = [x for x in (k.get("genrer") or []) if isinstance(x, int)]
+    smak_del = sum(smak.get(x, 0.0) for x in g) / math.sqrt(len(g)) if g else 0.0
+    gillad = GILLAD_BONUS if set(g) & _genre_ids(val.get("gillar") or []) else 0.0
+    return gillad + smak_del + nyhet(k.get("ar"), i_ar)
+
+
+def sortera_efter_smak(kort: list[dict], signaler: list[dict], val: dict, nu: datetime) -> list[dict]:
+    """Bäst först. Lika poäng behåller ordningen (som blandar fröna rättvist)."""
+    smak = genre_smak(signaler, nu)
+    return sorted(kort, key=lambda k: -poang(k, smak, val, nu.year))
+
+
+def lagg_till_signal(signaler: list[dict], ny: dict) -> list[dict]:
+    """Ett svep per titel (det senaste gäller), högst MAX_SIGNALER."""
+    ut = [s for s in signaler or [] if s.get("nyckel") != ny["nyckel"]]
+    ut.append(ny)
+    return ut[-MAX_SIGNALER:]
+
+
+def signal_froer(signaler: list[dict], antal: int = MAX_SIGNALFROER) -> list[dict]:
+    """De senaste titlarna jag begärt eller lagt i Att se, som frön till nya förslag."""
+    ut: list[dict] = []
+    sedda: set[str] = set()
+    for s in reversed(signaler or []):
+        if s.get("handling") not in ("begar", "att_se") or s.get("nyckel") in sedda:
+            continue
+        if s.get("typ") not in ("film", "serie") or not isinstance(s.get("tmdb_id"), int):
+            continue
+        sedda.add(s["nyckel"])
+        ut.append(s)
+        if len(ut) >= antal:
+            break
+    return ut
