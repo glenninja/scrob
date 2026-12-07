@@ -6,8 +6,8 @@ import type { Kort } from "../api";
 import { bild, titelLank } from "../api";
 import Kallor from "../Kallor.astro";
 
-interface Props { kort: Kort[]; harFroer: boolean; totalt: number; nasta?: string }
-const { kort, harFroer, totalt, nasta = "på måndag" } = Astro.props;
+interface Props { kort: Kort[]; harFroer: boolean; totalt: number; nasta?: string; test?: boolean }
+const { kort, harFroer, totalt, nasta = "på måndag", test = false } = Astro.props;
 const nyHog = `Ny hög ${nasta}.`;
 
 const lista = (delar: string[]) =>
@@ -35,7 +35,7 @@ const meta = (k: Kort) =>
         </span>
         <span class="ingang-text">
           <span class="ingang-rubrik serif" data-ingang-rubrik>{kort.length === 1 ? "1 nytt förslag" : `${kort.length} nya förslag`}</span>
-          <span class="ingang-under">{liknar.length ? `Liknar ${lista(liknar)}. ` : ""}{nyHog}</span>
+          <span class="ingang-under">{test ? "Testläge med slumpade förslag. " : liknar.length ? `Liknar ${lista(liknar)}. ` : ""}{nyHog}</span>
           <span class="ingang-knapp">Börja svepa</span>
         </span>
       </button>

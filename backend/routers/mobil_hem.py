@@ -880,6 +880,8 @@ class InstallningarIn(BaseModel):
     kallor: Optional[list[str]] = None
     # För dig och Utvalt (mobil_fordig.rensa_val): genrer, år, typ och hur ofta listorna byts.
     fordig: Optional[dict] = None
+    # Testläge för högen: 15 slumpade förslag vid varje besök.
+    fordig_test: Optional[bool] = None
 
 
 def rensa_kallor(v) -> list[str]:
@@ -896,6 +898,7 @@ def _installningar_ut(mobil: dict) -> dict:
         "tema": tema if tema in TEMAN else "biograf",
         "kallor": rensa_kallor(mobil.get("kallor")),
         "fordig": rensa_val(mobil.get("fordig_val")),
+        "fordig_test": bool(mobil.get("fordig_test")),
         "genrer": [{"id": g, "namn": namn} for g, (namn, _) in GENRE_VAL.items()],
     }
 
@@ -928,6 +931,8 @@ async def spara_installningar(
     if body.fordig is not None:
         from routers.mobil_fordig import rensa_val
         mobil["fordig_val"] = rensa_val({**rensa_val(mobil.get("fordig_val")), **body.fordig})
+    if body.fordig_test is not None:
+        mobil["fordig_test"] = body.fordig_test
     prefs["mobil"] = mobil
     settings.preferences = prefs
     flag_modified(settings, "preferences")
