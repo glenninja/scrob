@@ -35,7 +35,7 @@ try {
     <>
       <Utvalda kort={data.utvalda} />
       <Filter />
-      <ForDig kort={data.for_dig} harFroer={data.har_froer} />
+      <ForDig kort={data.for_dig} harFroer={data.har_froer} totalt={data.hog_totalt ?? data.for_dig.length} />
       <Rail rubrik="Populära filmer" id="pop-filmer" kort={data.filmer} />
       <Rail rubrik="Populära serier" id="pop-serier" kort={data.serier} />
       <Rail rubrik="Snart på bio" id="snart-bio" kort={data.snart_bio ?? []} under={premiar} />
@@ -52,6 +52,7 @@ try {
 <script>
   import "../../mobil/utforska/filter";
   import "../../mobil/utforska/utvalda";
+  import "../../mobil/utforska/fordig";
   import "../../mobil/utforska/sokrad";
 </script>
 

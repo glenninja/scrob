@@ -19,6 +19,7 @@ function initProv(sektion: HTMLElement): void {
   let visas = 0;
   let stannade = 0; // när kortet stannade (performance.now)
   let synlig = true;
+  let fordigOppen = false; // högen i För dig är öppen: den har trailern (fordig.ts)
   const slut = new AbortController();
   const signal = slut.signal;
 
@@ -44,7 +45,8 @@ function initProv(sektion: HTMLElement): void {
   function startaTrailer(k: HTMLElement): void {
     const nyckel = k.dataset.trailer;
     const v = k.querySelector<HTMLElement>("[data-video]");
-    if (!nyckel || !v || rorelseAv() || !synlig || document.hidden || bio.open) return;
+    if (!nyckel || !v || rorelseAv() || !synlig || document.hidden || bio.open || fordigOppen) return;
+    document.dispatchEvent(new CustomEvent("mobil:trailer", { detail: { kalla: "utvalt" } }));
     const q = new URLSearchParams({
       // Ingen loop/playlist: då visar YouTubes mobilspelare knappar för föregående och nästa.
       autoplay: "1", mute: "1", controls: "0", playsinline: "1",
@@ -217,6 +219,15 @@ function initProv(sektion: HTMLElement): void {
     iframe?.contentWindow?.postMessage(JSON.stringify({ event: "command", func: pa ? "unMute" : "mute", args: [] }), "*");
     satt(ljud, pa);
   }, true);
+
+  // Bara en trailer åt gången: högen i För dig tar över när den öppnas.
+  document.addEventListener("mobil:fordig", (e) => {
+    fordigOppen = Boolean((e as CustomEvent).detail?.aktiv);
+    if (fordigOppen) stoppaTrailer(); else planera();
+  }, { signal });
+  document.addEventListener("mobil:trailer", (e) => {
+    if ((e as CustomEvent).detail?.kalla !== "utvalt") stoppaTrailer();
+  }, { signal });
 
   // Ingen trailer när kortet är utanför skärmen eller appen ligger i bakgrunden.
   const iakttagare = new IntersectionObserver(([post]) => {

@@ -1,0 +1,231 @@
+"""Scrob Mobil – För dig som en hög att svepa igenom (U2).
+
+Veckans hög sparas i user_settings.preferences["mobil"]["fordig"] så att den är densamma
+hela veckan. Varje kort får fakta och teman från TMDB (ingen AI): förlaga, del i en serie,
+originalspråk, längd eller antal säsonger, svenska genrer och upp till tre teman ur TMDB:s
+nyckelord, översatta med en egen ordlista. Ord som saknas i listan visas inte.
+"""
+from __future__ import annotations
+
+import asyncio
+from datetime import date
+
+from core import tmdb
+
+# TMDB:s genre-id för filmer och serier, på svenska.
+GENRER_SV: dict[int, str] = {
+    28: "Action", 12: "Äventyr", 16: "Animerat", 35: "Komedi", 80: "Kriminal", 99: "Dokumentär",
+    18: "Drama", 10751: "Familj", 14: "Fantasy", 36: "Historia", 27: "Skräck", 10402: "Musik",
+    9648: "Mysterium", 10749: "Romantik", 878: "Sci-fi", 10770: "Tv-film", 53: "Thriller",
+    10752: "Krig", 37: "Western", 10759: "Action och äventyr", 10762: "Barn", 10763: "Nyheter",
+    10764: "Reality", 10765: "Sci-fi och fantasy", 10766: "Såpa", 10767: "Pratprogram",
+    10768: "Krig och politik",
+}
+
+# Originalspråk som är värda att nämna (allt utom engelska).
+SPRAK_SV: dict[str, str] = {
+    "ko": "koreanska", "ja": "japanska", "fr": "franska", "es": "spanska", "de": "tyska",
+    "it": "italienska", "sv": "svenska", "da": "danska", "no": "norska", "nb": "norska",
+    "fi": "finska", "is": "isländska", "zh": "kinesiska", "cn": "kantonesiska", "hi": "hindi",
+    "pt": "portugisiska", "ru": "ryska", "tr": "turkiska", "pl": "polska", "nl": "nederländska",
+    "th": "thailändska", "ar": "arabiska", "he": "hebreiska", "fa": "persiska", "id": "indonesiska",
+    "uk": "ukrainska", "cs": "tjeckiska", "hu": "ungerska", "el": "grekiska", "ro": "rumänska",
+    "ta": "tamil", "te": "telugu", "ml": "malayalam", "tl": "tagalog", "vi": "vietnamesiska",
+}
+
+# Förlagor ur nyckelorden. "roman" och liknande får författarens namn när det finns.
+FORLAGOR: dict[str, str] = {
+    "based on novel or book": "roman",
+    "based on young adult novel": "ungdomsroman",
+    "based on short story": "novell",
+    "based on comic": "tecknad serie",
+    "based on graphic novel": "grafisk roman",
+    "based on manga": "manga",
+    "based on video game": "dataspel",
+    "based on play or musical": "pjäs",
+    "based on memoir or autobiography": "självbiografi",
+    "based on children's book": "barnbok",
+    "based on fairy tale": "saga",
+}
+SANN_HISTORIA = "based on true story"
+MED_FORFATTARE = ("roman", "ungdomsroman", "novell", "barnbok")
+FORFATTARJOBB = ("Novel", "Book", "Author", "Original Story", "Short Story")
+
+# TMDB-nyckelord → svenskt tema. Bara ord som säger något om stämning, ämne eller miljö.
+TEMAN_SV: dict[str, str] = {
+    "dystopia": "dystopi", "time travel": "tidsresor", "time loop": "tidsloop", "superhero": "superhjältar",
+    "revenge": "hämnd", "murder": "mord", "serial killer": "seriemördare", "friendship": "vänskap",
+    "coming of age": "uppväxt", "post-apocalyptic future": "postapokalyps", "artificial intelligence (a.i.)": "AI",
+    "robot": "robotar", "cyberpunk": "cyberpunk", "virtual reality": "virtuell verklighet",
+    "space": "rymden", "outer space": "rymden", "space travel": "rymdresor", "alien": "utomjordingar",
+    "alien invasion": "invasion från rymden", "parallel world": "parallella världar", "multiverse": "multiversum",
+    "heist": "kupp", "biography": "biografi", "world war ii": "andra världskriget",
+    "world war i": "första världskriget", "small town": "småstad", "family": "familj",
+    "dysfunctional family": "trasig familj", "father son relationship": "far och son",
+    "father daughter relationship": "far och dotter", "mother daughter relationship": "mor och dotter",
+    "mother son relationship": "mor och son", "brother brother relationship": "bröder",
+    "sister sister relationship": "systrar", "marriage": "äktenskap", "divorce": "skilsmässa",
+    "grief": "sorg", "loss of loved one": "sorg", "police": "polis", "detective": "detektiv",
+    "investigation": "utredning", "corruption": "korruption", "politics": "politik",
+    "conspiracy": "konspiration", "espionage": "spioneri", "spy": "spioner", "mafia": "maffian",
+    "gangster": "gangsters", "drug cartel": "knarkkartell", "drug dealer": "knarklangare",
+    "prison": "fängelse", "escape": "flykt", "survival": "överlevnad", "zombie": "zombier",
+    "vampire": "vampyrer", "werewolf": "varulvar", "witch": "häxor", "magic": "magi", "dragon": "drakar",
+    "monster": "monster", "ghost": "spöken", "haunted house": "spökhus", "demon": "demoner",
+    "possession": "besatthet", "supernatural": "övernaturligt", "mars": "Mars", "desert": "öken",
+    "desert planet": "ökenplanet", "island": "ö", "ocean": "havet", "jungle": "djungel",
+    "new york city": "New York", "london, england": "London", "paris, france": "Paris",
+    "los angeles, california": "Los Angeles", "tokyo, japan": "Tokyo", "1920s": "1920-tal",
+    "1930s": "1930-tal", "1940s": "1940-tal", "1950s": "1950-tal", "1960s": "1960-tal",
+    "1970s": "1970-tal", "1980s": "1980-tal", "1990s": "1990-tal", "19th century": "1800-tal",
+    "medieval": "medeltid", "ancient rome": "antikens Rom", "ancient greece": "antikens Grekland",
+    "samurai": "samurajer", "feudal japan": "feodala Japan", "cowboy": "cowboys", "road trip": "bilresa",
+    "car race": "bilrace", "sports": "sport", "boxing": "boxning", "football (soccer)": "fotboll",
+    "basketball": "basket", "music": "musik", "musician": "musiker", "blues": "blues", "jazz": "jazz",
+    "hip-hop": "hiphop", "dance": "dans", "cooking": "matlagning", "chef": "kockar",
+    "restaurant": "restaurang", "workplace": "arbetsplats", "office": "kontor", "corporation": "storföretag",
+    "satire": "satir", "dark comedy": "svart komedi", "mockumentary": "mockumentär", "parody": "parodi",
+    "lgbt": "hbtq", "gay theme": "hbtq", "immigration": "invandring", "racism": "rasism", "slavery": "slaveri",
+    "civil war": "inbördeskrig", "war": "krig", "soldier": "soldater", "military": "militär",
+    "terrorism": "terrorism", "hostage": "gisslan", "kidnapping": "kidnappning", "assassin": "lönnmördare",
+    "hitman": "torpeder", "martial arts": "kampsport", "kung fu": "kung fu", "pirate": "pirater",
+    "treasure hunt": "skattjakt", "expedition": "expedition", "mountain": "berg", "nature": "natur",
+    "dog": "hundar", "shark": "hajar", "dinosaur": "dinosaurier", "natural disaster": "naturkatastrof",
+    "pandemic": "pandemi", "cult": "sekt", "religion": "religion", "mental illness": "psykisk ohälsa",
+    "memory": "minnen", "amnesia": "minnesförlust", "identity": "identitet", "twist ending": "twist i slutet",
+    "nonlinear timeline": "icke-linjärt berättat", "found footage": "found footage", "anthology": "antologi",
+    "teenager": "tonåringar", "childhood": "barndom", "university": "universitet", "journalism": "journalistik",
+    "lawyer": "advokater", "courtroom": "rättegång", "hospital": "sjukhus", "doctor": "läkare",
+    "king": "kungar", "queen": "drottningar", "royalty": "kungligheter", "betrayal": "svek",
+    "rivalry": "rivalitet", "competition": "tävling", "video game": "tv-spel", "gambling": "spel om pengar",
+    "class differences": "klasskillnader", "power struggle": "maktkamp", "prophecy": "profetia",
+    "rebellion": "uppror", "empire": "imperium", "chosen one": "den utvalde", "afterlife": "livet efter döden",
+    "loneliness": "ensamhet", "first love": "första kärleken", "love triangle": "triangeldrama",
+    "missing person": "försvunnen person", "small business": "småföretag", "wedding": "bröllop",
+    "christmas": "jul", "holiday": "semester", "summer": "sommar", "winter": "vinter", "snow": "snö",
+}
+
+MAX_TEMAN = 3
+MAX_FAKTA = 2
+
+
+def vecka_for(d: date) -> str:
+    """ISO-vecka, till exempel "2026-W50". Högen byts när veckan byts."""
+    ar, v, _ = d.isocalendar()
+    return f"{ar}-W{v:02d}"
+
+
+def genitiv(namn: str) -> str:
+    """Svensk genitiv: "Frank Herbert" → "Frank Herberts", "Charles Dickens" → "Charles Dickens"."""
+    return namn if namn[-1:].lower() in ("s", "x", "z") else f"{namn}s"
+
+
+def _nyckelord(detaljer: dict) -> list[str]:
+    k = detaljer.get("keywords") or {}
+    # Filmer har "keywords", serier har "results".
+    return [str(x.get("name") or "").strip().lower() for x in (k.get("keywords") or k.get("results") or [])]
+
+
+def _forfattare(detaljer: dict) -> str | None:
+    for c in ((detaljer.get("credits") or {}).get("crew") or []):
+        if c.get("job") in FORFATTARJOBB and c.get("name"):
+            return c["name"]
+    return None
+
+
+def fakta(detaljer: dict, typ: str, delar: list[dict] | None = None) -> list[str]:
+    """Upp till två korta fakta: förlaga, del i en serie, originalspråk."""
+    ut: list[str] = []
+    ord_ = _nyckelord(detaljer)
+    forlaga = next((FORLAGOR[o] for o in ord_ if o in FORLAGOR), None)
+    if forlaga:
+        av = _forfattare(detaljer) if forlaga in MED_FORFATTARE else None
+        ut.append(f"Bygger på {genitiv(av)} {forlaga}" if av else f"Bygger på {'ett' if forlaga == 'dataspel' else 'en'} {forlaga}")
+    elif SANN_HISTORIA in ord_:
+        ut.append("Bygger på en sann historia")
+
+    if typ == "film" and delar and len(delar) > 1:
+        ordning = sorted(delar, key=lambda p: (p.get("release_date") or "9999", p.get("id") or 0))
+        nr = next((i for i, p in enumerate(ordning, 1) if p.get("id") == detaljer.get("id")), None)
+        if nr:
+            ut.append(f"Del {nr} av {len(ordning)}")
+
+    sprak = SPRAK_SV.get(str(detaljer.get("original_language") or ""))
+    if sprak and len(ut) < MAX_FAKTA:
+        ut.append(f"På {sprak}")
+    return ut[:MAX_FAKTA]
+
+
+def teman(detaljer: dict) -> list[str]:
+    """Upp till tre teman ur nyckelorden, på svenska och utan dubbletter."""
+    ut: list[str] = []
+    for o in _nyckelord(detaljer):
+        t = TEMAN_SV.get(o)
+        if t and t not in ut:
+            ut.append(t)
+        if len(ut) >= MAX_TEMAN:
+            break
+    return ut
+
+
+def omfang(detaljer: dict, typ: str) -> str | None:
+    """Längd för filmer ("2 h 46 min"), antal säsonger för serier."""
+    if typ == "film":
+        m = detaljer.get("runtime") or 0
+        if not m:
+            return None
+        return f"{m // 60} h {m % 60} min" if m >= 60 else f"{m} min"
+    n = detaljer.get("number_of_seasons") or 0
+    if not n:
+        return None
+    return f"{n} säsong" if n == 1 else f"{n} säsonger"
+
+
+def genrer_text(ids: list[int], max_antal: int = 2) -> list[str]:
+    return [GENRER_SV[g] for g in ids if g in GENRER_SV][:max_antal]
+
+
+async def berika_hog(api_key: str | None, lang: str | None, kort: list[dict]) -> None:
+    """Lägger till omfang, genrer_text, fakta, teman och trailer på korten (en gång per vecka)."""
+    kod = (lang or "").split("-")[0].lower() or None
+    videosprak = ",".join(dict.fromkeys(x for x in (kod, "en", "null") if x))
+    samlingar: dict[int, list[dict]] = {}
+
+    async def samling(sid: int) -> list[dict]:
+        if sid not in samlingar:
+            try:
+                d = await tmdb._get(f"{tmdb.TMDB_BASE}/collection/{sid}", headers=tmdb.get_headers(api_key))
+                samlingar[sid] = (d or {}).get("parts") or []
+            except Exception:
+                samlingar[sid] = []
+        return samlingar[sid]
+
+    async def en(k: dict) -> None:
+        kind = "movie" if k["typ"] == "film" else "tv"
+        params = {"append_to_response": "keywords,credits,videos", "include_video_language": videosprak}
+        if lang:
+            params["language"] = lang
+        try:
+            d = await tmdb._get(f"{tmdb.TMDB_BASE}/{kind}/{k['tmdb_id']}", headers=tmdb.get_headers(api_key), params=params) or {}
+        except Exception:
+            d = {}
+        delar = None
+        if k["typ"] == "film" and (d.get("belongs_to_collection") or {}).get("id"):
+            delar = await samling(d["belongs_to_collection"]["id"])
+        videor = (d.get("videos") or {}).get("results") or []
+        trailer = (tmdb.pick_trailer(videor, lang) if lang else None) or tmdb.pick_trailer(videor)
+        ids = [g.get("id") for g in (d.get("genres") or []) if isinstance(g.get("id"), int)] or k.get("genrer") or []
+        k.update({
+            "omfang": omfang(d, k["typ"]),
+            "genrer_text": genrer_text(ids),
+            "fakta": fakta(d, k["typ"], delar),
+            "teman": teman(d),
+            "trailer": trailer["key"] if trailer else None,
+        })
+
+    await asyncio.gather(*(en(k) for k in kort))
+
+
+def ska_doljas(k: dict) -> bool:
+    """Ur högen: det som redan finns, är begärt, laddas ner, ligger i Att se eller är sett."""
+    return k.get("status") in ("jellyfin", "begard", "hamtas") or bool(k.get("att_se")) or bool(k.get("sett"))

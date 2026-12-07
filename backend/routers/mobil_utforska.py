@@ -39,12 +39,13 @@ from models.media import Media
 from models.ratings import Rating
 from models.show import Show
 from models.users import User
+from routers import mobil_fordig
 
 router = APIRouter()
 
 CACHE_SEK = 15 * 60
 MAX_FROER = 6          # högst så många av mina betyg används som frö till För dig
-MAX_FOR_DIG = 12
+MAX_FOR_DIG = 15         # veckans hög i För dig (det som redan finns eller är sett tas bort vid visning)
 MAX_UTVALDA = 5
 MAX_POPULART = 20
 MAX_BETYG_HAMTNING = 12  # MDBList-anrop i bakgrunden per laddning (kvot: 1000/dag)
@@ -273,8 +274,8 @@ async def _hamta_betyg_i_bakgrunden(api_key: str, par: list[tuple[str, int]]) ->
 
 # ── Utforska ─────────────────────────────────────────────────────────────────
 
-async def _froer(db: AsyncSession, user_id: int, lang: str | None) -> list[tuple[str, str, int]]:
-    """Mina senaste höga betyg: [(motivering, typ, tmdb_id)]."""
+async def _froer(db: AsyncSession, user_id: int, lang: str | None) -> list[tuple[str, str, int, str]]:
+    """Mina senaste höga betyg: [(motivering, typ, tmdb_id, titel)]."""
     rader = (await db.execute(
         select(Rating, Media)
         .join(Media, Media.id == Rating.media_id)
@@ -287,7 +288,7 @@ async def _froer(db: AsyncSession, user_id: int, lang: str | None) -> list[tuple
         .order_by(desc(Rating.rating), desc(Rating.rated_at))
         .limit(40)
     )).all()
-    ut: list[tuple[str, str, int]] = []
+    ut: list[tuple[str, str, int, str]] = []
     sedda: set[tuple[str, int]] = set()
     for r, m in rader:
         typ = "film" if m.media_type == MediaType.movie else "serie"
@@ -297,7 +298,7 @@ async def _froer(db: AsyncSession, user_id: int, lang: str | None) -> list[tuple
         namn = m.title
         if r.season_number:
             namn = f"{m.title} säsong {r.season_number}"
-        ut.append((f"Eftersom du gav {namn} {betyg_text(r.rating)}", typ, m.tmdb_id))
+        ut.append((f"Eftersom du gav {namn} {betyg_text(r.rating)}", typ, m.tmdb_id, m.title))
         if len(ut) >= MAX_FROER:
             break
     return ut
@@ -365,7 +366,7 @@ async def _listor(db: AsyncSession, user_id: int, lang: str | None) -> dict:
                 "without_genres": "10762,10763,10764,10766,10767",
             },
         ),
-        *[recs(typ, tid) for _, typ, tid in froer],
+        *[recs(typ, tid) for _, typ, tid, _ in froer],
         return_exceptions=True,
     )
     def resultat(s) -> list[dict]:
@@ -384,8 +385,8 @@ async def _listor(db: AsyncSession, user_id: int, lang: str | None) -> dict:
         and (k := kort_fran_tmdb(r, "serie")) and k["affisch"]
     ]
     per_fro = [
-        (varfor, [k for r in resultat(s) if bra_forslag(r) and (k := kort_fran_tmdb(r, typ))])
-        for (varfor, typ, _), s in zip(froer, svar[4:])
+        (varfor, [{**k, "liknar": f"Liknar {namn}"} for r in resultat(s) if bra_forslag(r) and (k := kort_fran_tmdb(r, typ))])
+        for (varfor, typ, _, namn), s in zip(froer, svar[4:])
     ]
 
     sedda = await _sedda_tmdb(db, user_id)
@@ -493,6 +494,31 @@ async def _utvalda_extra(api_key: str | None, lang: str | None, kort: list[dict]
     await asyncio.gather(*(en(k) for k in kort))
 
 
+HOG_FALT = ("typ", "tmdb_id", "titel", "ar", "datum", "affisch", "bakgrund", "genrer", "varfor", "liknar")
+
+
+async def _veckans_hog(db: AsyncSession, settings, api_key: str | None, lang: str | None, forslag: list[dict]) -> list[dict]:
+    """Veckans hög i För dig: sparas i inställningarna och byts när ISO-veckan byts."""
+    from sqlalchemy.orm.attributes import flag_modified
+    vecka = mobil_fordig.vecka_for(date.today())
+    prefs = dict((settings.preferences or {}) if settings else {})
+    mobil = dict(prefs.get("mobil") or {})
+    sparad = mobil.get("fordig") or {}
+    if sparad.get("vecka") == vecka and sparad.get("lang") == (lang or "") and sparad.get("kort"):
+        return [dict(k) for k in sparad["kort"]]
+    nya = [{f: k.get(f) for f in HOG_FALT} for k in forslag]
+    if not nya:
+        return []
+    await mobil_fordig.berika_hog(api_key, lang, nya)
+    if settings is not None:
+        mobil["fordig"] = {"vecka": vecka, "lang": lang or "", "kort": nya}
+        prefs["mobil"] = mobil
+        settings.preferences = prefs
+        flag_modified(settings, "preferences")
+        await db.commit()
+    return [dict(k) for k in nya]
+
+
 def _kopia(kort: list[dict]) -> list[dict]:
     return [dict(k) for k in kort]
 
@@ -504,7 +530,8 @@ async def utforska(
 ):
     lang = await get_user_metadata_language(db, current_user.id)
     listor = await _listor(db, current_user.id, lang)
-    ej = _ej_intresserad(await _installningar(db, current_user.id))
+    settings = await _installningar(db, current_user.id)
+    ej = _ej_intresserad(settings)
     bort = {e["nyckel"] for e in ej}
     antal = ovilja(ej)
 
@@ -513,11 +540,15 @@ async def utforska(
 
     utvalda = await _berika(db, current_user.id, rensa(listor["utvalda"]), vanta_betyg=MAX_UTVALDA)
     from routers.media import get_user_tmdb_key
-    await _utvalda_extra(await get_user_tmdb_key(db, current_user.id), lang, utvalda)
-    # Det som redan visas överst upprepas inte i För dig.
+    tmdb_nyckel = await get_user_tmdb_key(db, current_user.id)
+    await _utvalda_extra(tmdb_nyckel, lang, utvalda)
+    # För dig är veckans hög. Det som redan visas överst upprepas inte, och det som redan
+    # finns, är begärt, ligger i Att se eller är sett hoppas över.
+    hog = await _veckans_hog(db, settings, tmdb_nyckel, lang, listor["for_dig"])
     i_utvalda = {(k["typ"], k["tmdb_id"]) for k in utvalda}
-    for_dig = sortera_bort_ovilja([k for k in rensa(listor["for_dig"]) if (k["typ"], k["tmdb_id"]) not in i_utvalda], antal)
-    ut = {"utvalda": utvalda, "for_dig": await _berika(db, current_user.id, for_dig)}
+    for_dig = sortera_bort_ovilja([k for k in rensa(hog) if (k["typ"], k["tmdb_id"]) not in i_utvalda], antal)
+    for_dig = [k for k in await _berika(db, current_user.id, for_dig) if not mobil_fordig.ska_doljas(k)]
+    ut = {"utvalda": utvalda, "for_dig": for_dig, "hog_totalt": len(hog)}
     for namn in ("filmer", "serier", "snart_bio", "nya_serier"):
         ut[namn] = await _berika(db, current_user.id, sortera_bort_ovilja(rensa(listor.get(namn, [])), antal))
     ut["har_froer"] = listor["har_froer"]

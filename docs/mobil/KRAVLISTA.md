@@ -85,7 +85,7 @@ Det finns 49 krav, och vart och ett har ett ID, en prioritet och en markering om
 | ID | Krav | Prio | Backend |
 | --- | --- | --- | --- |
 | U1 | Överst ligger en stor bild i full bredd med 3–5 utvalda titlar som går att svepa mellan. Varje titel har bakgrundsbild, titel, motivering, IMDb och RT samt knapparna Begär och Att se. | Måste | Delvis |
-| U2 | "För dig" ger förslag från min historik och mina betyg, var och en med motivering, till exempel "Eftersom du gav Andor 9". | Måste | Delvis |
+| U2 | "För dig" ger förslag från min historik och mina betyg, var och en med motivering, till exempel "Liknar Andor". Det är en hög att svepa igenom (se BESLUT 2026-12-07). | Måste | Klar |
 | U3 | Det finns rader för "Populärt just nu" med filmer respektive serier. | Måste | Nej |
 | U4 | IMDb- och RT-betyg syns på varje kort i Utforska. | Måste | Nej |
 | U5 | Varje affisch visar status: I Jellyfin, Hämtas, Begärd eller ingenting. | Måste | Ja |
