@@ -17,7 +17,7 @@ cachas en stund per användare; status, Att se och betyg räknas alltid om.
 from __future__ import annotations
 
 import asyncio
-import random
+import itertools
 import re
 import time
 from datetime import date, timedelta
@@ -578,25 +578,31 @@ def _minns_visade(mobil: dict, kort: list[dict]) -> bool:
 
 
 async def _testhog(db: AsyncSession, user_id: int, api_key: str | None, lang: str | None, listor: dict, bort: set) -> list[dict]:
-    """Testläget: 15 slumpade titlar ur alla listor, nya vid varje besök. Det som redan finns,
-    är begärt, ligger i Att se, är sett eller bortvalt tas inte med."""
+    """Testläget: 15 populära nya filmer och serier med trailer (veckans trendande och nya serier),
+    blandade. Det som redan finns eller är sett tas inte med. Byggs en gång och sparas, så att
+    samma kort (och deras nedladdade trailers) kommer tillbaka; Återställ valen gör dem svepbara igen."""
+    from core.timeutil import utcnow
+    i_ar = utcnow().year
     sett: set = set()
     kandidater: list[dict] = []
-    alla = [k for _, ks in (listor.get("for_dig_pool") or []) for k in ks]
-    for namn in ("filmer", "serier", "snart_bio", "nya_serier", "utvalda"):
-        alla += listor.get(namn) or []
-    for k in alla:
-        n = nyckel_for(k["typ"], k["tmdb_id"])
-        if n in sett or n in bort:
-            continue
-        sett.add(n)
-        kandidater.append({f: k.get(f) for f in HOG_FALT})
-    random.shuffle(kandidater)
+    kallor = [listor.get(n) or [] for n in ("filmer", "nya_serier", "serier")]
+    for rad in itertools.zip_longest(*kallor):
+        for k in rad:
+            if not k:
+                continue
+            n = nyckel_for(k["typ"], k["tmdb_id"])
+            if n in sett or n in bort:
+                continue
+            sett.add(n)
+            kandidater.append({f: k.get(f) for f in HOG_FALT})
+    # Nya först (i år och i fjol), äldre bara om det inte räcker.
+    kandidater.sort(key=lambda k: int(k.get("ar") or 0) < i_ar - 1)
     berikade = await _berika(db, user_id, kandidater[: MAX_FOR_DIG * 3])
-    hog = [k for k in berikade if not mobil_fordig.ska_doljas(k)][:MAX_FOR_DIG]
+    hog = [k for k in berikade if not mobil_fordig.ska_doljas(k)][: MAX_FOR_DIG * 2]
+    await mobil_fordig.berika_hog(api_key, lang, hog)
+    hog = ([k for k in hog if k.get("trailer")] or hog)[:MAX_FOR_DIG]
     for k in hog:
         k["liknar"] = "Testförslag"
-    await mobil_fordig.berika_hog(api_key, lang, hog)
     return hog
 
 
@@ -631,7 +637,14 @@ async def utforska(
     test = bool(mobil.get("fordig_test"))
     bytt = False
     if test:
-        for_dig = await _testhog(db, current_user.id, tmdb_nyckel, lang, listor, bort | {nyckel_for(t, i) for t, i in i_utvalda})
+        # Samma testhög varje gång (alla 15 visas, även de som redan svepts).
+        sparad = mobil.get("fordig_testhog") or []
+        if not sparad:
+            sparad = await _testhog(db, current_user.id, tmdb_nyckel, lang, listor, bort | {nyckel_for(t, i) for t, i in i_utvalda})
+            if sparad:
+                mobil["fordig_testhog"] = _kopia(sparad)
+                bytt = True
+        for_dig = await _berika(db, current_user.id, _kopia(sparad))
         hog = for_dig
     else:
         async def synliga(h: list[dict]) -> list[dict]:
@@ -744,6 +757,7 @@ async def aterstall_fordig(
     mobil = _mobil_prefs(settings)
     nycklar = set(mobil.get("fordig_visade") or [])
     nycklar |= {nyckel_for(k["typ"], k["tmdb_id"]) for k in (mobil.get("fordig") or {}).get("kort") or []}
+    nycklar |= {nyckel_for(k["typ"], k["tmdb_id"]) for k in mobil.get("fordig_testhog") or []}
     ej = _ej_intresserad(settings)
     kvar = [e for e in ej if e.get("nyckel") not in nycklar]
     bortvalda = len(ej) - len(kvar)
