@@ -440,6 +440,13 @@ async def begar(
 
     if settings is not None:
         _spara_val(settings, body)
+        from routers.mobil_push import lagg_till_begart  # så att jag får en notis när det är nedladdat
+        prefs = dict(settings.preferences or {})
+        mobil = dict(prefs.get("mobil") or {})
+        lagg_till_begart(mobil, body.typ, body.tmdb_id, tvdb)
+        prefs["mobil"] = mobil
+        settings.preferences = prefs
+        flag_modified(settings, "preferences")
         await db.commit()
     return {"ny": ny, "status": status}
 
