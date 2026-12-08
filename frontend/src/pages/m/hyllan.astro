@@ -7,7 +7,7 @@
 import MobilLayout from "../../mobil/MobilLayout.astro";
 import SidHuvud from "../../mobil/SidHuvud.astro";
 import VaggPost from "../../mobil/VaggPost.astro";
-import { hamtaHyllan, type HyllPost } from "../../mobil/api";
+import { hamtaHyllan, lasKallor, type HyllPost } from "../../mobil/api";
 
 let titlar: HyllPost[] | null = null;
 try {
@@ -18,7 +18,10 @@ try {
 const FILTER = [["allt", "Allt"], ["film", "Filmer"], ["serie", "Serier"], ["att-se", "Att se"]] as const;
 // Under Att se kan jag begränsa till filmer eller serier (visas bara när Att se är valt).
 const ATTSE = [["alla", "Alla"], ["film", "Filmer"], ["serie", "Serier"]] as const;
-const SORTERING = [["sett", "Senast sedda"], ["tillagd", "Senast tillagda"], ["ao", "A–Ö"], ["betyg", "Mitt betyg"]] as const;
+// Sorteringen följer fliken (mobil/hyllan.ts byter alternativ): under Att se finns inget sett eller
+// betygsatt än, så där sorteras det på när det lades till, betygen jag valt att visa och år.
+const SORTERING = [["sett", "Senast sedda"], ["tillagd", "Senast tillagda"], ["ao", "A–Ö"], ["betyg", "Mitt betyg"], ["ar", "Utgivningsår"]] as const;
+const kallor = lasKallor(Astro.cookies.get("mobil_kallor")?.value);
 ---
 <MobilLayout titel="Hyllan">
   <SidHuvud titel="Hyllan" />
@@ -38,7 +41,7 @@ const SORTERING = [["sett", "Senast sedda"], ["tillagd", "Senast tillagda"], ["a
         <p class="antal" data-antal aria-live="polite"></p>
         <label class="sortering">
           <span class="visuellt-dold">Sortera</span>
-          <select data-sortering>
+          <select data-sortering data-kallor={kallor.join(",") || "-"}>
             {SORTERING.map(([id, namn]) => <option value={id}>{namn}</option>)}
           </select>
           <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>

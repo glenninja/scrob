@@ -260,6 +260,10 @@ export interface HyllPost {
   mitt_betyg: number | null;
   i_jellyfin: boolean;
   att_se: boolean;
+  /** När titeln lades i Att se (för sorteringen där). */
+  att_se_tillagd?: string | null;
+  /** IMDb (0–10), kritiker och publik (procent) för det som ligger i Att se. */
+  betyg?: { imdb: number | null; rt: number | null; rt_publik: number | null } | null;
 }
 
 export interface HistorikRad {

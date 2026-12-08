@@ -141,6 +141,52 @@ def bara_sett(p: dict) -> bool:
     return bool(p["senast_sett"] and not p["i_jellyfin"])
 
 
+def satt_betyg(titlar: list[dict], cache: dict[tuple[str, int], dict | None]) -> list[tuple[str, int]]:
+    """Lägger IMDb, kritiker och publik (cache: (media_type, tmdb_id) -> sanerade betyg) på det som
+    ligger i Att se, så att Hyllan kan sorteras på dem. Returnerar det som saknas i cachen."""
+    from routers.mobil_utforska import externa_betyg
+    saknas: list[tuple[str, int]] = []
+    for p in titlar:
+        if not att_se_kvar(p) or not p.get("tmdb_id"):
+            continue
+        nyckel = ("movie" if p["typ"] == "film" else "show", p["tmdb_id"])
+        rad = cache.get(nyckel)
+        p["betyg"] = externa_betyg(rad)
+        if rad is None and nyckel not in saknas:
+            saknas.append(nyckel)
+    return saknas
+
+
+_betygsuppgifter: set = set()
+
+
+async def _betyg_for_att_se(db: AsyncSession, uid: int, titlar: list[dict]) -> None:
+    """Betygen för Att se ur cachen. Det som saknas hämtas i bakgrunden (några åt gången, MDBList har
+    en dagskvot), så nästa besök har fler."""
+    import asyncio
+    from core import external_ratings
+    from models.external_rating import ExternalRating
+    from routers.mobil_utforska import MAX_BETYG_HAMTNING, _hamta_betyg_i_bakgrunden
+
+    id_per_typ: dict[str, list[int]] = {"movie": [], "show": []}
+    for p in titlar:
+        if att_se_kvar(p) and p.get("tmdb_id"):
+            id_per_typ["movie" if p["typ"] == "film" else "show"].append(p["tmdb_id"])
+    cache: dict[tuple[str, int], dict | None] = {}
+    for mt, ids in id_per_typ.items():
+        for i in range(0, len(ids), 2000):
+            for r in (await db.execute(
+                select(ExternalRating).where(ExternalRating.media_type == mt, ExternalRating.tmdb_id.in_(ids[i:i + 2000]))
+            )).scalars().all():
+                cache[(r.media_type, r.tmdb_id)] = external_ratings.sanitize(r.ratings)
+    saknas = satt_betyg(titlar, cache)[:MAX_BETYG_HAMTNING]
+    api_key = await external_ratings.resolve_api_key(db, uid) if saknas else None
+    if api_key and saknas:
+        t = asyncio.get_running_loop().create_task(_hamta_betyg_i_bakgrunden(api_key, saknas))
+        _betygsuppgifter.add(t)
+        t.add_done_callback(_betygsuppgifter.discard)
+
+
 @router.get("/hyllan")
 async def hyllan(
     bakgrund: BackgroundTasks,
@@ -150,6 +196,7 @@ async def hyllan(
     from routers.mobil_attse import schemalagg
     schemalagg(bakgrund, current_user.id)
     titlar = [p for p in await _poster(db, current_user.id) if pa_hyllan(p)]
+    await _betyg_for_att_se(db, current_user.id, titlar)
     return {"titlar": titlar}
 
 
@@ -176,6 +223,7 @@ async def _poster(db: AsyncSession, uid: int) -> list[dict]:
             poster[nyckel] = {
                 "typ": typ, "tmdb_id": tmdb_id, "tvdb_id": tvdb_id, "titel": titel, "ar": ar, "affisch": affisch,
                 "senast_sett": None, "tillagd": None, "mitt_betyg": None, "i_jellyfin": False, "att_se": False,
+                "att_se_tillagd": None, "betyg": None,
             }
         return poster[nyckel]
 
@@ -241,6 +289,7 @@ async def _poster(db: AsyncSession, uid: int) -> list[dict]:
             p = post(typ, m.tmdb_id, m.tvdb_id, m.title, ar_av(m.release_date), m.poster_path)
             if p:
                 p["att_se"] = True
+                p["att_se_tillagd"] = _senast(p["att_se_tillagd"], _iso(tillagd))
                 p["tillagd"] = _senast(p["tillagd"], _iso(tillagd)) if not p["senast_sett"] else p["tillagd"]
 
     # Mina betyg på film och hela serier

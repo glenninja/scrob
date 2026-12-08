@@ -8,7 +8,7 @@ os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://test:test@localhost/
 
 from fastapi import HTTPException
 
-from routers.mobil_hyllan import avsnitt_text, fonster, lokal, sla_ihop
+from routers.mobil_hyllan import avsnitt_text, fonster, lokal, satt_betyg, sla_ihop
 
 
 def _ep(serie, s, e, tid):
@@ -112,3 +112,24 @@ class KallorValTests(unittest.TestCase):
         self.assertEqual(rensa_kallor([]), [])
         ut = _installningar_ut({"tema": "x", "kallor": []})
         self.assertEqual((ut["tema"], ut["kallor"]), ("biograf", []))
+
+
+class BetygForAttSeTests(unittest.TestCase):
+    def _p(self, typ, tmdb, att_se=True, sett=None):
+        return {"typ": typ, "tmdb_id": tmdb, "att_se": att_se, "senast_sett": sett, "betyg": None}
+
+    def test_betyg_ur_cachen_och_det_som_saknas(self):
+        titlar = [self._p("film", 1), self._p("serie", 2), self._p("film", 3), self._p("film", 4, att_se=False)]
+        cache = {
+            ("movie", 1): {"imdb": {"value": 7.9}, "tomatometer": {"value": 91}, "popcornmeter": {"value": 85}},
+            ("show", 2): {},
+        }
+        saknas = satt_betyg(titlar, cache)
+        self.assertEqual(titlar[0]["betyg"], {"imdb": 7.9, "rt": 91, "rt_publik": 85})
+        self.assertIsNone(titlar[1]["betyg"])  # finns i cachen men utan värden
+        self.assertEqual(saknas, [("movie", 3)])  # bara det som saknas, och bara Att se
+        self.assertIsNone(titlar[3]["betyg"])
+
+    def test_sedd_film_ar_inte_i_att_se(self):
+        titlar = [self._p("film", 1, sett="2026-01-01T00:00:00")]
+        self.assertEqual(satt_betyg(titlar, {}), [])
