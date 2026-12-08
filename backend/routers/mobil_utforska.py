@@ -1239,8 +1239,16 @@ async def titel_mer(
             regissor = {"namn": direktorer[0].get("name") or "", "id": direktorer[0]["id"],
                         "kort": await _berika(db, current_user.id, filmer)}
 
+    # Trailern laddas ner direkt (före kön), så att den hinner bli en egen fil innan jag trycker.
+    trailer_ut = None
+    if trailer:
+        from routers import mobil_trailerfil
+        mobil_trailerfil.hamta_en(trailer["key"], f"Titelsidan · {trailer.get('name') or 'Trailer'}")
+        trailer_ut = {"youtube": trailer["key"], "namn": trailer.get("name") or "Trailer",
+                      **mobil_trailerfil.lage(trailer["key"])}
+
     return {
-        "trailer": {"youtube": trailer["key"], "namn": trailer.get("name") or "Trailer"} if trailer else None,
+        "trailer": trailer_ut,
         "liknande": await _berika(db, current_user.id, liknande),
         "regissor": regissor,
     }

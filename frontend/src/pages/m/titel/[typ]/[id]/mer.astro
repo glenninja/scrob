@@ -26,6 +26,9 @@ if ((typ === "film" || typ === "serie") && /^\d+$/.test(id ?? "")) {
         data-mer-trailer
         data-trailer={m.trailer.youtube}
         data-trailer-namn={m.trailer.namn}
+        data-fil-klar={m.trailer.klar ? "1" : undefined}
+        data-fil-start={m.trailer.start ?? undefined}
+        data-fil-hamtas={m.trailer.hamtas ? "1" : undefined}
         href={`https://www.youtube.com/watch?v=${encodeURIComponent(m.trailer.youtube)}`}
         target="_blank"
         rel="noopener"

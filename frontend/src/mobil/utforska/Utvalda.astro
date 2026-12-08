@@ -66,6 +66,9 @@ function lankMedVarfor(k: Kort): string | undefined {
         const b = bild(k.affisch_textlos ?? k.affisch ?? k.bakgrund, "w342");
         return b && <img src={b} alt="" data-ambient={i} class:list={{ pa: i === 0 }} />;
       })}
+      {/* Färgerna från trailern medan den spelar (utvalda.ts ritar en bild med några sekunders mellanrum). */}
+      <canvas class="film" width="64" height="36" data-ambient-film></canvas>
+      <canvas class="film" width="64" height="36" data-ambient-film></canvas>
     </div>
     <div class="staplar" aria-hidden="true" data-staplar>
       {kort.map((_, i) => <span class:list={{ pa: i === 0 }} />)}
@@ -188,6 +191,24 @@ function lankMedVarfor(k: Kort): string | undefined {
   }
   .ambient img.pa {
     opacity: 0.5;
+  }
+  /* Trailerns färger glider långsamt in över affischens, och tillbaka när den slutar. */
+  .ambient canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    filter: blur(48px) saturate(1.5);
+    transform: scale(1.4);
+    opacity: 0;
+    transition: opacity 1.8s ease;
+  }
+  .ambient canvas.pa {
+    opacity: 0.55;
+  }
+  .ambient.film img.pa {
+    opacity: 0;
+    transition-duration: 1.8s;
   }
 
   .spar {
@@ -551,6 +572,7 @@ function lankMedVarfor(k: Kort): string | undefined {
       animation: none !important;
     }
     .ambient img,
+    .ambient canvas,
     .video {
       transition: none;
     }

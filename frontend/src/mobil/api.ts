@@ -144,7 +144,7 @@ export interface Kort {
 }
 
 export interface Mer {
-  trailer: { youtube: string; namn: string } | null;
+  trailer: { youtube: string; namn: string; klar?: boolean; hamtas?: boolean; start?: number | null } | null;
   liknande: Kort[];
   regissor: { namn: string; id: number; kort: Kort[] } | null;
 }

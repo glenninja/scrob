@@ -60,6 +60,9 @@ _namn: dict[str, str] = {}         # var trailern visas, till exempel "Utvalt ·
 _sem: asyncio.Semaphore | None = None
 _uppgifter: set[asyncio.Task] = set()
 _ordning: list[str] = []           # _aktuella i visningsordning
+_tid: dict[str, float] = {}        # hur många sekunder nedladdningen tog (visas i Inställningar)
+_titlar: list[str] = []            # trailers som hämtats från titelsidan, senaste först
+MAX_TITLAR = 10                    # så många av dem visas i Inställningar
 
 
 def giltig(nyckel: str | None) -> bool:
@@ -125,12 +128,45 @@ def forbered(nycklar: list[str | None], namn: dict[str, str] | None = None) -> N
     t.add_done_callback(_uppgifter.discard)
 
 
-async def _omgang(nycklar: list[str], omata: list[str] | None = None) -> None:
+def hamta_en(nyckel: str | None, namn: str | None = None) -> None:
+    """Hämtar en trailer direkt, före kön (titelsidan). Väntar inte, och påverkar inte vad
+    Utvalt och För dig visar."""
+    if not giltig(nyckel):
+        return
+    assert nyckel is not None
+    if namn:
+        _namn[nyckel] = namn
+    if nyckel in _titlar:
+        _titlar.remove(nyckel)
+    _titlar.insert(0, nyckel)
+    del _titlar[MAX_TITLAR:]
+    if (not finns_verktyg() or nyckel in _pagar or fil(nyckel).is_file()
+            or time.time() - _misslyckad.get(nyckel, 0) <= NY_CHANS):
+        return
+    _pagar.add(nyckel)
+    t = asyncio.create_task(_omgang([nyckel], forst=True))
+    _uppgifter.add(t)
+    t.add_done_callback(_uppgifter.discard)
+
+
+def lage(nyckel: str | None) -> dict:
+    """Läget för en trailer: klar (med start), laddas ner, eller inte."""
+    if not giltig(nyckel):
+        return {"klar": False, "hamtas": False}
+    klar = fil_klar(nyckel)
+    ut: dict = {"klar": klar, "hamtas": nyckel in _pagar}
+    if klar:
+        i = info(nyckel) or {}
+        ut["start"] = i.get("start")
+    return ut
+
+
+async def _omgang(nycklar: list[str], omata: list[str] | None = None, forst: bool = False) -> None:
     global _sem
     if _sem is None:
         _sem = asyncio.Semaphore(SAMTIDIGT)
     try:
-        await asyncio.gather(*(_hamta(n) for n in nycklar), *(_mat(n) for n in omata or []))
+        await asyncio.gather(*(_hamta(n, forst) for n in nycklar), *(_mat(n) for n in omata or []))
     finally:
         try:
             stada()
@@ -138,9 +174,19 @@ async def _omgang(nycklar: list[str], omata: list[str] | None = None) -> None:
             log.exception("Städningen av trailers misslyckades")
 
 
-async def _hamta(nyckel: str) -> None:
+class _Ingen:
+    async def __aenter__(self) -> None:
+        return None
+
+    async def __aexit__(self, *_: object) -> None:
+        return None
+
+
+async def _hamta(nyckel: str, forst: bool = False) -> None:
+    """forst: väntar inte på kön (någon väntar på just den här, på titelsidan)."""
     assert _sem is not None
-    async with _sem:
+    async with (_Ingen() if forst else _sem):
+        borjan = time.monotonic()
         try:
             MAPP.mkdir(parents=True, exist_ok=True)
             tmp = MAPP / f".tmp-{nyckel}"
@@ -169,6 +215,7 @@ async def _hamta(nyckel: str) -> None:
             if proc.returncode != 0 or not klar.is_file():
                 raise RuntimeError((fel or b"").decode(errors="replace").strip()[-300:] or f"kod {proc.returncode}")
             os.replace(klar, fil(nyckel))
+            _tid[nyckel] = round(time.monotonic() - borjan, 1)
             _misslyckad.pop(nyckel, None)
             _fel.pop(nyckel, None)
             await analysera(nyckel)
@@ -284,7 +331,7 @@ def stada(nu: float | None = None) -> list[str]:
             continue
         if p.suffix != ".mp4":
             continue
-        if p.stem not in _aktuella and nu - st.st_mtime > MAX_ALDER:
+        if p.stem not in _aktuella and p.stem not in _titlar and nu - st.st_mtime > MAX_ALDER:
             p.unlink(missing_ok=True)
             borttagna.append(p.name)
             continue
@@ -307,7 +354,7 @@ def status() -> dict:
     """Läget för trailerna som visas just nu (Inställningar, För dig · test)."""
     nu = time.time()
     rader = []
-    for n in _ordning:
+    for n in [*_ordning, *(t for t in _titlar if t not in _ordning)]:
         p = fil(n)
         if p.is_file():
             lage = "klar"
@@ -320,6 +367,8 @@ def status() -> dict:
         rad = {"nyckel": n, "namn": _namn.get(n, n), "lage": lage}
         if lage == "klar":
             rad["mb"] = round(p.stat().st_size / 1024**2, 1)
+            if n in _tid:
+                rad["sek"] = _tid[n]
         if lage == "fel":
             rad["fel"] = _fel.get(n, "")
             rad["nytt_forsok_min"] = max(0, round((_misslyckad[n] + NY_CHANS - nu) / 60))
@@ -331,6 +380,11 @@ def status() -> dict:
 @router.get("/trailerfil-status")
 async def trailerfil_status(current_user: User = Depends(get_current_user_or_api_key)):
     return status()
+
+
+@router.get("/trailerfil-lage/{nyckel}")
+async def trailerfil_lage(nyckel: str, current_user: User = Depends(get_current_user_or_api_key)):
+    return lage(nyckel)
 
 
 @router.get("/trailerfil/{namn}")

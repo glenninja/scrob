@@ -337,7 +337,7 @@ const namn = user?.display_name || user?.username || "";
   }
   document.addEventListener("astro:page-load", initTest);
 
-  type TrailerRad = { nyckel: string; namn: string; lage: "klar" | "hamtas" | "vantar" | "fel"; mb?: number; fel?: string; nytt_forsok_min?: number };
+  type TrailerRad = { nyckel: string; namn: string; lage: "klar" | "hamtas" | "vantar" | "fel"; mb?: number; sek?: number; fel?: string; nytt_forsok_min?: number };
   const LAGE: Record<TrailerRad["lage"], string> = { klar: "Klar", hamtas: "Laddas ner", vantar: "I kö", fel: "Misslyckades" };
   async function initTrailerstatus(): Promise<void> {
     const ruta = document.querySelector<HTMLElement>("[data-trailerstatus]");
@@ -365,7 +365,7 @@ const namn = user?.display_name || user?.username || "";
           namn.textContent = t.namn;
           const lage = document.createElement("span");
           lage.className = "ts-lage";
-          lage.textContent = t.lage === "klar" ? `${t.mb} MB` : t.lage === "fel" ? `Fel · igen om ${t.nytt_forsok_min} min` : LAGE[t.lage];
+          lage.textContent = t.lage === "klar" ? `${t.mb} MB${t.sek ? ` · ${Math.round(t.sek)} s` : ""}` : t.lage === "fel" ? `Fel · igen om ${t.nytt_forsok_min} min` : LAGE[t.lage];
           li.append(namn, lage);
           if (t.fel) {
             const fel = document.createElement("span");
