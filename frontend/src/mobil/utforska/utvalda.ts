@@ -7,7 +7,7 @@
 // utan YouTubes knappar och titel: den laddas direkt när kortet stannat och börjar spela när
 // affischen visats i exakt VISA_FIL_MS. Går filen inte att spela tas YouTube i stället.
 // Långtryck på ett kort med trailer (eller knappen) visar trailern i helskärm.
-import { ager, helskarm, laddaIn, lasKort, sattLjud, spela, spelare, stoppa as stoppaFil } from "./trailer";
+import { ager, helskarm, inbyggdHelskarm, laddaIn, lasKort, sattLjud, spela, spelare, stoppa as stoppaFil } from "./trailer";
 
 const VANTA_MS = 300;
 const VISA_FIL_MS = 1500;
@@ -222,6 +222,12 @@ function initProv(sektion: HTMLElement): void {
   function oppnaBio(k: HTMLElement, medLjud: boolean): void {
     const nyckel = k.dataset.trailer;
     if (!nyckel) return;
+    // Filen ligger redan i kortet: iPhones egen helskärm direkt, och sedan fortsätter den på kortet.
+    const infoFil = lasKort(k);
+    const rutaFil = k.querySelector(".trailer-ruta");
+    if (infoFil && rutaFil && inbyggdHelskarm(rutaFil, infoFil.start, () => {
+      if (spelare().ended) stoppaTrailer();
+    })) return;
     stoppaTrailer();
     clearTimeout(stilla);
     bio.querySelector("[data-bio-namn]")!.textContent = k.querySelector("h2")?.textContent?.trim() || k.querySelector<HTMLImageElement>(".logo")?.alt || "";
@@ -259,7 +265,16 @@ function initProv(sektion: HTMLElement): void {
     const k = ((e as CustomEvent).detail.el as HTMLElement).closest<HTMLElement>(".kort[data-trailer]");
     if (!k || !spar.contains(k)) return;
     e.preventDefault();
-    oppnaBio(k, false);
+    // Helskärmen måste öppnas i ett tryck: när fingret släpps.
+    const slut = new AbortController();
+    const slapp = () => {
+      slut.abort();
+      oppnaBio(k, false);
+    };
+    const lyss = { capture: true, signal: AbortSignal.any([signal, slut.signal]) };
+    document.addEventListener("touchend", slapp, lyss);
+    document.addEventListener("pointerup", (u) => { if (u.pointerType !== "touch") slapp(); }, lyss);
+    for (const t of ["touchcancel", "pointercancel"]) document.addEventListener(t, () => slut.abort(), lyss);
   }, { signal });
 
   spar.addEventListener("click", (e) => {
