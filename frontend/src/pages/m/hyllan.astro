@@ -37,6 +37,10 @@ const kallor = lasKallor(Astro.cookies.get("mobil_kallor")?.value);
           <button type="button" aria-pressed="false" data-attse={id}>{namn}<span class="n" data-n></span></button>
         ))}
       </div>
+      <div class="sokrad">
+        <input type="search" class="sok" placeholder="Sök i Hyllan" aria-label="Sök i Hyllan" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" data-sok />
+        <button type="button" class="ejbetyg" aria-pressed="false" data-ejbetyg>Ej betygsatt</button>
+      </div>
       <div class="verktyg">
         <p class="antal" data-antal aria-live="polite"></p>
         <label class="sortering">
@@ -82,6 +86,47 @@ const kallor = lasKallor(Astro.cookies.get("mobil_kallor")?.value);
   .filter button[aria-selected="true"] {
     color: var(--text);
     border-color: var(--accent);
+  }
+  .sokrad {
+    display: flex;
+    gap: 8px;
+    margin: 12px 0 0;
+  }
+  .sok {
+    flex: 1;
+    min-width: 0;
+    height: 40px;
+    padding: 0 14px;
+    border: 1px solid var(--linje-2);
+    border-radius: 20px;
+    background: var(--yta, transparent);
+    color: var(--text);
+    font: inherit;
+    font-size: 16px; /* under 16 px zoomar iOS in sidan */
+    -webkit-appearance: none;
+    appearance: none;
+  }
+  .sok::placeholder {
+    color: var(--text-3);
+  }
+  .ejbetyg {
+    flex: none;
+    height: 40px;
+    padding: 0 14px;
+    border: 1px solid var(--linje-2);
+    border-radius: 20px;
+    background: none;
+    color: var(--text-2);
+    font: inherit;
+    font-size: var(--t-brod);
+    font-weight: 600;
+  }
+  .ejbetyg[hidden] {
+    display: none;
+  }
+  .ejbetyg[aria-pressed="true"] {
+    border-color: var(--accent);
+    color: var(--accent);
   }
   .undernav {
     display: flex;
