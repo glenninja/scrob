@@ -1,9 +1,20 @@
 // Scrob Mobil – Hyllan i webbläsaren: filter och sortering (Y2).
 // Valen sparas, så att Hyllan ser likadan ut nästa gång.
 type Filter = "allt" | "film" | "serie" | "att-se";
-type Sortering = "sett" | "tillagd" | "ao" | "betyg";
+type Sortering = "sett" | "tillagd" | "ao" | "betyg" | "ar" | "attse" | "imdb" | "rt" | "publik";
 type AttSe = "alla" | "film" | "serie";
 const NYCKEL = "mobil:hyllan";
+
+// Sorteringen följer fliken. Under Att se finns inget sett eller betygsatt än, så där sorteras det på
+// när det lades till, betyg från källorna jag valt att visa (Inställningar), utgivningsår och namn.
+const SORT_ALLA: [Sortering, string][] = [
+  ["sett", "Senast sedda"], ["tillagd", "Senast tillagda"], ["ao", "A–Ö"], ["betyg", "Mitt betyg"], ["ar", "Utgivningsår"],
+];
+const SORT_ATT_SE: [Sortering, string][] = [
+  ["attse", "Senast tillagda"], ["imdb", "IMDb"], ["publik", "Publik (popcorn)"], ["rt", "Kritiker (tomat)"],
+  ["ar", "Utgivningsår"], ["ao", "A–Ö"],
+];
+const tal = (v: string | undefined): number => (v === undefined || v === "" ? -1 : Number(v));
 
 const TOMT: Record<Filter, string> = {
   allt: "Hyllan är tom. Det som finns i Jellyfin hamnar här.",
@@ -30,6 +41,9 @@ function jamfor(s: Sortering) {
     const betygA = Number(a.querySelector<HTMLElement>("[data-snabb]")?.dataset.betyg ?? -1);
     const betygB = Number(b.querySelector<HTMLElement>("[data-snabb]")?.dataset.betyg ?? -1);
     if (s === "ao") return sv.compare(A.titel ?? "", B.titel ?? "");
+    // Högst först; det som saknar värde sist, och lika värden efter när det lades till i Att se.
+    if ((s === "imdb" || s === "rt" || s === "publik" || s === "ar") && tal(A[s]) !== tal(B[s])) return tal(B[s]) - tal(A[s]);
+    if (s === "attse" || s === "imdb" || s === "rt" || s === "publik") return (B.attseTillagd ?? "").localeCompare(A.attseTillagd ?? "");
     if (s === "betyg" && betygA !== betygB) return betygB - betygA;
     if (s === "tillagd") return (B.tillagd ?? "").localeCompare(A.tillagd ?? "");
     // Senast sedda; det som aldrig setts sist, nyast tillagt först.
@@ -49,15 +63,25 @@ function init(): void {
   const tomt = document.querySelector<HTMLElement>("[data-tomt]")!;
   const poster = [...vagg.querySelectorAll<HTMLElement>("[data-post]")];
 
-  let lage: { filter: Filter; sortering: Sortering; attse: AttSe } = { filter: "allt", sortering: "sett", attse: "alla" };
+  let lage: { filter: Filter; sortering: Sortering; sortAttse: Sortering; attse: AttSe } = { filter: "allt", sortering: "sett", sortAttse: "attse", attse: "alla" };
+  const kallor = (val.dataset.kallor ?? "imdb,rt,publik").split(",");
   try { lage = { ...lage, ...JSON.parse(localStorage.getItem(NYCKEL) || "{}") }; } catch { /* första gången */ }
   // Länken "Hela Att se" från Hem öppnar Hyllan med Att se vald.
   const begard = new URLSearchParams(location.search).get("visa");
   if (begard && begard in NAMN) lage.filter = begard as Filter;
 
   function visa(): void {
-    const { filter, sortering } = lage;
+    const { filter } = lage;
     flikar.forEach((f) => f.setAttribute("aria-selected", String(f.dataset.filter === filter)));
+    // Alternativen följer fliken; ett sparat val som inte finns där ersätts av första.
+    const attSeFlik = filter === "att-se";
+    const alternativ = attSeFlik ? SORT_ATT_SE.filter(([id]) => !["imdb", "rt", "publik"].includes(id) || kallor.includes(id)) : SORT_ALLA;
+    const sparad = attSeFlik ? lage.sortAttse : lage.sortering;
+    const sortering = alternativ.some(([id]) => id === sparad) ? sparad : alternativ[0][0];
+    if (val.dataset.lage !== (attSeFlik ? "attse" : "alla")) {
+      val.replaceChildren(...alternativ.map(([id, namn]) => new Option(namn, id)));
+      val.dataset.lage = attSeFlik ? "attse" : "alla";
+    }
     val.value = sortering;
     // Valet Alla / Filmer / Serier visas bara under Att se, med antal per val.
     undernav.hidden = filter !== "att-se";
@@ -103,7 +127,11 @@ function init(): void {
     });
   });
   attseKnappar.forEach((k) => k.addEventListener("click", () => { lage.attse = k.dataset.attse as AttSe; visa(); }));
-  val.addEventListener("change", () => { lage.sortering = val.value as Sortering; visa(); });
+  val.addEventListener("change", () => {
+    if (lage.filter === "att-se") lage.sortAttse = val.value as Sortering;
+    else lage.sortering = val.value as Sortering;
+    visa();
+  });
   // Något som tas bort ur Att se försvinner inte direkt ur vyn, så Ångra känns rätt;
   // det sorteras om nästa gång man byter filter.
   visa();

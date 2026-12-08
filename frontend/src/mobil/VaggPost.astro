@@ -20,6 +20,11 @@ const etikett = [namn, t.mitt_betyg != null ? `ditt betyg ${decimal(t.mitt_betyg
   data-sett={t.senast_sett ?? ""}
   data-tillagd={t.tillagd ?? ""}
   data-har={t.i_jellyfin ? "1" : "0"}
+  data-ar={t.ar ?? ""}
+  data-attse-tillagd={t.att_se_tillagd ?? ""}
+  data-imdb={t.betyg?.imdb ?? ""}
+  data-rt={t.betyg?.rt ?? ""}
+  data-publik={t.betyg?.rt_publik ?? ""}
   data-titel={t.titel.toLocaleLowerCase("sv")}
 >
   <a
