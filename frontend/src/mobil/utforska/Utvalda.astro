@@ -14,8 +14,8 @@ import { datumText } from "../format";
 import AttSeKnapp from "../AttSeKnapp.astro";
 import BegarKnapp from "../BegarKnapp.astro";
 
-interface Props { kort: Kort[] }
-const { kort } = Astro.props;
+interface Props { kort: Kort[]; ljud?: boolean }
+const { kort, ljud = false } = Astro.props;
 
 /**
  * Stående bild i hög upplösning: affischen utan text om den finns, annars den vanliga affischen
@@ -60,7 +60,7 @@ function lankMedVarfor(k: Kort): string | undefined {
   <link rel="preconnect" href="https://www.youtube.com" />
   <link rel="preconnect" href="https://i.ytimg.com" />
   <link rel="preconnect" href="https://www.google.com" />
-  <section class="utvalda" aria-roledescription="karusell" aria-label="Utvalt" data-utvalda-sektion>
+  <section class="utvalda" aria-roledescription="karusell" aria-label="Utvalt" data-utvalda-sektion data-trailer-ljud={ljud ? "1" : "0"}>
     <div class="ambient" aria-hidden="true">
       {kort.map((k, i) => {
         const b = bild(k.affisch_textlos ?? k.affisch ?? k.bakgrund, "w342");
@@ -82,6 +82,8 @@ function lankMedVarfor(k: Kort): string | undefined {
             aria-label={`${i + 1} av ${kort.length}: ${k.titel}`}
             data-trailer={k.trailer ?? undefined}
             data-fil={k.trailer && k.trailer_fil ? `/api/proxy/mobil/trailerfil/${k.trailer}.mp4` : undefined}
+            data-fil-start={k.trailer_fil ? k.trailer_start ?? undefined : undefined}
+            data-fil-crop={k.trailer_fil ? k.trailer_crop?.join(",") : undefined}
           >
             <div class="ram">
             {b.src && (
@@ -310,6 +312,11 @@ function lankMedVarfor(k: Kort): string | undefined {
     /* Fyller kvadraten; bioformatets svarta band hamnar utanför. */
     object-fit: cover;
     transform: scale(1.04);
+  }
+  /* Exakt beskuren (servern har mätt de svarta kanterna): bara en mjuk övergång mot affischen. */
+  .video :global(.trailer-ruta.beskuren) {
+    -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 14%, #000 86%, transparent 100%);
+    mask-image: linear-gradient(180deg, transparent 0, #000 14%, #000 86%, transparent 100%);
   }
   .video :global(iframe) {
     position: absolute;

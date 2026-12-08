@@ -4,12 +4,16 @@
 // Spelaren för översta kortet spelar dold och tyst i bakgrunden, så att ett tryck visar den direkt
 // (iOS spelar bara upp med ljud efter ett tryck, och ett YouTube-fönster tar flera sekunder att ladda).
 // Bara en trailer spelar åt gången: medan den spelar står Utvalt still (mobil:fordig).
-// Finns trailern som fil på servern (data-fil) spelas den i en egen <video> utan YouTubes knappar
-// och titel. Den laddas i förväg men startar först vid trycket. Går filen inte att spela tas
-// YouTube-spelaren i stället.
+// Finns trailern som fil på servern (data-fil) spelas den i den gemensamma spelaren (trailer.ts)
+// utan YouTubes knappar och titel. Den laddas i förväg för översta kortet och startar vid trycket,
+// eller av sig själv efter AUTO_MS om det är valt i inställningarna (data-autostart). Ljudet följer
+// valet (trailer.ts). Tryck på trailern visar kortet igen; långtryck på kortet visar den i helskärm.
+// Medan högen är öppen står Utvalt still (mobil:fordig), så att spelaren bara behövs här.
+// Går filen inte att spela tas YouTube-spelaren i stället.
 import { navigate } from "astro:transitions/client";
 import { angraBegaran, begarFranHog } from "../begaran";
 import { visaToast } from "../toast";
+import { ager, helskarm, laddaIn, lasKort, sattLjud, spela, spelare, stoppa as stoppaFil } from "./trailer";
 
 type Handling = "vanster" | "upp" | "hoger";
 
@@ -22,6 +26,8 @@ const VISA_KORT_MS = 300; // från tryck till bild när spelaren redan rullar
 const VARV_MS = 15000; // den dolda spelaren spolar tillbaka hit, så att man missar högst så mycket
 const VISA_MS = 2500; // från start till bild när den inte hann förvärmas
 const START_S = 2; // trailern börjar här (hoppar över bolagsloggor)
+const AUTO_MS = 1500; // autostart: så länge visas kortet innan trailern börjar
+const LANG_MS = 500; // långtryck
 // Ett snabbt svep räknas även om det är kort.
 const SNABB_PX = 40;
 const SNABB_FART = 0.5; // px per ms
@@ -51,6 +57,7 @@ function init(sektion: HTMLElement): void {
   const totalt = Number(sektion.dataset.totalt) || 0;
   const svep = sektion.dataset.styrning !== "knappar";
   const test = Boolean(sektion.dataset.test); // testläget lär inte högen något
+  const autostart = Boolean(sektion.dataset.autostart);
   const kvar: HTMLElement[] = [...ytan.querySelectorAll<HTMLElement>("[data-kort]")];
   const logg: { el: HTMLElement; handling: Handling }[] = [];
   let upptagen = false;
@@ -114,7 +121,8 @@ function init(sektion: HTMLElement): void {
   const skicka = (iframe: HTMLIFrameElement | null | undefined, func: string, args: unknown[] = []) =>
     iframe?.contentWindow?.postMessage(JSON.stringify({ event: "command", func, args }), "*");
 
-  const video = (el: HTMLElement | undefined) => el?.querySelector<HTMLVideoElement>("[data-ruta] video") ?? null;
+  const filSpelar = (el: HTMLElement | undefined) => Boolean(el && ager(el));
+  let auto = 0;
 
   function laddar(el: HTMLElement, pa: boolean): void {
     el.querySelector<HTMLButtonElement>("[data-spela]")?.toggleAttribute("data-laddar", pa);
@@ -124,18 +132,12 @@ function init(sektion: HTMLElement): void {
   function stoppaTrailer(): void {
     clearTimeout(geUpp);
     clearTimeout(varv);
-    if (spelar) document.dispatchEvent(new CustomEvent("mobil:fordig", { detail: { aktiv: false } }));
+    clearTimeout(auto);
     spelar = false;
+    stoppaFil(ytan);
     for (const el of ytan.querySelectorAll<HTMLElement>("[data-kort]")) {
       el.classList.remove("spelar");
       el.querySelector("[data-ruta] iframe")?.remove();
-      const v = video(el);
-      if (v) {
-        v.pause();
-        v.removeAttribute("src");
-        v.load(); // släpper filen
-        v.remove();
-      }
       delete el.dataset.redo;
       delete el.dataset.startad;
       delete el.dataset.villSpela;
@@ -152,42 +154,33 @@ function init(sektion: HTMLElement): void {
     ljud.setAttribute("aria-label", pa ? "Stäng av ljudet" : "Slå på ljudet");
   }
 
-  /** Egen spelare för filen: laddas utan ljud och står still tills någon trycker. */
-  function skapaVideo(el: HTMLElement, ruta: HTMLElement): void {
-    const v = document.createElement("video");
-    v.muted = true;
-    v.playsInline = true;
-    v.preload = "auto";
-    v.disablePictureInPicture = true;
-    v.setAttribute("playsinline", "");
-    v.setAttribute("muted", "");
-    v.tabIndex = -1;
-    v.src = el.dataset.fil!;
-    v.addEventListener("loadedmetadata", () => {
-      if (!el.dataset.villSpela) v.currentTime = START_S;
-    }, { once: true });
-    v.addEventListener("canplay", () => { el.dataset.redo = "1"; });
-    v.addEventListener("playing", () => {
-      if (kvar[0] !== el || !el.dataset.villSpela || el.dataset.startad) return;
-      // Bilden visas när den faktiskt rullar; ingen YouTube-text att vänta ut.
-      visa(el, 120);
-    });
-    v.addEventListener("ended", () => {
-      if (kvar[0] !== el) return;
-      stoppaTrailer();
-      forladda();
-    });
-    v.addEventListener("error", () => {
-      // Filen gick inte (borttagen eller trasig): YouTube i stället.
-      if (!v.isConnected) return;
-      const ville = Boolean(el.dataset.villSpela);
-      delete el.dataset.fil;
-      delete el.dataset.redo;
-      v.remove();
-      skapaSpelare(el);
-      if (ville) startaTrailer(el);
-    });
-    ruta.replaceChildren(v);
+  /** Filen i den gemensamma spelaren: laddas och står still tills den startas. */
+  function laddaFil(el: HTMLElement, ruta: HTMLElement, fortsatt = false): void {
+    const info = lasKort(el)!;
+    laddaIn(ruta, { ...info, start: el.dataset.filStart ? info.start : START_S }, {
+      playing: () => {
+        if (kvar[0] !== el || !el.dataset.villSpela || el.dataset.startad) return;
+        // Bilden visas när den faktiskt rullar; ingen YouTube-text att vänta ut.
+        visa(el, 120);
+        satt_ljud(el.querySelector<HTMLButtonElement>("[data-ljud]")!, !spelare().muted);
+      },
+      ended: () => {
+        if (kvar[0] !== el) return;
+        el.dataset.avbruten = "1"; // ingen ny autostart på samma kort
+        stoppaTrailer();
+        forladda();
+      },
+      error: () => {
+        // Filen gick inte (borttagen eller trasig): YouTube i stället.
+        const ville = Boolean(el.dataset.villSpela);
+        delete el.dataset.fil;
+        delete el.dataset.redo;
+        stoppaFil(el);
+        skapaSpelare(el);
+        if (ville) startaTrailer(el);
+      },
+    }, fortsatt);
+    el.dataset.redo = "1";
   }
 
   function skapaSpelare(el: HTMLElement): void {
@@ -195,7 +188,7 @@ function init(sektion: HTMLElement): void {
     const ruta = el.querySelector<HTMLElement>("[data-ruta]");
     if (!nyckel || !ruta) return;
     if (el.dataset.fil) {
-      skapaVideo(el, ruta);
+      laddaFil(el, ruta);
       return;
     }
     const q = new URLSearchParams({
@@ -217,41 +210,40 @@ function init(sektion: HTMLElement): void {
   /** Startar spelaren för översta kortet, dold och utan ljud. */
   function forladda(): void {
     const el = kvar[0];
-    if (!el || !oppen || spelar || document.hidden || el.querySelector("[data-ruta] iframe, [data-ruta] video")) return;
+    if (!el || !oppen || spelar || document.hidden || el.querySelector("[data-ruta] iframe") || filSpelar(el)) return;
     skapaSpelare(el);
+    // Autostart (inställning): kortet visas en stund först, och ett kort jag stoppat startar inte igen.
+    clearTimeout(auto);
+    if (autostart && !el.dataset.avbruten && el.dataset.trailer) {
+      auto = window.setTimeout(() => {
+        if (kvar[0] === el && oppen && !spelar && !upptagen && !document.hidden) startaTrailer(el, true);
+      }, AUTO_MS);
+    }
   }
 
   function visa(el: HTMLElement, efter: number): void {
     clearTimeout(geUpp);
     el.dataset.startad = "1";
     geUpp = window.setTimeout(() => {
-      if (kvar[0] !== el || !el.querySelector("[data-ruta] iframe, [data-ruta] video")) return;
+      if (kvar[0] !== el || !(el.querySelector("[data-ruta] iframe") || filSpelar(el))) return;
       laddar(el, false);
       el.classList.add("spelar");
     }, efter);
   }
 
-  function startaTrailer(el: HTMLElement): void {
+  function startaTrailer(el: HTMLElement, franAuto = false): void {
     if (!el.dataset.trailer || !oppen) return;
     document.dispatchEvent(new CustomEvent("mobil:trailer", { detail: { kalla: "fordig" } }));
-    document.dispatchEvent(new CustomEvent("mobil:fordig", { detail: { aktiv: true } }));
     spelar = true;
+    clearTimeout(auto);
     clearTimeout(varv);
     el.dataset.villSpela = "1";
     laddar(el, true);
     satt_ljud(el.querySelector<HTMLButtonElement>("[data-ljud]")!, true);
     if (el.dataset.fil) {
-      // Egen fil: spela med ljud inom trycket (iOS tillåter ljud bara då).
-      if (!video(el)) skapaSpelare(el);
-      const v = video(el)!;
-      if (v.readyState >= 1 && v.currentTime < START_S) v.currentTime = START_S;
-      v.muted = false;
-      v.play().catch(() => {
-        // Vägrat (till exempel strömsparläge): försök utan ljud hellre än inget.
-        v.muted = true;
-        satt_ljud(el.querySelector<HTMLButtonElement>("[data-ljud]")!, false);
-        v.play().catch(() => { /* GE_UPP_MS städar */ });
-      });
+      // Gemensam spelare: ljud enligt valet (trailer.ts); vägrar Safari spelar den utan ljud.
+      if (!filSpelar(el)) skapaSpelare(el);
+      void spela();
     }
     const iframe = el.querySelector<HTMLIFrameElement>("[data-ruta] iframe");
     const borjade = varmStart.get(el);
@@ -269,9 +261,10 @@ function init(sektion: HTMLElement): void {
       clearTimeout(geUpp);
       geUpp = window.setTimeout(() => {
         if (el.dataset.startad) return;
+        if (franAuto) el.dataset.avbruten = "1"; // tyst: Safari vägrade (strömsparläge)
         stoppaTrailer();
         forladda();
-        visaToast("Trailern gick inte att starta.");
+        if (!franAuto) visaToast("Trailern gick inte att starta.");
       }, GE_UPP_MS);
     }
   }
@@ -502,6 +495,8 @@ function init(sektion: HTMLElement): void {
 
   // ── Knappar ────────────────────────────────────────────────────────────────
   ingang.addEventListener("click", () => {
+    // Högen tar över trailern: Utvalt står still medan den är öppen.
+    document.dispatchEvent(new CustomEvent("mobil:fordig", { detail: { aktiv: true } }));
     oppen = true;
     ingang.hidden = true;
     hog.hidden = false;
@@ -511,6 +506,7 @@ function init(sektion: HTMLElement): void {
   hog.querySelector("[data-stang]")!.addEventListener("click", () => {
     oppen = false;
     stoppaTrailer();
+    document.dispatchEvent(new CustomEvent("mobil:fordig", { detail: { aktiv: false } }));
     hog.hidden = true;
     ingang.hidden = false;
     ingang.focus();
@@ -530,12 +526,86 @@ function init(sektion: HTMLElement): void {
     if (ljud) {
       e.preventDefault();
       const pa = ljud.getAttribute("aria-pressed") !== "true";
-      const v = video(el);
-      if (v) v.muted = !pa;
-      el.querySelector("iframe")?.contentWindow?.postMessage(JSON.stringify({ event: "command", func: pa ? "unMute" : "mute", args: [] }), "*");
+      if (filSpelar(el)) sattLjud(pa); // gäller alla trailers under besöket
+      else el.querySelector("iframe")?.contentWindow?.postMessage(JSON.stringify({ event: "command", func: pa ? "unMute" : "mute", args: [] }), "*");
       satt_ljud(ljud, pa);
+      return;
+    }
+    // Tryck på trailern: tillbaka till kortet (och ingen ny autostart på det).
+    // Kortet fångar pekaren (svepet), så klicket kan landa på kortet: titta på var trycket var.
+    const r = el.querySelector("[data-video]")?.getBoundingClientRect();
+    const iVideon = t.closest("[data-video]") || (r && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom);
+    if (iVideon && el.classList.contains("spelar")) {
+      e.preventDefault();
+      el.dataset.avbruten = "1";
+      stoppaTrailer();
+      forladda();
     }
   }, { signal });
+
+  // Ljudet ändrat någon annanstans (Utvalt, eller första trycket som låste upp ljudet).
+  document.addEventListener("mobil:trailerljud", () => {
+    const el = kvar[0];
+    const knapp = el?.querySelector<HTMLButtonElement>("[data-ljud]");
+    if (knapp && filSpelar(el)) satt_ljud(knapp, !spelare().muted);
+  }, { signal });
+
+  // ── Långtryck: trailern i helskärm ─────────────────────────────────────────
+  let lang = 0;
+  let langtryckt = false;
+  ytan.addEventListener("pointerdown", (e) => {
+    langtryckt = false;
+    const el = kvar[0];
+    clearTimeout(lang);
+    if (!el?.dataset.fil || upptagen || !el.contains(e.target as Node) || (e.target as Element).closest("button")) return;
+    const x = e.clientX;
+    const y = e.clientY;
+    const flytta = (m: PointerEvent) => { if (Math.hypot(m.clientX - x, m.clientY - y) > 8) clearTimeout(lang); };
+    ytan.addEventListener("pointermove", flytta, { signal });
+    const slapp = () => { clearTimeout(lang); ytan.removeEventListener("pointermove", flytta); };
+    ytan.addEventListener("pointerup", slapp, { once: true, signal });
+    ytan.addEventListener("pointercancel", slapp, { once: true, signal });
+    lang = window.setTimeout(() => {
+      if (kvar[0] !== el || flyttat) return;
+      langtryckt = true;
+      start = null; // inget svep av samma tryck
+      tillbaka(el);
+      oppnaHelskarm(el);
+    }, LANG_MS);
+  }, { signal });
+  ytan.addEventListener("click", (e) => {
+    if (!langtryckt) return;
+    langtryckt = false;
+    e.preventDefault();
+    e.stopPropagation();
+  }, { capture: true, signal });
+
+  function oppnaHelskarm(el: HTMLElement): void {
+    const info = lasKort(el);
+    if (!info) return;
+    const pagaende = el.classList.contains("spelar");
+    if (!pagaende) stoppaTrailer();
+    clearTimeout(auto);
+    clearTimeout(geUpp);
+    spelar = true;
+    helskarm({ ...info, start: el.dataset.filStart ? info.start : START_S }, el.dataset.namn ?? "", () => {
+      // Tillbaka på kortet: fortsätter där den var (om den inte tog slut).
+      spelar = false;
+      el.classList.remove("spelar");
+      delete el.dataset.startad;
+      if (kvar[0] !== el || !oppen || spelare().ended) {
+        el.dataset.avbruten = "1";
+        stoppaTrailer();
+        forladda();
+        return;
+      }
+      const ruta = el.querySelector<HTMLElement>("[data-ruta]")!;
+      el.dataset.villSpela = "1";
+      spelar = true;
+      laddaFil(el, ruta, true);
+      void spela();
+    });
+  }
 
   // Bara en trailer åt gången, och ingen när högen är utanför skärmen eller appen i bakgrunden.
   document.addEventListener("mobil:trailer", (e) => {

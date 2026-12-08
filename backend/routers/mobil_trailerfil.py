@@ -9,10 +9,15 @@ trailern som en mp4 med yt-dlp, så att appen kan spela den i Safaris egen <vide
   mappen hålls under MAX_BYTES (äldst först). Halvfärdiga filer tas bort efter en timme.
 
 Appen använder filen bara när kortet säger att den finns (fil_klar), annars YouTube som förut.
+
+Efter hämtningen mäter ffmpeg varje fil (analysera): var bilden slutar mot de svarta kanterna
+(bioformatets band), och var trailern börjar efter bolagsloggorna (svarta övergångar i början).
+Resultatet sparas bredvid filen som {nyckel}.json och följer med korten (trailer_start, trailer_crop).
 """
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import os
 import re
@@ -38,6 +43,9 @@ HALV_ALDER = 3600          # halvfärdiga hämtningar
 NY_CHANS = 30 * 60         # en trailer som inte gick att hämta försöks igen efter så här länge
 TIDSGRANS = 240            # sekunder per hämtning
 SAMTIDIGT = 2
+FFMPEG = os.environ.get("MOBIL_FFMPEG", "ffmpeg")
+STANDARD_START = 2.0       # utan svarta övergångar i början (hoppar över det mesta av bolagsloggor)
+MAX_START = 10.0           # börjar aldrig senare än så här
 FORMAT = (
     # H.264 och AAC i mp4 spelas av Safari; högst 720p räcker för kortens storlek.
     "bv*[height<=720][vcodec^=avc1]+ba[ext=m4a]"
@@ -70,10 +78,28 @@ def finns_verktyg() -> bool:
     return os.path.isfile(YTDLP) and os.access(YTDLP, os.X_OK)
 
 
+def info_fil(nyckel: str) -> Path:
+    return MAPP / f"{nyckel}.json"
+
+
+def info(nyckel: str | None) -> dict | None:
+    if not giltig(nyckel):
+        return None
+    try:
+        return json.loads(info_fil(nyckel).read_text())
+    except (OSError, ValueError):
+        return None
+
+
 def markera(kort: list[dict]) -> None:
-    """Sätter trailer_fil på kort vars trailer redan är hämtad."""
+    """Sätter trailer_fil (och start och beskärning när filen är mätt) på korten."""
     for k in kort:
         k["trailer_fil"] = fil_klar(k.get("trailer"))
+        i = info(k.get("trailer")) if k["trailer_fil"] else None
+        if i:
+            k["trailer_start"] = i.get("start")
+            if i.get("crop") and i.get("storlek"):
+                k["trailer_crop"] = [*i["crop"], *i["storlek"]]
 
 
 def forbered(nycklar: list[str | None], namn: dict[str, str] | None = None) -> None:
@@ -93,17 +119,18 @@ def forbered(nycklar: list[str | None], namn: dict[str, str] | None = None) -> N
     ]
     for n in saknas:
         _pagar.add(n)
-    t = asyncio.create_task(_omgang(saknas))
+    omata = [n for n in giltiga if n not in saknas and fil(n).is_file() and not info_fil(n).is_file()]
+    t = asyncio.create_task(_omgang(saknas, omata))
     _uppgifter.add(t)
     t.add_done_callback(_uppgifter.discard)
 
 
-async def _omgang(nycklar: list[str]) -> None:
+async def _omgang(nycklar: list[str], omata: list[str] | None = None) -> None:
     global _sem
     if _sem is None:
         _sem = asyncio.Semaphore(SAMTIDIGT)
     try:
-        await asyncio.gather(*(_hamta(n) for n in nycklar))
+        await asyncio.gather(*(_hamta(n) for n in nycklar), *(_mat(n) for n in omata or []))
     finally:
         try:
             stada()
@@ -144,6 +171,7 @@ async def _hamta(nyckel: str) -> None:
             os.replace(klar, fil(nyckel))
             _misslyckad.pop(nyckel, None)
             _fel.pop(nyckel, None)
+            await analysera(nyckel)
         except Exception as e:  # noqa: BLE001
             _misslyckad[nyckel] = time.time()
             _fel[nyckel] = str(e).removeprefix("ERROR: ")[:300]
@@ -152,6 +180,86 @@ async def _hamta(nyckel: str) -> None:
                 rest.unlink(missing_ok=True)
         finally:
             _pagar.discard(nyckel)
+
+
+# ── Mätning med ffmpeg ───────────────────────────────────────────────────────
+
+_RE_CROP = re.compile(r"crop=(\d+):(\d+):(\d+):(\d+)")
+_RE_STORLEK = re.compile(r"Video:.*?, (\d{2,5})x(\d{2,5})[ ,\[]")
+_RE_SVART = re.compile(r"black_start:\s*([\d.]+)\s+black_end:\s*([\d.]+)")
+
+
+def tolka_storlek(text: str) -> tuple[int, int] | None:
+    m = _RE_STORLEK.search(text)
+    return (int(m.group(1)), int(m.group(2))) if m else None
+
+
+def tolka_crop(text: str, storlek: tuple[int, int] | None) -> list[int] | None:
+    """Sista crop=-raden (cropdetect med reset=0 ger hela trailerns bildyta). Orimliga värden,
+    till exempel en nästan helt mörk trailer, ger None (då beskärs inget)."""
+    traffar = _RE_CROP.findall(text)
+    if not traffar or not storlek:
+        return None
+    w, h, x, y = (int(v) for v in traffar[-1])
+    W, H = storlek
+    if w <= 0 or h <= 0 or x + w > W or y + h > H or w * h < 0.5 * W * H:
+        return None
+    if w >= W - 4 and h >= H - 4:
+        return None  # inga kanter att ta bort
+    return [x, y, w, h]
+
+
+def tolka_svart(text: str) -> list[tuple[float, float]]:
+    return [(float(a), float(b)) for a, b in _RE_SVART.findall(text)]
+
+
+def valj_start(svart: list[tuple[float, float]], standard: float = STANDARD_START, tak: float = MAX_START) -> float:
+    """Börja efter den sista svarta övergången inom de första sekunderna (efter bolagsloggorna)."""
+    slut = [b for a, b in svart if b <= tak]
+    return round(max(slut), 2) if slut else standard
+
+
+async def _kor(*argv: str, tidsgrans: float = 120) -> str:
+    proc = await asyncio.create_subprocess_exec(
+        *argv, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE,
+    )
+    try:
+        _, fel = await asyncio.wait_for(proc.communicate(), tidsgrans)
+    except asyncio.TimeoutError:
+        proc.kill()
+        await proc.wait()
+        raise RuntimeError("ffmpeg tog för lång tid")
+    return (fel or b"").decode(errors="replace")
+
+
+async def analysera(nyckel: str) -> dict | None:
+    """Mäter bildytan och startpunkten och sparar dem i {nyckel}.json."""
+    p = fil(nyckel)
+    if not p.is_file():
+        return None
+    try:
+        borjan = await _kor(FFMPEG, "-hide_banner", "-nostats", "-t", str(MAX_START + 2), "-i", str(p),
+                            "-vf", "blackdetect=d=0.08:pix_th=0.10", "-an", "-f", "null", "-")
+        start = valj_start(tolka_svart(borjan))
+        # Kanterna mäts efter bolagsloggorna (en logga kan fylla hela bilden).
+        kanter = await _kor(FFMPEG, "-hide_banner", "-nostats", "-ss", str(start + 0.5), "-skip_frame", "nokey",
+                            "-i", str(p), "-vf", "cropdetect=limit=24:round=2:reset=0", "-an", "-f", "null", "-")
+    except (OSError, RuntimeError) as e:
+        log.warning("Trailern %s gick inte att mäta: %s", nyckel, e)
+        return None
+    storlek = tolka_storlek(kanter) or tolka_storlek(borjan)
+    ut = {"start": start, "crop": tolka_crop(kanter, storlek), "storlek": list(storlek) if storlek else None}
+    try:
+        info_fil(nyckel).write_text(json.dumps(ut))
+    except OSError:
+        return None
+    return ut
+
+
+async def _mat(nyckel: str) -> None:
+    assert _sem is not None
+    async with _sem:
+        await analysera(nyckel)
 
 
 def stada(nu: float | None = None) -> list[str]:
@@ -170,6 +278,10 @@ def stada(nu: float | None = None) -> list[str]:
                 p.unlink(missing_ok=True)
                 borttagna.append(p.name)
             continue
+        if p.suffix == ".json":
+            if not fil(p.stem).is_file():
+                p.unlink(missing_ok=True)
+            continue
         if p.suffix != ".mp4":
             continue
         if p.stem not in _aktuella and nu - st.st_mtime > MAX_ALDER:
@@ -185,6 +297,9 @@ def stada(nu: float | None = None) -> list[str]:
         p.unlink(missing_ok=True)
         borttagna.append(p.name)
         summa -= storlek
+    for j in MAPP.glob("*.json"):
+        if not fil(j.stem).is_file():
+            j.unlink(missing_ok=True)
     return borttagna
 
 

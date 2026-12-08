@@ -132,6 +132,9 @@ export interface Kort {
   trailer?: string | null;
   /** Trailern finns som fil på servern (spelas utan YouTube): /mobil/trailerfil/{trailer}.mp4. */
   trailer_fil?: boolean;
+  /** Mätt på servern: var trailern börjar (s) och bildytan innanför svarta kanter [x, y, b, h, B, H]. */
+  trailer_start?: number;
+  trailer_crop?: number[];
   /** Bara i För dig: "Liknar Oppenheimer", längd eller antal säsonger, genrer, fakta och teman. */
   liknar?: string | null;
   omfang?: string | null;
@@ -158,6 +161,8 @@ export interface Utforska {
   hog_totalt?: number;
   test?: boolean;
   styrning?: Styrning;
+  trailer_ljud?: boolean;
+  hog_autostart?: boolean;
 }
 
 /** Attribut för långtryck (snabbmeny.ts) för ett TMDB-kort. */
@@ -361,6 +366,8 @@ export interface Installningar {
   fordig?: ForDigVal;
   fordig_test?: boolean;
   styrning?: Styrning;
+  trailer_ljud?: boolean;
+  hog_autostart?: boolean;
   genrer?: { id: string; namn: string }[];
 }
 export function hamtaInstallningar(token: string): Promise<Installningar> {

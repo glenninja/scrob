@@ -796,6 +796,9 @@ async def hem(
 ):
     from routers.mobil_attse import schemalagg
     schemalagg(bakgrund, current_user.id)
+    # Utforska och dess trailers byggs i bakgrunden, så att de är klara när jag går dit.
+    from routers.mobil_utforska import forvarm
+    forvarm(current_user.id)
     nu = utcnow()
     idag = datetime.now(ZoneInfo("Europe/Stockholm")).date()
     settings = await _settings(db, current_user.id)
@@ -884,6 +887,9 @@ class InstallningarIn(BaseModel):
     fordig_test: Optional[bool] = None
     # Hur högen styrs: svep och knappar, bara svep eller bara knappar.
     styrning: Optional[str] = Field(None, pattern=r"^(bada|svep|knappar)$")
+    # Trailers: ljud på från början (valet följer sedan med mellan korten) och autostart i högen.
+    trailer_ljud: Optional[bool] = None
+    hog_autostart: Optional[bool] = None
 
 
 def rensa_kallor(v) -> list[str]:
@@ -907,6 +913,8 @@ def _installningar_ut(mobil: dict) -> dict:
         "fordig": rensa_val(mobil.get("fordig_val")),
         "fordig_test": bool(mobil.get("fordig_test")),
         "styrning": styrning_for(mobil),
+        "trailer_ljud": bool(mobil.get("trailer_ljud")),
+        "hog_autostart": bool(mobil.get("hog_autostart")),
         "genrer": [{"id": g, "namn": namn} for g, (namn, _) in GENRE_VAL.items()],
     }
 
@@ -943,6 +951,10 @@ async def spara_installningar(
         mobil["hog_styrning"] = body.styrning
     if body.fordig_test is not None:
         mobil["fordig_test"] = body.fordig_test
+    if body.trailer_ljud is not None:
+        mobil["trailer_ljud"] = body.trailer_ljud
+    if body.hog_autostart is not None:
+        mobil["hog_autostart"] = body.hog_autostart
     prefs["mobil"] = mobil
     settings.preferences = prefs
     flag_modified(settings, "preferences")

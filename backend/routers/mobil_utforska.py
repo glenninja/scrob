@@ -17,6 +17,7 @@ cachas en stund per användare; status, Att se och betyg räknas alltid om.
 from __future__ import annotations
 
 import asyncio
+import logging
 import itertools
 import re
 import time
@@ -628,9 +629,16 @@ async def utforska(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user_or_api_key),
 ):
-    lang = await get_user_metadata_language(db, current_user.id)
-    listor = await _listor(db, current_user.id, lang)
-    settings = await _installningar(db, current_user.id)
+    _senast_byggd[current_user.id] = time.monotonic()
+    return await _bygg_utforska(db, current_user.id)
+
+
+async def _bygg_utforska(db: AsyncSession, user_id: int) -> dict:
+    """Allt i Utforska. Körs vid besök, och i bakgrunden (forvarm) så att Utvalt och högen,
+    och deras trailers, är klara innan jag kommer dit."""
+    lang = await get_user_metadata_language(db, user_id)
+    listor = await _listor(db, user_id, lang)
+    settings = await _installningar(db, user_id)
     ej = _ej_intresserad(settings)
     bort = {e["nyckel"] for e in ej}
     antal = ovilja(ej)
@@ -639,9 +647,9 @@ async def utforska(
         return [dict(k) for k in kort if nyckel_for(k["typ"], k["tmdb_id"]) not in bort]
 
     from routers.media import get_user_tmdb_key
-    tmdb_nyckel = await get_user_tmdb_key(db, current_user.id)
-    utvalda, hog, val = await _period_listor(db, current_user.id, settings, tmdb_nyckel, lang, listor)
-    utvalda = await _berika(db, current_user.id, rensa(utvalda), vanta_betyg=MAX_UTVALDA)
+    tmdb_nyckel = await get_user_tmdb_key(db, user_id)
+    utvalda, hog, val = await _period_listor(db, user_id, settings, tmdb_nyckel, lang, listor)
+    utvalda = await _berika(db, user_id, rensa(utvalda), vanta_betyg=MAX_UTVALDA)
     await _utvalda_extra(tmdb_nyckel, lang, utvalda)
     # För dig är den sparade högen. Det som redan visas överst upprepas inte, och det som redan
     # finns, är begärt, ligger i Att se eller är sett hoppas över. När allt är svept kommer en ny.
@@ -653,21 +661,21 @@ async def utforska(
         # Samma testhög varje gång (alla 15 visas, även de som redan svepts).
         sparad = mobil.get("fordig_testhog") or []
         if not sparad:
-            sparad = await _testhog(db, current_user.id, tmdb_nyckel, lang, listor, bort | {nyckel_for(t, i) for t, i in i_utvalda})
+            sparad = await _testhog(db, user_id, tmdb_nyckel, lang, listor, bort | {nyckel_for(t, i) for t, i in i_utvalda})
             if sparad:
                 mobil["fordig_testhog"] = _kopia(sparad)
                 bytt = True
-        for_dig = await _berika(db, current_user.id, _kopia(sparad))
+        for_dig = await _berika(db, user_id, _kopia(sparad))
         hog = for_dig
     else:
         async def synliga(h: list[dict]) -> list[dict]:
             kort = sortera_bort_ovilja([k for k in rensa(h) if (k["typ"], k["tmdb_id"]) not in i_utvalda], antal)
-            return [k for k in await _berika(db, current_user.id, kort) if not mobil_fordig.ska_doljas(k)]
+            return [k for k in await _berika(db, user_id, kort) if not mobil_fordig.ska_doljas(k)]
         for_dig = await synliga(hog)
         if not for_dig:
             # Genomsvept: en ny hög direkt.
             _minns_visade(mobil, hog)
-            ny = await _bygg_hog(db, current_user.id, mobil, val, tmdb_nyckel, lang, listor)
+            ny = await _bygg_hog(db, user_id, mobil, val, tmdb_nyckel, lang, listor)
             if ny:
                 mobil["fordig"] = {"nyckel": f"{mobil_fordig.val_nyckel(val)}|{lang or ''}", "kort": ny}
                 hog = ny
@@ -690,11 +698,60 @@ async def utforska(
         {k["trailer"]: f"{var} · {k.get('titel') or ''}" for var, lista in (("För dig", for_dig), ("Utvalt", utvalda))
          for k in lista if k.get("trailer")},
     )
-    ut = {"utvalda": utvalda, "for_dig": for_dig, "hog_totalt": len(hog), "test": test, "styrning": styrning_for(mobil)}
+    ut = {"utvalda": utvalda, "for_dig": for_dig, "hog_totalt": len(hog), "test": test, "styrning": styrning_for(mobil),
+          "trailer_ljud": bool(mobil.get("trailer_ljud")), "hog_autostart": bool(mobil.get("hog_autostart"))}
     for namn in ("filmer", "serier", "snart_bio", "nya_serier"):
-        ut[namn] = await _berika(db, current_user.id, sortera_bort_ovilja(rensa(listor.get(namn, [])), antal))
+        ut[namn] = await _berika(db, user_id, sortera_bort_ovilja(rensa(listor.get(namn, [])), antal))
     ut["har_froer"] = listor["har_froer"]
     return ut
+
+
+
+
+# ── Förvärmning: Utforska och trailers byggs i bakgrunden ─────────────────────
+# När Hem öppnas (och sedan varje timme medan appen körs) byggs Utforska i bakgrunden, så att
+# ett nytt Utvalt och en ny hög, och deras trailers, laddas ner innan jag går dit.
+
+FORVARM_MIN_SEK = 20 * 60       # inte oftare än så här per användare
+FORVARM_VARV_SEK = 60 * 60
+_senast_byggd: dict[int, float] = {}
+_forvarm_uppgifter: set = set()
+_varv_igang = False
+
+
+def forvarm(user_id: int) -> None:
+    """Bygger Utforska i bakgrunden om det inte gjorts nyligen. Väntar inte."""
+    global _varv_igang
+    nu = time.monotonic()
+    if nu - _senast_byggd.get(user_id, -1e9) >= FORVARM_MIN_SEK:
+        _senast_byggd[user_id] = nu
+        _starta(_forvarm_en(user_id))
+    if not _varv_igang:
+        _varv_igang = True
+        _starta(_varv())
+
+
+def _starta(coro) -> None:
+    t = asyncio.create_task(coro)
+    _forvarm_uppgifter.add(t)
+    t.add_done_callback(_forvarm_uppgifter.discard)
+
+
+async def _forvarm_en(user_id: int) -> None:
+    from db import AsyncSessionLocal
+    try:
+        async with AsyncSessionLocal() as db:
+            await _bygg_utforska(db, user_id)
+    except Exception:  # noqa: BLE001 – bakgrunden får aldrig fälla appen
+        logging.getLogger(__name__).exception("Förvärmningen av Utforska misslyckades")
+
+
+async def _varv() -> None:
+    while True:
+        await asyncio.sleep(FORVARM_VARV_SEK)
+        for uid in list(_senast_byggd):
+            _senast_byggd[uid] = time.monotonic()
+            await _forvarm_en(uid)
 
 
 # ── Inte intresserad (U9) ────────────────────────────────────────────────────
