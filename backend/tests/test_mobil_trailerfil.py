@@ -141,3 +141,50 @@ class StatusTests(Bas):
         self.assertEqual(lagen, [("Utvalt · A", "klar"), ("För dig · B", "hamtas"), ("ccccccccccc", "fel"), ("ddddddddddd", "vantar")])
         self.assertEqual(s["trailers"][2]["fel"], "Sign in to confirm your age")
         self.assertEqual(s["trailers"][0]["mb"], 1.0)
+
+
+class MatningTests(unittest.TestCase):
+    UT = (
+        "  Stream #0:0[0x1](und): Video: h264 (High) (avc1 / 0x31637661), yuv420p(tv, bt709, progressive), 1280x720 [SAR 1:1 DAR 16:9], 1500 kb/s, 24 fps\n"
+        "[Parsed_cropdetect_0 @ 0x1] x1:0 x2:1279 y1:92 y2:627 w:1280 h:528 x:0 y:96 pts:1 t:0.5 crop=1280:528:0:96\n"
+        "[Parsed_cropdetect_0 @ 0x1] x1:0 x2:1279 y1:92 y2:627 w:1280 h:536 x:0 y:92 pts:2 t:9.5 crop=1280:536:0:92\n"
+    )
+
+    def test_storlek_och_crop(self):
+        st = tf.tolka_storlek(self.UT)
+        self.assertEqual(st, (1280, 720))
+        self.assertEqual(tf.tolka_crop(self.UT, st), [0, 92, 1280, 536])
+
+    def test_crop_utan_kanter_eller_orimlig(self):
+        self.assertIsNone(tf.tolka_crop("crop=1280:720:0:0", (1280, 720)))
+        self.assertIsNone(tf.tolka_crop("crop=1280:200:0:260", (1280, 720)))  # nästan helt mörk
+        self.assertIsNone(tf.tolka_crop("crop=1280:536:0:300", (1280, 720)))  # utanför bilden
+        self.assertIsNone(tf.tolka_crop("", (1280, 720)))
+        self.assertIsNone(tf.tolka_crop("crop=1280:536:0:92", None))
+
+    def test_start_efter_loggor(self):
+        text = ("[blackdetect @ 0x1] black_start:0 black_end:1.5 black_duration:1.5\n"
+                "[blackdetect @ 0x1] black_start:4.5 black_end:5.04 black_duration:0.54\n"
+                "[blackdetect @ 0x1] black_start:11 black_end:11.5 black_duration:0.5\n")
+        self.assertEqual(tf.tolka_svart(text), [(0.0, 1.5), (4.5, 5.04), (11.0, 11.5)])
+        self.assertEqual(tf.valj_start(tf.tolka_svart(text)), 5.04)
+        self.assertEqual(tf.valj_start([]), tf.STANDARD_START)
+
+
+class InfoTests(Bas):
+    def test_markera_med_matning(self):
+        self.skapa("aaaaaaaaaaa.mp4")
+        (tf.MAPP / "aaaaaaaaaaa.json").write_text('{"start": 5.0, "crop": [0, 92, 1280, 536], "storlek": [1280, 720]}')
+        self.skapa("bbbbbbbbbbb.mp4")
+        (tf.MAPP / "bbbbbbbbbbb.json").write_text('{"start": 2.0, "crop": null, "storlek": [1280, 720]}')
+        kort = [{"trailer": "aaaaaaaaaaa"}, {"trailer": "bbbbbbbbbbb"}]
+        tf.markera(kort)
+        self.assertEqual(kort[0]["trailer_start"], 5.0)
+        self.assertEqual(kort[0]["trailer_crop"], [0, 92, 1280, 536, 1280, 720])
+        self.assertEqual(kort[1]["trailer_start"], 2.0)
+        self.assertNotIn("trailer_crop", kort[1])
+
+    def test_stada_tar_bort_ensam_json(self):
+        (tf.MAPP / "ccccccccccc.json").write_text("{}")
+        tf.stada()
+        self.assertFalse((tf.MAPP / "ccccccccccc.json").exists())

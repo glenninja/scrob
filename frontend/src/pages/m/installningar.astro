@@ -14,6 +14,8 @@ let kallor: KallaId[] = lasKallor(Astro.cookies.get("mobil_kallor")?.value);
 let fordig: ForDigVal = { gillar: [], undvik: [], fran_ar: null, typ: "bada", utvalt_takt: "dag" };
 let genrer: { id: string; namn: string }[] = [];
 let fordigTest = false;
+let trailerLjud = false;
+let hogAutostart = false;
 let styrning = "bada";
 const KAKA = { path: "/", maxAge: 60 * 60 * 24 * 400, sameSite: "lax" } as const;
 try {
@@ -25,6 +27,8 @@ try {
   if (sparat.fordig) fordig = sparat.fordig;
   if (Array.isArray(sparat.genrer)) genrer = sparat.genrer;
   fordigTest = Boolean(sparat.fordig_test);
+  trailerLjud = Boolean(sparat.trailer_ljud);
+  hogAutostart = Boolean(sparat.hog_autostart);
   if (sparat.styrning) styrning = sparat.styrning;
   if (Array.isArray(sparat.kallor)) {
     kallor = lasKallor(kallorKaka(sparat.kallor));
@@ -138,6 +142,26 @@ const namn = user?.display_name || user?.username || "";
   <p class="fot">Återställ tar bort Att se, Inte intresserad och det högen lärt sig av svepen för allt som visats i högen, även i testläget. Begäranden till Radarr och Sonarr ligger kvar.</p>
 
   <p class="rubrik" id="trailer-rubrik">Trailers</p>
+  <ul class="grupp kallor" aria-labelledby="trailer-rubrik">
+    <li>
+      <label class="kalla">
+        <span class="tema-text">
+          <span class="tema-namn">Ljud</span>
+          <span class="tema-besk">Trailers börjar med ljud. Ändrar du ljudet på ett kort följer valet med i Utvalt och högen.</span>
+        </span>
+        <input type="checkbox" role="switch" class="vaxel" data-trailer-val="trailer_ljud" checked={trailerLjud} />
+      </label>
+    </li>
+    <li>
+      <label class="kalla">
+        <span class="tema-text">
+          <span class="tema-namn">Spela direkt i högen</span>
+          <span class="tema-besk">Trailern börjar av sig själv efter 1,5 sekunder. Tryck på den för att se kortet igen.</span>
+        </span>
+        <input type="checkbox" role="switch" class="vaxel" data-trailer-val="hog_autostart" checked={hogAutostart} />
+      </label>
+    </li>
+  </ul>
   <div class="grupp trailerstatus" aria-labelledby="trailer-rubrik" data-trailerstatus>
     <p class="ts-sammanfattning" data-ts-summa>Hämtar läget …</p>
     <ul class="ts-lista" data-ts-lista></ul>
@@ -361,6 +385,30 @@ const namn = user?.display_name || user?.username || "";
     await hamta();
   }
   document.addEventListener("astro:page-load", () => void initTrailerstatus());
+
+  function initTrailerVal(): void {
+    for (const vaxel of document.querySelectorAll<HTMLInputElement>("[data-trailer-val]")) {
+      if (vaxel.dataset.init) continue;
+      vaxel.dataset.init = "1";
+      vaxel.addEventListener("change", async () => {
+        try {
+          const svar = await fetch("/api/proxy/mobil/installningar", {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ [vaxel.dataset.trailerVal!]: vaxel.checked }),
+          });
+          if (!svar.ok) throw new Error(String(svar.status));
+          // Ny standard för ljudet: valet under besöket (trailer.ts) gäller inte längre.
+          if (vaxel.dataset.trailerVal === "trailer_ljud") sessionStorage.removeItem("mobil_trailer_ljud");
+        } catch {
+          vaxel.checked = !vaxel.checked;
+          visaToast("Valet gick inte att spara. Försök igen.");
+        }
+      });
+    }
+  }
+  document.addEventListener("astro:page-load", initTrailerVal);
 
 </script>
 

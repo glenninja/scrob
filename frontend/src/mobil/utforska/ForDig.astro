@@ -6,8 +6,8 @@ import type { Kort } from "../api";
 import { bild, titelLank } from "../api";
 import Kallor from "../Kallor.astro";
 
-interface Props { kort: Kort[]; harFroer: boolean; totalt: number; test?: boolean; styrning?: string }
-const { kort, harFroer, totalt, test = false, styrning = "bada" } = Astro.props;
+interface Props { kort: Kort[]; harFroer: boolean; totalt: number; test?: boolean; styrning?: string; ljud?: boolean; autostart?: boolean }
+const { kort, harFroer, totalt, test = false, styrning = "bada", ljud = false, autostart = false } = Astro.props;
 
 const lista = (delar: string[]) =>
   delar.length <= 1 ? (delar[0] ?? "") : `${delar.slice(0, -1).join(", ")} och ${delar[delar.length - 1]}`;
@@ -15,7 +15,8 @@ const liknar = [...new Set(kort.map((k) => k.liknar?.replace(/^Liknar /, "")).fi
 const meta = (k: Kort) =>
   [k.typ === "film" ? "Film" : "Serie", k.ar, k.omfang].filter(Boolean).join(" · ");
 ---
-<section class="for-dig" aria-labelledby="fordig-rubrik" data-fordig data-totalt={totalt} data-styrning={styrning} data-test={test ? "1" : undefined}>
+<section class="for-dig" aria-labelledby="fordig-rubrik" data-fordig data-totalt={totalt} data-styrning={styrning} data-test={test ? "1" : undefined}
+  data-trailer-ljud={ljud ? "1" : "0"} data-autostart={autostart ? "1" : undefined}>
   <h2 id="fordig-rubrik" class="serif">För dig</h2>
   {kort.length === 0 ? (
     <p class="tomt">
@@ -57,6 +58,7 @@ const meta = (k: Kort) =>
               <article class="hk" data-kort data-typ={k.typ} data-tmdb={k.tmdb_id} data-namn={k.titel}
                 data-genrer={(k.genrer ?? []).join(",")} data-liknar={k.liknar?.replace(/^Liknar /, "") ?? ""}
                 data-trailer={k.trailer ?? undefined} data-fil={k.trailer && k.trailer_fil ? `/api/proxy/mobil/trailerfil/${k.trailer}.mp4` : undefined}
+                data-fil-start={k.trailer_fil ? k.trailer_start ?? undefined : undefined} data-fil-crop={k.trailer_fil ? k.trailer_crop?.join(",") : undefined}
                 aria-label={k.titel} hidden>
                 <a class="affisch" href={lank} tabindex="-1" aria-hidden="true">
                   {src && <img src={src} alt="" decoding="async" draggable="false" />}
