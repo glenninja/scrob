@@ -62,6 +62,8 @@ export function spelare(): HTMLVideoElement {
   el.setAttribute("muted", "");
   el.tabIndex = -1;
   el.className = "trailerfil";
+  el.controls = false;
+  el.removeAttribute("controls");
   return el;
 }
 
@@ -100,9 +102,13 @@ function lagg(ruta: HTMLElement): void {
   }
   const [x, y, w, h, W, H] = beskarning;
   const s = Math.max(cw / w, ch / h);
+  // Spelaren är aldrig större än rutan (k ≤ 1): en <video> som är mycket större än sin ruta fick
+  // Safari att visa sina egna knappar (−10, paus, +10). Förstoringen görs i stället med transform.
+  const k = Math.min(cw / W, ch / H);
   v.style.cssText =
-    `position:absolute;object-fit:fill;max-width:none;transform:none;inset:auto;` +
-    `width:${W * s}px;height:${H * s}px;left:${(cw - w * s) / 2 - x * s}px;top:${(ch - h * s) / 2 - y * s}px;`;
+    `position:absolute;object-fit:fill;max-width:none;inset:auto;transform-origin:0 0;` +
+    `width:${W * k}px;height:${H * k}px;left:${(cw - w * s) / 2 - x * s}px;top:${(ch - h * s) / 2 - y * s}px;` +
+    `transform:scale(${s / k});`;
   ruta.classList.add("beskuren");
 }
 
@@ -124,6 +130,7 @@ export function laddaIn(ruta: HTMLElement, kort: Kort, h: Handelser = {}, fortsa
   iakttagare = new ResizeObserver(() => lagg(ruta));
   iakttagare.observe(ruta);
   lagg(ruta);
+  v.controls = false;
   v.muted = !(ljud() && valsignad);
   if (!samma) {
     v.dataset.fil = kort.fil;
@@ -167,6 +174,34 @@ export function stoppa(behallare?: Element): void {
 }
 
 // ── Helskärm ──────────────────────────────────────────────────────────────────
+// iPhones egen helskärmsspelare (webkitEnterFullscreen) för spelaren där den ligger i kortet. Den
+// måste anropas i själva trycket och kräver att filen börjat laddas; går det inte används dialogen nedan.
+
+type IosVideo = HTMLVideoElement & { webkitEnterFullscreen?: () => void };
+
+/** Öppnar trailern i iPhones egen helskärm, med ljud. Falskt om det inte gick (då görs inget). */
+export function inbyggdHelskarm(ruta: Element, start: number, efterAt: () => void = () => {}): boolean {
+  const v = spelare() as IosVideo;
+  if (!ager(ruta) || !v.currentSrc || v.readyState < 1 || typeof v.webkitEnterFullscreen !== "function") return false;
+  try {
+    v.webkitEnterFullscreen();
+  } catch {
+    return false;
+  }
+  valsignad = true;
+  if (v.ended) v.currentTime = start;
+  v.muted = false;
+  if (v.paused) void v.play().catch(() => { /* Safaris knappar finns */ });
+  v.addEventListener("webkitendfullscreen", () => {
+    // Tillbaka i kortet: fortsätter där den var, med ljud enligt valet.
+    v.muted = !ljud();
+    if (ager(ruta) && v.paused && !v.ended) void spela();
+    efterAt();
+  }, { once: true });
+  return true;
+}
+
+// ── Helskärm i en dialog (reserv) ──────────────────────────────────────────────────────────────────
 // Långtryck (eller knappen i Utvalt) visar trailern stort, med Safaris egna knappar; samma spelare
 // fortsätter där den var. Stängs den går trailern tillbaka till kortet (efterAt).
 

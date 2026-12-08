@@ -13,7 +13,7 @@
 import { navigate } from "astro:transitions/client";
 import { angraBegaran, begarFranHog } from "../begaran";
 import { visaToast } from "../toast";
-import { ager, helskarm, laddaIn, lasKort, sattLjud, spela, spelare, stoppa as stoppaFil } from "./trailer";
+import { ager, inbyggdHelskarm, helskarm, laddaIn, lasKort, sattLjud, spela, spelare, stoppa as stoppaFil } from "./trailer";
 
 type Handling = "vanster" | "upp" | "hoger";
 
@@ -520,6 +520,7 @@ function init(sektion: HTMLElement): void {
     if (t.closest("[data-spela]")) {
       e.preventDefault();
       if (!el.dataset.villSpela) startaTrailer(el);
+      spelare().muted = false; // helskärm med ljud (startaTrailer följer annars valet)
       return;
     }
     const ljud = t.closest<HTMLButtonElement>("[data-ljud]");
@@ -561,16 +562,24 @@ function init(sektion: HTMLElement): void {
     const x = e.clientX;
     const y = e.clientY;
     const flytta = (m: PointerEvent) => { if (Math.hypot(m.clientX - x, m.clientY - y) > 8) clearTimeout(lang); };
-    ytan.addEventListener("pointermove", flytta, { signal });
-    const slapp = () => { clearTimeout(lang); ytan.removeEventListener("pointermove", flytta); };
-    ytan.addEventListener("pointerup", slapp, { once: true, signal });
-    ytan.addEventListener("pointercancel", slapp, { once: true, signal });
+    const slut = new AbortController();
+    const lyss = { signal: AbortSignal.any([signal, slut.signal]) };
+    const avbryt = () => { clearTimeout(lang); slut.abort(); };
+    // Helskärmen måste öppnas i ett tryck: när fingret släpps efter långtrycket.
+    const slapp = () => {
+      avbryt();
+      if (langtryckt && kvar[0] === el) oppnaHelskarm(el);
+    };
+    ytan.addEventListener("pointermove", flytta, lyss);
+    ytan.addEventListener("touchend", slapp, lyss);
+    ytan.addEventListener("pointerup", (u) => { if (u.pointerType !== "touch") slapp(); }, lyss);
+    ytan.addEventListener("pointercancel", avbryt, lyss);
+    ytan.addEventListener("touchcancel", avbryt, lyss);
     lang = window.setTimeout(() => {
       if (kvar[0] !== el || flyttat) return;
       langtryckt = true;
       start = null; // inget svep av samma tryck
       tillbaka(el);
-      oppnaHelskarm(el);
     }, LANG_MS);
   }, { signal });
   ytan.addEventListener("click", (e) => {
@@ -583,6 +592,20 @@ function init(sektion: HTMLElement): void {
   function oppnaHelskarm(el: HTMLElement): void {
     const info = lasKort(el);
     if (!info) return;
+    // Filen ligger redan i kortet: iPhones egen helskärm, och sedan fortsätter den på kortet.
+    const ruta = el.querySelector<HTMLElement>("[data-ruta]");
+    const borjan = el.dataset.filStart ? info.start : START_S;
+    if (ruta && inbyggdHelskarm(ruta, borjan, () => {
+      if (kvar[0] !== el || spelare().ended) {
+        el.dataset.avbruten = "1";
+        stoppaTrailer();
+        forladda();
+      }
+    })) {
+      if (!el.dataset.villSpela) startaTrailer(el);
+      spelare().muted = false; // helskärm med ljud (startaTrailer följer annars valet)
+      return;
+    }
     const pagaende = el.classList.contains("spelar");
     if (!pagaende) stoppaTrailer();
     clearTimeout(auto);
