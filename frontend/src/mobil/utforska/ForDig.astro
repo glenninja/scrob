@@ -6,8 +6,8 @@ import type { Kort } from "../api";
 import { bild, titelLank } from "../api";
 import Kallor from "../Kallor.astro";
 
-interface Props { kort: Kort[]; harFroer: boolean; totalt: number; test?: boolean; styrning?: string; ljud?: boolean; autostart?: boolean }
-const { kort, harFroer, totalt, test = false, styrning = "bada", ljud = false, autostart = false } = Astro.props;
+interface Props { kort: Kort[]; harFroer: boolean; totalt: number; styrning?: string; ljud?: boolean; autostart?: boolean }
+const { kort, harFroer, totalt, styrning = "bada", ljud = false, autostart = false } = Astro.props;
 
 const lista = (delar: string[]) =>
   delar.length <= 1 ? (delar[0] ?? "") : `${delar.slice(0, -1).join(", ")} och ${delar[delar.length - 1]}`;
@@ -15,7 +15,7 @@ const liknar = [...new Set(kort.map((k) => k.liknar?.replace(/^Liknar /, "")).fi
 const meta = (k: Kort) =>
   [k.typ === "film" ? "Film" : "Serie", k.ar, k.omfang].filter(Boolean).join(" · ");
 ---
-<section class="for-dig" aria-labelledby="fordig-rubrik" data-fordig data-totalt={totalt} data-styrning={styrning} data-test={test ? "1" : undefined}
+<section class="for-dig" aria-labelledby="fordig-rubrik" data-fordig data-totalt={totalt} data-styrning={styrning}
   data-trailer-ljud={ljud ? "1" : "0"} data-autostart={autostart ? "1" : undefined}>
   <h2 id="fordig-rubrik" class="serif">För dig</h2>
   {kort.length === 0 ? (
@@ -35,7 +35,7 @@ const meta = (k: Kort) =>
         </span>
         <span class="ingang-text">
           <span class="ingang-rubrik serif" data-ingang-rubrik>{kort.length === 1 ? "1 nytt förslag" : `${kort.length} nya förslag`}</span>
-          <span class="ingang-under">{test ? "Testläge med slumpade förslag." : liknar.length ? `Liknar ${lista(liknar)}.` : ""}</span>
+          <span class="ingang-under">{liknar.length ? `Liknar ${lista(liknar)}.` : ""}</span>
           <span class="ingang-knapp">Börja svepa</span>
         </span>
       </button>

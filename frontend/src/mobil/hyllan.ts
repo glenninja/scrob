@@ -2,6 +2,7 @@
 // Valen sparas, så att Hyllan ser likadan ut nästa gång.
 type Filter = "allt" | "film" | "serie" | "att-se";
 type Sortering = "sett" | "tillagd" | "ao" | "betyg";
+type AttSe = "alla" | "film" | "serie";
 const NYCKEL = "mobil:hyllan";
 
 const TOMT: Record<Filter, string> = {
@@ -9,6 +10,14 @@ const TOMT: Record<Filter, string> = {
   film: "Inga filmer än.",
   serie: "Inga serier än.",
   "att-se": "Att se är tom. Håll inne på en affisch för att lägga till.",
+};
+// Under Att se, när jag begränsat till filmer eller serier.
+const TOMT_ATTSE: Record<"film" | "serie", string> = {
+  film: "Inga filmer i Att se.",
+  serie: "Inga serier i Att se.",
+};
+const NAMN_ATTSE: Record<"film" | "serie", [string, string]> = {
+  film: ["film i Att se", "filmer i Att se"], serie: ["serie i Att se", "serier i Att se"],
 };
 const NAMN: Record<Filter, [string, string]> = {
   allt: ["titel", "titlar"], film: ["film", "filmer"], serie: ["serie", "serier"], "att-se": ["titel i Att se", "titlar i Att se"],
@@ -33,12 +42,14 @@ function init(): void {
   if (!vagg || vagg.dataset.init) return;
   vagg.dataset.init = "1";
   const flikar = [...document.querySelectorAll<HTMLButtonElement>("[data-filter]")];
+  const undernav = document.querySelector<HTMLElement>("[data-undernav]")!;
+  const attseKnappar = [...undernav.querySelectorAll<HTMLButtonElement>("[data-attse]")];
   const val = document.querySelector<HTMLSelectElement>("[data-sortering]")!;
   const antal = document.querySelector<HTMLElement>("[data-antal]")!;
   const tomt = document.querySelector<HTMLElement>("[data-tomt]")!;
   const poster = [...vagg.querySelectorAll<HTMLElement>("[data-post]")];
 
-  let lage: { filter: Filter; sortering: Sortering } = { filter: "allt", sortering: "sett" };
+  let lage: { filter: Filter; sortering: Sortering; attse: AttSe } = { filter: "allt", sortering: "sett", attse: "alla" };
   try { lage = { ...lage, ...JSON.parse(localStorage.getItem(NYCKEL) || "{}") }; } catch { /* första gången */ }
   // Länken "Hela Att se" från Hem öppnar Hyllan med Att se vald.
   const begard = new URLSearchParams(location.search).get("visa");
@@ -48,22 +59,36 @@ function init(): void {
     const { filter, sortering } = lage;
     flikar.forEach((f) => f.setAttribute("aria-selected", String(f.dataset.filter === filter)));
     val.value = sortering;
+    // Valet Alla / Filmer / Serier visas bara under Att se, med antal per val.
+    undernav.hidden = filter !== "att-se";
+    const attse: AttSe = ["alla", "film", "serie"].includes(lage.attse) ? lage.attse : "alla";
+    const iAttSe = { alla: 0, film: 0, serie: 0 };
     let n = 0;
     for (const p of poster) {
       // En sedd film hör inte till Att se längre (samma regel som i backend).
       const attSe = p.querySelector<HTMLElement>("[data-snabb]")?.dataset.attSe === "1" && !(p.dataset.typ === "film" && p.dataset.sett);
+      if (attSe) {
+        iAttSe.alla++;
+        if (p.dataset.typ === "film" || p.dataset.typ === "serie") iAttSe[p.dataset.typ]++;
+      }
       const syns =
-        filter === "att-se" ? attSe :
+        filter === "att-se" ? attSe && (attse === "alla" || p.dataset.typ === attse) :
         filter === "allt" ? p.dataset.har === "1" :
         p.dataset.typ === filter && p.dataset.har === "1";
       p.hidden = !syns;
       if (syns) n++;
     }
     vagg.append(...[...poster].sort(jamfor(sortering)));
-    const [en, flera] = NAMN[filter];
+    for (const k of attseKnappar) {
+      const id = k.dataset.attse as AttSe;
+      k.setAttribute("aria-pressed", String(id === attse));
+      k.querySelector<HTMLElement>("[data-n]")!.textContent = String(iAttSe[id]);
+    }
+    const delmangd = filter === "att-se" && attse !== "alla" ? attse : null;
+    const [en, flera] = delmangd ? NAMN_ATTSE[delmangd] : NAMN[filter];
     antal.textContent = `${n} ${n === 1 ? en : flera}`;
     tomt.hidden = n > 0;
-    tomt.textContent = TOMT[filter];
+    tomt.textContent = delmangd ? TOMT_ATTSE[delmangd] : TOMT[filter];
     localStorage.setItem(NYCKEL, JSON.stringify(lage));
   }
 
@@ -77,6 +102,7 @@ function init(): void {
       ny.click();
     });
   });
+  attseKnappar.forEach((k) => k.addEventListener("click", () => { lage.attse = k.dataset.attse as AttSe; visa(); }));
   val.addEventListener("change", () => { lage.sortering = val.value as Sortering; visa(); });
   // Något som tas bort ur Att se försvinner inte direkt ur vyn, så Ångra känns rätt;
   // det sorteras om nästa gång man byter filter.

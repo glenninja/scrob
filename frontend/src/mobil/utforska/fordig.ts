@@ -56,7 +56,6 @@ function init(sektion: HTMLElement): void {
   const valKnappar = [...hog.querySelectorAll<HTMLButtonElement>("[data-handling]")];
   const totalt = Number(sektion.dataset.totalt) || 0;
   const svep = sektion.dataset.styrning !== "knappar";
-  const test = Boolean(sektion.dataset.test); // testläget lär inte högen något
   const autostart = Boolean(sektion.dataset.autostart);
   const kvar: HTMLElement[] = [...ytan.querySelectorAll<HTMLElement>("[data-kort]")];
   const logg: { el: HTMLElement; handling: Handling }[] = [];
@@ -320,7 +319,6 @@ function init(sektion: HTMLElement): void {
   // Fas 3: varje svep sparas som en signal som formar nästa hög. Misslyckas det märks inget.
   const SIGNAL: Record<Handling, string> = { hoger: "att_se", upp: "begar", vanster: "nej" };
   function skickaSignal(el: HTMLElement, h: Handling): void {
-    if (test) return;
     const genrer = (el.dataset.genrer ?? "").split(",").filter(Boolean).map(Number);
     void anrop("/api/proxy/mobil/fordig/signal", {
       method: "POST", headers: { "Content-Type": "application/json" },
@@ -328,7 +326,6 @@ function init(sektion: HTMLElement): void {
     }).catch(() => { /* inget */ });
   }
   function glomSignal(el: HTMLElement): void {
-    if (test) return;
     void anrop(`/api/proxy/mobil/fordig/signal?typ=${el.dataset.typ}&tmdb_id=${el.dataset.tmdb}`, { method: "DELETE" }).catch(() => { /* inget */ });
   }
 

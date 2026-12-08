@@ -883,8 +883,6 @@ class InstallningarIn(BaseModel):
     kallor: Optional[list[str]] = None
     # För dig och Utvalt (mobil_fordig.rensa_val): genrer, år, typ och hur ofta listorna byts.
     fordig: Optional[dict] = None
-    # Testläge för högen: 15 slumpade förslag vid varje besök.
-    fordig_test: Optional[bool] = None
     # Hur högen styrs: svep och knappar, bara svep eller bara knappar.
     styrning: Optional[str] = Field(None, pattern=r"^(bada|svep|knappar)$")
     # Trailers: ljud på från början (valet följer sedan med mellan korten) och autostart i högen.
@@ -911,7 +909,6 @@ def _installningar_ut(mobil: dict) -> dict:
         "tema": tema if tema in TEMAN else "biograf",
         "kallor": rensa_kallor(mobil.get("kallor")),
         "fordig": rensa_val(mobil.get("fordig_val")),
-        "fordig_test": bool(mobil.get("fordig_test")),
         "styrning": styrning_for(mobil),
         "trailer_ljud": bool(mobil.get("trailer_ljud")),
         "hog_autostart": bool(mobil.get("hog_autostart")),
@@ -949,8 +946,6 @@ async def spara_installningar(
         mobil["fordig_val"] = rensa_val({**rensa_val(mobil.get("fordig_val")), **body.fordig})
     if body.styrning is not None:
         mobil["hog_styrning"] = body.styrning
-    if body.fordig_test is not None:
-        mobil["fordig_test"] = body.fordig_test
     if body.trailer_ljud is not None:
         mobil["trailer_ljud"] = body.trailer_ljud
     if body.hog_autostart is not None:
