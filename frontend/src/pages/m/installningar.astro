@@ -13,7 +13,6 @@ let kallor: KallaId[] = lasKallor(Astro.cookies.get("mobil_kallor")?.value);
 // Prov: nytt Utvalt i Utforska (bara en kaka i den här webbläsaren, tills Jacob bestämt sig).
 let fordig: ForDigVal = { gillar: [], undvik: [], fran_ar: null, typ: "bada", utvalt_takt: "dag" };
 let genrer: { id: string; namn: string }[] = [];
-let fordigTest = false;
 let trailerLjud = false;
 let hogAutostart = false;
 let styrning = "bada";
@@ -26,7 +25,6 @@ try {
   }
   if (sparat.fordig) fordig = sparat.fordig;
   if (Array.isArray(sparat.genrer)) genrer = sparat.genrer;
-  fordigTest = Boolean(sparat.fordig_test);
   trailerLjud = Boolean(sparat.trailer_ljud);
   hogAutostart = Boolean(sparat.hog_autostart);
   if (sparat.styrning) styrning = sparat.styrning;
@@ -126,20 +124,10 @@ const namn = user?.display_name || user?.username || "";
   </div>
   <p class="fot">Gillade genrer kommer först i högen, undvikna visas inte. Högen lär sig också av dina svep: Begär och Att se ger mer av liknande, Nej tack mindre, och nyare titlar kommer före äldre. Ändringar gäller från nästa besök i Utforska.</p>
 
-  <p class="rubrik" id="test-rubrik">För dig · test</p>
-  <ul class="grupp kallor" aria-labelledby="test-rubrik">
-    <li>
-      <label class="kalla">
-        <span class="tema-text">
-          <span class="tema-namn">Testläge</span>
-          <span class="tema-besk">Samma 15 populära nya titlar med trailer, i stället för dina</span>
-        </span>
-        <input type="checkbox" role="switch" class="vaxel" data-fordig-test checked={fordigTest} />
-      </label>
-    </li>
+  <ul class="grupp kallor">
     <li><button type="button" class="knapprad" data-aterstall>Återställ valen i högen</button></li>
   </ul>
-  <p class="fot">Återställ tar bort Att se, Inte intresserad och det högen lärt sig av svepen för allt som visats i högen, även i testläget. Begäranden till Radarr och Sonarr ligger kvar.</p>
+  <p class="fot">Återställ tar bort Att se, Inte intresserad och det högen lärt sig av svepen för allt som visats i högen. Begäranden till Radarr och Sonarr ligger kvar.</p>
 
   <p class="rubrik" id="trailer-rubrik">Trailers</p>
   <ul class="grupp kallor" aria-labelledby="trailer-rubrik">
@@ -161,12 +149,9 @@ const namn = user?.display_name || user?.username || "";
         <input type="checkbox" role="switch" class="vaxel" data-trailer-val="hog_autostart" checked={hogAutostart} />
       </label>
     </li>
+    <li><a href="/m/trailers"><span>Nedladdade trailers</span><span class="pil" aria-hidden="true">›</span></a></li>
   </ul>
-  <div class="grupp trailerstatus" aria-labelledby="trailer-rubrik" data-trailerstatus>
-    <p class="ts-sammanfattning" data-ts-summa>Hämtar läget …</p>
-    <ul class="ts-lista" data-ts-lista></ul>
-  </div>
-  <p class="fot">Trailers i Utvalt och För dig laddas ner till servern (högst 720p) när Utforska öppnas, så att de spelas utan YouTube. Det som inte visas längre tas bort efter ett dygn.</p>
+  <p class="fot">Trailers i Utvalt och För dig laddas ner till servern i bakgrunden (högst 720p), så att de spelas utan YouTube. En trailer på en titelsida hämtas när sidan öppnas. Det som inte visas längre tas bort efter ett dygn.</p>
 
 
   <p class="rubrik">Scrob</p>
@@ -301,25 +286,10 @@ const namn = user?.display_name || user?.username || "";
   }
   document.addEventListener("astro:page-load", initForDig);
 
-  function initTest(): void {
-    const vaxel = document.querySelector<HTMLInputElement>("[data-fordig-test]");
+  function initAterstall(): void {
     const knapp = document.querySelector<HTMLButtonElement>("[data-aterstall]");
-    if (!vaxel || !knapp || vaxel.dataset.init) return;
-    vaxel.dataset.init = "1";
-    vaxel.addEventListener("change", async () => {
-      try {
-        const svar = await fetch("/api/proxy/mobil/installningar", {
-          method: "POST",
-          credentials: "same-origin",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ fordig_test: vaxel.checked }),
-        });
-        if (!svar.ok) throw new Error(String(svar.status));
-      } catch {
-        vaxel.checked = !vaxel.checked;
-        visaToast("Valet gick inte att spara. Försök igen.");
-      }
-    });
+    if (!knapp || knapp.dataset.init) return;
+    knapp.dataset.init = "1";
     knapp.addEventListener("click", async () => {
       if (!confirm("Ta bort Att se och Inte intresserad för allt som visats i högen?")) return;
       knapp.disabled = true;
@@ -335,56 +305,7 @@ const namn = user?.display_name || user?.username || "";
       }
     });
   }
-  document.addEventListener("astro:page-load", initTest);
-
-  type TrailerRad = { nyckel: string; namn: string; lage: "klar" | "hamtas" | "vantar" | "fel"; mb?: number; sek?: number; fel?: string; nytt_forsok_min?: number };
-  const LAGE: Record<TrailerRad["lage"], string> = { klar: "Klar", hamtas: "Laddas ner", vantar: "I kö", fel: "Misslyckades" };
-  async function initTrailerstatus(): Promise<void> {
-    const ruta = document.querySelector<HTMLElement>("[data-trailerstatus]");
-    if (!ruta || ruta.dataset.init) return;
-    ruta.dataset.init = "1";
-    const summa = ruta.querySelector<HTMLElement>("[data-ts-summa]")!;
-    const lista = ruta.querySelector<HTMLElement>("[data-ts-lista]")!;
-    let timer = 0;
-    const hamta = async () => {
-      try {
-        const svar = await fetch("/api/proxy/mobil/trailerfil-status", { credentials: "same-origin" });
-        if (!svar.ok) throw new Error(String(svar.status));
-        const d = (await svar.json()) as { verktyg: boolean; mapp_mb: number; tak_mb: number; trailers: TrailerRad[] };
-        const klara = d.trailers.filter((t) => t.lage === "klar").length;
-        summa.textContent = !d.verktyg
-          ? "Nedladdning saknas i den här installationen (yt-dlp)."
-          : d.trailers.length
-            ? `${klara} av ${d.trailers.length} nedladdade · ${d.mapp_mb} MB av ${d.tak_mb} MB`
-            : "Öppna Utforska så börjar nedladdningen.";
-        lista.replaceChildren(...d.trailers.map((t) => {
-          const li = document.createElement("li");
-          li.className = `ts-rad ${t.lage}`;
-          const namn = document.createElement("span");
-          namn.className = "ts-namn";
-          namn.textContent = t.namn;
-          const lage = document.createElement("span");
-          lage.className = "ts-lage";
-          lage.textContent = t.lage === "klar" ? `${t.mb} MB${t.sek ? ` · ${Math.round(t.sek)} s` : ""}` : t.lage === "fel" ? `Fel · igen om ${t.nytt_forsok_min} min` : LAGE[t.lage];
-          li.append(namn, lage);
-          if (t.fel) {
-            const fel = document.createElement("span");
-            fel.className = "ts-fel";
-            fel.textContent = t.fel;
-            li.append(fel);
-          }
-          return li;
-        }));
-        // Uppdatera medan något laddas ner.
-        if (d.trailers.some((t) => t.lage === "hamtas" || t.lage === "vantar")) timer = window.setTimeout(hamta, 5000);
-      } catch {
-        summa.textContent = "Läget gick inte att hämta.";
-      }
-    };
-    document.addEventListener("astro:before-swap", () => clearTimeout(timer), { once: true });
-    await hamta();
-  }
-  document.addEventListener("astro:page-load", () => void initTrailerstatus());
+  document.addEventListener("astro:page-load", initAterstall);
 
   function initTrailerVal(): void {
     for (const vaxel of document.querySelectorAll<HTMLInputElement>("[data-trailer-val]")) {
@@ -624,46 +545,6 @@ const namn = user?.display_name || user?.username || "";
     font: inherit;
     text-align: left;
     cursor: pointer;
-  }
-  .trailerstatus {
-    padding: 12px 16px;
-  }
-  .ts-sammanfattning {
-    margin: 0;
-    font-size: 15px;
-  }
-  .ts-lista {
-    list-style: none;
-    margin: 8px 0 0;
-    padding: 0;
-  }
-  .trailerstatus :global(.ts-rad) {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    gap: 2px 12px;
-    padding: 6px 0;
-    border-top: 1px solid color-mix(in srgb, currentColor 10%, transparent);
-    font-size: 13px;
-  }
-  .trailerstatus :global(.ts-namn) {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .trailerstatus :global(.ts-lage) {
-    opacity: 0.7;
-    font-variant-numeric: tabular-nums;
-  }
-  .trailerstatus :global(.ts-rad.fel .ts-lage) {
-    color: #ff8a80;
-    opacity: 1;
-  }
-  .trailerstatus :global(.ts-fel) {
-    grid-column: 1 / -1;
-    font-size: 12px;
-    opacity: 0.6;
-    overflow-wrap: anywhere;
   }
   .knapprad:disabled {
     opacity: 0.5;

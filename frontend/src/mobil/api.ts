@@ -159,7 +159,6 @@ export interface Utforska {
   har_froer: boolean;
   /** Hur många förslag veckans hög i För dig hade från början. */
   hog_totalt?: number;
-  test?: boolean;
   styrning?: Styrning;
   trailer_ljud?: boolean;
   hog_autostart?: boolean;
@@ -364,7 +363,6 @@ export interface Installningar {
   tema: Tema;
   kallor?: KallaId[];
   fordig?: ForDigVal;
-  fordig_test?: boolean;
   styrning?: Styrning;
   trailer_ljud?: boolean;
   hog_autostart?: boolean;

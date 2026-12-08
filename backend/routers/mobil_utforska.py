@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import itertools
 import re
 import time
 from datetime import date, datetime, timedelta, timezone
@@ -591,37 +590,9 @@ def _minns_visade(mobil: dict, kort: list[dict]) -> bool:
     return True
 
 
-async def _testhog(db: AsyncSession, user_id: int, api_key: str | None, lang: str | None, listor: dict, bort: set) -> list[dict]:
-    """Testläget: 15 populära nya filmer och serier med trailer (veckans trendande och nya serier),
-    blandade. Det som redan finns eller är sett tas inte med. Byggs en gång och sparas, så att
-    samma kort (och deras nedladdade trailers) kommer tillbaka; Återställ valen gör dem svepbara igen."""
-    from core.timeutil import utcnow
-    i_ar = utcnow().year
-    sett: set = set()
-    kandidater: list[dict] = []
-    kallor = [listor.get(n) or [] for n in ("filmer", "nya_serier", "serier")]
-    for rad in itertools.zip_longest(*kallor):
-        for k in rad:
-            if not k:
-                continue
-            n = nyckel_for(k["typ"], k["tmdb_id"])
-            if n in sett or n in bort:
-                continue
-            sett.add(n)
-            kandidater.append({f: k.get(f) for f in HOG_FALT})
-    # Nya först (i år och i fjol), äldre bara om det inte räcker.
-    kandidater.sort(key=lambda k: int(k.get("ar") or 0) < i_ar - 1)
-    berikade = await _berika(db, user_id, kandidater[: MAX_FOR_DIG * 3])
-    hog = [k for k in berikade if not mobil_fordig.ska_doljas(k)][: MAX_FOR_DIG * 2]
-    await mobil_fordig.berika_hog(api_key, lang, hog)
-    hog = ([k for k in hog if k.get("trailer")] or hog)[:MAX_FOR_DIG]
-    for k in hog:
-        k["liknar"] = "Testförslag"
-    return hog
-
-
-def _kopia(kort: list[dict]) -> list[dict]:
-    return [dict(k) for k in kort]
+def _rensa_testlage(mobil: dict) -> bool:
+    """Testläget för högen är borttaget: tar bort det som blev sparat av det. True om något togs bort."""
+    return any([mobil.pop("fordig_test", None) is not None, mobil.pop("fordig_testhog", None) is not None])
 
 
 @router.get("/utforska")
@@ -655,32 +626,21 @@ async def _bygg_utforska(db: AsyncSession, user_id: int) -> dict:
     # finns, är begärt, ligger i Att se eller är sett hoppas över. När allt är svept kommer en ny.
     i_utvalda = {(k["typ"], k["tmdb_id"]) for k in utvalda}
     mobil = _mobil_prefs(settings)
-    test = bool(mobil.get("fordig_test"))
-    bytt = False
-    if test:
-        # Samma testhög varje gång (alla 15 visas, även de som redan svepts).
-        sparad = mobil.get("fordig_testhog") or []
-        if not sparad:
-            sparad = await _testhog(db, user_id, tmdb_nyckel, lang, listor, bort | {nyckel_for(t, i) for t, i in i_utvalda})
-            if sparad:
-                mobil["fordig_testhog"] = _kopia(sparad)
-                bytt = True
-        for_dig = await _berika(db, user_id, _kopia(sparad))
-        hog = for_dig
-    else:
-        async def synliga(h: list[dict]) -> list[dict]:
-            kort = sortera_bort_ovilja([k for k in rensa(h) if (k["typ"], k["tmdb_id"]) not in i_utvalda], antal)
-            return [k for k in await _berika(db, user_id, kort) if not mobil_fordig.ska_doljas(k)]
-        for_dig = await synliga(hog)
-        if not for_dig:
-            # Genomsvept: en ny hög direkt.
-            _minns_visade(mobil, hog)
-            ny = await _bygg_hog(db, user_id, mobil, val, tmdb_nyckel, lang, listor)
-            if ny:
-                mobil["fordig"] = {"nyckel": f"{mobil_fordig.val_nyckel(val)}|{lang or ''}", "kort": ny}
-                hog = ny
-                bytt = True
-                for_dig = await synliga(hog)
+    bytt = _rensa_testlage(mobil)
+
+    async def synliga(h: list[dict]) -> list[dict]:
+        kort = sortera_bort_ovilja([k for k in rensa(h) if (k["typ"], k["tmdb_id"]) not in i_utvalda], antal)
+        return [k for k in await _berika(db, user_id, kort) if not mobil_fordig.ska_doljas(k)]
+    for_dig = await synliga(hog)
+    if not for_dig:
+        # Genomsvept: en ny hög direkt.
+        _minns_visade(mobil, hog)
+        ny = await _bygg_hog(db, user_id, mobil, val, tmdb_nyckel, lang, listor)
+        if ny:
+            mobil["fordig"] = {"nyckel": f"{mobil_fordig.val_nyckel(val)}|{lang or ''}", "kort": ny}
+            hog = ny
+            bytt = True
+            for_dig = await synliga(hog)
     if settings is not None and (_minns_visade(mobil, hog) or bytt):
         from sqlalchemy.orm.attributes import flag_modified
         prefs = dict(settings.preferences or {})
@@ -698,7 +658,7 @@ async def _bygg_utforska(db: AsyncSession, user_id: int) -> dict:
         {k["trailer"]: f"{var} · {k.get('titel') or ''}" for var, lista in (("För dig", for_dig), ("Utvalt", utvalda))
          for k in lista if k.get("trailer")},
     )
-    ut = {"utvalda": utvalda, "for_dig": for_dig, "hog_totalt": len(hog), "test": test, "styrning": styrning_for(mobil),
+    ut = {"utvalda": utvalda, "for_dig": for_dig, "hog_totalt": len(hog), "styrning": styrning_for(mobil),
           "trailer_ljud": bool(mobil.get("trailer_ljud")), "hog_autostart": bool(mobil.get("hog_autostart"))}
     for namn in ("filmer", "serier", "snart_bio", "nya_serier"):
         ut[namn] = await _berika(db, user_id, sortera_bort_ovilja(rensa(listor.get(namn, [])), antal))
@@ -893,7 +853,7 @@ async def aterstall_fordig(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user_or_api_key),
 ):
-    """Tar bort Att se och Inte intresserad för allt som visats i högen (även testläget).
+    """Tar bort Att se och Inte intresserad för allt som visats i högen .
     Titlarna lades i högen bara om de inte redan fanns i Att se eller var bortvalda, så valen
     kommer härifrån. Begäranden till Radarr och Sonarr lämnas orörda."""
     settings = await _installningar(db, current_user.id)
@@ -902,7 +862,6 @@ async def aterstall_fordig(
     mobil = _mobil_prefs(settings)
     nycklar = set(mobil.get("fordig_visade") or [])
     nycklar |= {nyckel_for(k["typ"], k["tmdb_id"]) for k in (mobil.get("fordig") or {}).get("kort") or []}
-    nycklar |= {nyckel_for(k["typ"], k["tmdb_id"]) for k in mobil.get("fordig_testhog") or []}
     ej = _ej_intresserad(settings)
     kvar = [e for e in ej if e.get("nyckel") not in nycklar]
     bortvalda = len(ej) - len(kvar)

@@ -173,33 +173,12 @@ class BredLogoTests(unittest.TestCase):
         self.assertIsNone(bred_logo([{"file_path": "/e.png", "iso_639_1": "en", "width": 500, "height": 480}], ["en", None]))
 
 
-class TesthogTests(unittest.TestCase):
-    def test_nya_med_trailer_blandat(self):
-        import asyncio
-        from unittest import mock
+class TestlageTests(unittest.TestCase):
+    def test_gammalt_testlage_rensas_bort(self):
         from routers import mobil_utforska as mu
-
-        def k(typ, i, ar):
-            return {"typ": typ, "tmdb_id": i, "titel": f"{typ}{i}", "ar": ar}
-        listor = {
-            "filmer": [k("film", i, 2026 if i < 15 else 2010) for i in range(1, 20)],
-            "nya_serier": [k("serie", i, 2026) for i in range(1, 10)],
-            "serier": [k("serie", i, 2026) for i in range(5, 15)],
-        }
-
-        async def berika(db, uid, kort, **_):
-            return kort
-
-        async def hog(api, lang, kort):
-            for x in kort:
-                x["trailer"] = None if x["tmdb_id"] % 4 == 0 else "abcdefghijk"
-
-        with mock.patch.object(mu, "_berika", berika), mock.patch.object(mu.mobil_fordig, "berika_hog", hog), \
-                mock.patch.object(mu.mobil_fordig, "ska_doljas", lambda k: False):
-            ut = asyncio.run(mu._testhog(None, 1, None, "sv-SE", listor, {"film:1"}))
-        self.assertEqual(len(ut), 15)
-        self.assertTrue(all(x["trailer"] for x in ut))
-        self.assertNotIn(("film", 1), {(x["typ"], x["tmdb_id"]) for x in ut})
-        self.assertEqual({x["typ"] for x in ut[:4]}, {"film", "serie"})
-        self.assertTrue(all(x["ar"] == 2026 for x in ut))
-        self.assertTrue(all(x["liknar"] == "Testförslag" for x in ut))
+        mobil = {"fordig_test": True, "fordig_testhog": [{"typ": "film", "tmdb_id": 1}], "tema": "biograf"}
+        self.assertTrue(mu._rensa_testlage(mobil))
+        self.assertEqual(mobil, {"tema": "biograf"})
+        self.assertFalse(mu._rensa_testlage(mobil))
+        self.assertFalse(mu._rensa_testlage({}))
+        self.assertTrue(mu._rensa_testlage({"fordig_test": False}))

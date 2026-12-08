@@ -110,4 +110,5 @@ class KallorValTests(unittest.TestCase):
     def test_tom_lista_betyder_inga(self):
         from routers.mobil_hem import rensa_kallor, _installningar_ut
         self.assertEqual(rensa_kallor([]), [])
-        self.assertEqual(_installningar_ut({"tema": "x", "kallor": []}), {"tema": "biograf", "kallor": []})
+        ut = _installningar_ut({"tema": "x", "kallor": []})
+        self.assertEqual((ut["tema"], ut["kallor"]), ("biograf", []))

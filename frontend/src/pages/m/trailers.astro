@@ -1,0 +1,146 @@
+---
+// Scrob Mobil – Nedladdade trailers: läget för varje trailer som hämtas till servern
+// (Utvalt, För dig och titelsidor), hur stor den är och hur lång tid hämtningen tog.
+// Nås från Inställningar. Läget kommer från GET /mobil/trailerfil-status.
+import MobilLayout from "../../mobil/MobilLayout.astro";
+---
+<MobilLayout titel="Trailers" flikrad={false}>
+  <header class="topp">
+    <a class="tillbaka" href="/m/installningar" aria-label="Tillbaka till Inställningar">
+      <svg width="12" height="20" viewBox="0 0 12 20" aria-hidden="true"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </a>
+    <h1 class="serif">Trailers</h1>
+  </header>
+
+  <div class="grupp trailerstatus" data-trailerstatus>
+    <p class="ts-sammanfattning" data-ts-summa>Hämtar läget …</p>
+    <ul class="ts-lista" data-ts-lista></ul>
+  </div>
+  <p class="fot">Trailers i Utvalt och För dig hämtas i bakgrunden (högst 720p), och en trailer på en titelsida när sidan öppnas. Det som inte visas längre tas bort efter ett dygn. Misslyckade hämtningar provas igen efter en halvtimme.</p>
+</MobilLayout>
+
+<script>
+  type TrailerRad = { nyckel: string; namn: string; lage: "klar" | "hamtas" | "vantar" | "fel"; mb?: number; sek?: number; fel?: string; nytt_forsok_min?: number };
+  const LAGE: Record<TrailerRad["lage"], string> = { klar: "Klar", hamtas: "Laddas ner", vantar: "I kö", fel: "Misslyckades" };
+  async function initTrailerstatus(): Promise<void> {
+    const ruta = document.querySelector<HTMLElement>("[data-trailerstatus]");
+    if (!ruta || ruta.dataset.init) return;
+    ruta.dataset.init = "1";
+    const summa = ruta.querySelector<HTMLElement>("[data-ts-summa]")!;
+    const lista = ruta.querySelector<HTMLElement>("[data-ts-lista]")!;
+    let timer = 0;
+    const hamta = async () => {
+      try {
+        const svar = await fetch("/api/proxy/mobil/trailerfil-status", { credentials: "same-origin" });
+        if (!svar.ok) throw new Error(String(svar.status));
+        const d = (await svar.json()) as { verktyg: boolean; mapp_mb: number; tak_mb: number; trailers: TrailerRad[] };
+        const klara = d.trailers.filter((t) => t.lage === "klar").length;
+        summa.textContent = !d.verktyg
+          ? "Nedladdning saknas i den här installationen (yt-dlp)."
+          : d.trailers.length
+            ? `${klara} av ${d.trailers.length} nedladdade · ${d.mapp_mb} MB av ${d.tak_mb} MB`
+            : "Öppna Hem så börjar nedladdningen.";
+        lista.replaceChildren(...d.trailers.map((t) => {
+          const li = document.createElement("li");
+          li.className = `ts-rad ${t.lage}`;
+          const namn = document.createElement("span");
+          namn.className = "ts-namn";
+          namn.textContent = t.namn;
+          const lage = document.createElement("span");
+          lage.className = "ts-lage";
+          lage.textContent = t.lage === "klar" ? `${t.mb} MB${t.sek ? ` · ${Math.round(t.sek)} s` : ""}` : t.lage === "fel" ? `Fel · igen om ${t.nytt_forsok_min} min` : LAGE[t.lage];
+          li.append(namn, lage);
+          if (t.fel) {
+            const fel = document.createElement("span");
+            fel.className = "ts-fel";
+            fel.textContent = t.fel;
+            li.append(fel);
+          }
+          return li;
+        }));
+        // Uppdatera medan något laddas ner.
+        if (d.trailers.some((t) => t.lage === "hamtas" || t.lage === "vantar")) timer = window.setTimeout(hamta, 5000);
+      } catch {
+        summa.textContent = "Läget gick inte att hämta.";
+      }
+    };
+    document.addEventListener("astro:before-swap", () => clearTimeout(timer), { once: true });
+    await hamta();
+  }
+  document.addEventListener("astro:page-load", () => void initTrailerstatus());
+</script>
+
+<style>
+  .topp {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 4px 0 24px -12px;
+  }
+  .tillbaka {
+    width: 44px;
+    height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text);
+  }
+  h1 {
+    margin: 0;
+    font-size: var(--t-rubrik-l);
+    line-height: 1;
+  }
+  .grupp {
+    list-style: none;
+    margin: 0 0 12px;
+    padding: 0;
+    border-radius: var(--radie-m);
+    background: var(--yta);
+    overflow: hidden;
+  }
+  .fot {
+    margin: -4px 16px 12px;
+    font-size: var(--t-fot);
+    color: var(--text-3);
+  }
+  .trailerstatus {
+    padding: 12px 16px;
+  }
+  .ts-sammanfattning {
+    margin: 0;
+    font-size: 15px;
+  }
+  .ts-lista {
+    list-style: none;
+    margin: 8px 0 0;
+    padding: 0;
+  }
+  .trailerstatus :global(.ts-rad) {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 2px 12px;
+    padding: 6px 0;
+    border-top: 1px solid color-mix(in srgb, currentColor 10%, transparent);
+    font-size: 13px;
+  }
+  .trailerstatus :global(.ts-namn) {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .trailerstatus :global(.ts-lage) {
+    opacity: 0.7;
+    font-variant-numeric: tabular-nums;
+  }
+  .trailerstatus :global(.ts-rad.fel .ts-lage) {
+    color: #ff8a80;
+    opacity: 1;
+  }
+  .trailerstatus :global(.ts-fel) {
+    grid-column: 1 / -1;
+    font-size: 12px;
+    opacity: 0.6;
+    overflow-wrap: anywhere;
+  }
+</style>
