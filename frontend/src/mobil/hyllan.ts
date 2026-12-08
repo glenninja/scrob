@@ -61,9 +61,11 @@ function init(): void {
   const val = document.querySelector<HTMLSelectElement>("[data-sortering]")!;
   const antal = document.querySelector<HTMLElement>("[data-antal]")!;
   const tomt = document.querySelector<HTMLElement>("[data-tomt]")!;
+  const sok = document.querySelector<HTMLInputElement>("[data-sok]")!;
+  const ejBetyg = document.querySelector<HTMLButtonElement>("[data-ejbetyg]")!;
   const poster = [...vagg.querySelectorAll<HTMLElement>("[data-post]")];
 
-  let lage: { filter: Filter; sortering: Sortering; sortAttse: Sortering; attse: AttSe } = { filter: "allt", sortering: "sett", sortAttse: "attse", attse: "alla" };
+  let lage: { filter: Filter; sortering: Sortering; sortAttse: Sortering; attse: AttSe; ejbetyg: boolean } = { filter: "allt", sortering: "sett", sortAttse: "attse", attse: "alla", ejbetyg: false };
   const kallor = (val.dataset.kallor ?? "imdb,rt,publik").split(",");
   try { lage = { ...lage, ...JSON.parse(localStorage.getItem(NYCKEL) || "{}") }; } catch { /* första gången */ }
   // Länken "Hela Att se" från Hem öppnar Hyllan med Att se vald.
@@ -86,6 +88,10 @@ function init(): void {
     // Valet Alla / Filmer / Serier visas bara under Att se, med antal per val.
     undernav.hidden = filter !== "att-se";
     const attse: AttSe = ["alla", "film", "serie"].includes(lage.attse) ? lage.attse : "alla";
+    // "Ej betygsatt" gäller sett men ännu obetygsatt, så det passar inte under Att se.
+    ejBetyg.hidden = filter === "att-se";
+    ejBetyg.setAttribute("aria-pressed", String(lage.ejbetyg));
+    const fraga = sok.value.trim().toLocaleLowerCase("sv");
     const iAttSe = { alla: 0, film: 0, serie: 0 };
     let n = 0;
     for (const p of poster) {
@@ -99,8 +105,11 @@ function init(): void {
         filter === "att-se" ? attSe && (attse === "alla" || p.dataset.typ === attse) :
         filter === "allt" ? p.dataset.har === "1" :
         p.dataset.typ === filter && p.dataset.har === "1";
-      p.hidden = !syns;
-      if (syns) n++;
+      const ejOk = filter === "att-se" || !lage.ejbetyg ||
+        (!!p.dataset.sett && Number(p.querySelector<HTMLElement>("[data-snabb]")?.dataset.betyg ?? -1) < 0);
+      const sokOk = !fraga || (p.dataset.titel ?? "").includes(fraga);
+      p.hidden = !(syns && ejOk && sokOk);
+      if (syns && ejOk && sokOk) n++;
     }
     vagg.append(...[...poster].sort(jamfor(sortering)));
     for (const k of attseKnappar) {
@@ -112,7 +121,8 @@ function init(): void {
     const [en, flera] = delmangd ? NAMN_ATTSE[delmangd] : NAMN[filter];
     antal.textContent = `${n} ${n === 1 ? en : flera}`;
     tomt.hidden = n > 0;
-    tomt.textContent = delmangd ? TOMT_ATTSE[delmangd] : TOMT[filter];
+    const filtrerat = !!fraga || (lage.ejbetyg && filter !== "att-se");
+    tomt.textContent = filtrerat ? "Inget matchar." : delmangd ? TOMT_ATTSE[delmangd] : TOMT[filter];
     localStorage.setItem(NYCKEL, JSON.stringify(lage));
   }
 
@@ -127,6 +137,8 @@ function init(): void {
     });
   });
   attseKnappar.forEach((k) => k.addEventListener("click", () => { lage.attse = k.dataset.attse as AttSe; visa(); }));
+  sok.addEventListener("input", visa);
+  ejBetyg.addEventListener("click", () => { lage.ejbetyg = !lage.ejbetyg; visa(); });
   val.addEventListener("change", () => {
     if (lage.filter === "att-se") lage.sortAttse = val.value as Sortering;
     else lage.sortering = val.value as Sortering;

@@ -285,11 +285,10 @@ const folk = t
     margin-top: 28px;
   }
   /* Trailern ligger under titeln och genrerna, bredvid affischen. */
+  /* Platsen är reserverad från start (knappen är 36 px) så titeln inte hoppar när Trailer läggs till. */
   .trailer-plats {
     margin-top: 12px;
-  }
-  .trailer-plats:empty {
-    display: none;
+    min-height: 36px;
   }
   .mer[aria-busy="true"] {
     min-height: 220px;
