@@ -95,3 +95,31 @@ async function networkFirstWithOffline(request) {
 function isStaticAsset(pathname) {
   return /\.(js|css|woff2?|ico|png|svg|webp|jpg|jpeg|webmanifest)$/.test(pathname);
 }
+
+// ── Push (Scrob Mobil) ────────────────────────────────────────────────────────
+// Servern skickar {titel, text, url}. Ett tryck öppnar titelsidan i appen.
+self.addEventListener('push', (event) => {
+  let d = {};
+  try { d = event.data ? event.data.json() : {}; } catch { /* tom eller trasig nyttolast */ }
+  event.waitUntil(self.registration.showNotification(d.titel || 'Scrob', {
+    body: d.text || '',
+    icon: '/web-app-manifest-192x192.png',
+    badge: '/web-app-manifest-192x192.png',
+    data: { url: d.url || '/m' },
+  }));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const url = (event.notification.data && event.notification.data.url) || '/m';
+  event.waitUntil((async () => {
+    const fonster = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const f of fonster) {
+      if (new URL(f.url).pathname.startsWith('/m') && 'navigate' in f) {
+        await f.focus();
+        return f.navigate(url);
+      }
+    }
+    return self.clients.openWindow(url);
+  })());
+});

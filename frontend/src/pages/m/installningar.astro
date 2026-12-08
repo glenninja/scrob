@@ -154,6 +154,22 @@ const namn = user?.display_name || user?.username || "";
   <p class="fot">Trailers i Utvalt och För dig laddas ner till servern i bakgrunden (högst 720p), så att de spelas utan YouTube. En trailer på en titelsida hämtas när sidan öppnas. Det som inte visas längre tas bort efter ett dygn.</p>
 
 
+  <p class="rubrik" id="notis-rubrik">Notiser</p>
+  <ul class="grupp kallor" aria-labelledby="notis-rubrik">
+    <li>
+      <label class="kalla">
+        <span class="tema-text">
+          <span class="tema-namn">Notis när något är nedladdat</span>
+          <span class="tema-besk" data-push-text>Kollar…</span>
+        </span>
+        <input type="checkbox" role="switch" class="vaxel" data-push-vaxel disabled />
+      </label>
+    </li>
+    <li><button type="button" class="knapprad" data-push-test hidden>Skicka en testnotis</button></li>
+    <li><button type="button" class="knapprad" data-push-hook hidden>Kopiera adressen för Radarr och Sonarr</button></li>
+  </ul>
+  <p class="fot">Du får en notis när det du begärt eller lagt i Att se är nedladdat, och ett tryck öppnar titeln. Notiser kräver att Scrob ligger på hemskärmen: tryck på Dela i Safari, välj Lägg till på hemskärmen och öppna appen därifrån. Lägg sedan adressen ovan som webhook i Radarr och Sonarr (Settings, Connect, Webhook, med On Import ibockad, metod POST).</p>
+
   <p class="rubrik">Scrob</p>
   <ul class="grupp">
     <li><a href="/connections" data-astro-reload><span>Anslutningar</span><span class="pil" aria-hidden="true">›</span></a></li>
@@ -306,6 +322,93 @@ const namn = user?.display_name || user?.username || "";
     });
   }
   document.addEventListener("astro:page-load", initAterstall);
+
+  function b64tillBytes(s: string): Uint8Array {
+    const b = atob(s.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(s.length / 4) * 4, "="));
+    return Uint8Array.from(b, (c) => c.charCodeAt(0));
+  }
+  const postJson = (url: string, data?: unknown) =>
+    fetch(url, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: data ? JSON.stringify(data) : undefined });
+
+  async function initPush(): Promise<void> {
+    const vaxel = document.querySelector<HTMLInputElement>("[data-push-vaxel]");
+    if (!vaxel || vaxel.dataset.init) return;
+    vaxel.dataset.init = "1";
+    const text = document.querySelector<HTMLElement>("[data-push-text]")!;
+    const testa = document.querySelector<HTMLButtonElement>("[data-push-test]")!;
+    const hook = document.querySelector<HTMLButtonElement>("[data-push-hook]")!;
+    if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
+      text.textContent = "Lägg till Scrob på hemskärmen och öppna den därifrån för att kunna slå på notiser.";
+      return;
+    }
+    let status: { publik_nyckel: string; hook_vag: string } | null = null;
+    try {
+      const svar = await fetch("/api/proxy/mobil/push/status", { credentials: "same-origin" });
+      if (!svar.ok) throw new Error(String(svar.status));
+      status = await svar.json();
+    } catch {
+      text.textContent = "Notiserna gick inte att hämta just nu.";
+      return;
+    }
+    const reg = await navigator.serviceWorker.ready;
+    const visaLage = async (): Promise<void> => {
+      const sub = await reg.pushManager.getSubscription();
+      vaxel.checked = !!sub && Notification.permission === "granted";
+      vaxel.disabled = Notification.permission === "denied";
+      testa.hidden = !vaxel.checked;
+      hook.hidden = false;
+      text.textContent = Notification.permission === "denied"
+        ? "Notiser är avstängda för Scrob i iPhonens inställningar."
+        : vaxel.checked ? "På den här iPhonen." : "Av på den här iPhonen.";
+    };
+    await visaLage();
+    vaxel.addEventListener("change", async () => {
+      vaxel.disabled = true;
+      try {
+        if (vaxel.checked) {
+          // Tillståndet måste begäras direkt efter ett tryck, så det görs först.
+          if ((await Notification.requestPermission()) !== "granted") throw new Error("nekad");
+          const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64tillBytes(status!.publik_nyckel) });
+          const j = sub.toJSON();
+          const svar = await postJson("/api/proxy/mobil/push/prenumerera", { endpoint: j.endpoint, keys: j.keys });
+          if (!svar.ok) throw new Error(String(svar.status));
+          visaToast("Notiser är på.");
+        } else {
+          const sub = await reg.pushManager.getSubscription();
+          if (sub) {
+            await postJson("/api/proxy/mobil/push/avprenumerera", { endpoint: sub.endpoint });
+            await sub.unsubscribe();
+          }
+          visaToast("Notiser är av.");
+        }
+      } catch {
+        visaToast("Det gick inte att ändra notiserna. Försök igen.");
+      } finally {
+        await visaLage();
+      }
+    });
+    testa.addEventListener("click", async () => {
+      testa.disabled = true;
+      try {
+        const svar = await postJson("/api/proxy/mobil/push/test");
+        const d = (await svar.json()) as { skickade: number };
+        visaToast(d.skickade ? "Testnotis skickad." : "Ingen enhet tog emot den.");
+      } catch {
+        visaToast("Testnotisen gick inte att skicka.");
+      } finally {
+        testa.disabled = false;
+      }
+    });
+    hook.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(location.origin + status!.hook_vag);
+        visaToast("Adressen är kopierad.");
+      } catch {
+        visaToast("Det gick inte att kopiera adressen.");
+      }
+    });
+  }
+  document.addEventListener("astro:page-load", () => void initPush());
 
   function initTrailerVal(): void {
     for (const vaxel of document.querySelectorAll<HTMLInputElement>("[data-trailer-val]")) {
