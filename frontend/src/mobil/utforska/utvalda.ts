@@ -11,6 +11,7 @@ import { ager, helskarm, inbyggdHelskarm, laddaIn, lasKort, sattLjud, spela, spe
 
 const VANTA_MS = 300;
 const VISA_FIL_MS = 1500;
+const FARG_MS = 2500; // så ofta bakgrundsfärgerna hämtas ur trailern
 const VISA_MS = 2500;
 const GE_UPP_MS = 9000; // spelar den inte inom så här lång tid (till exempel strömsparläge) tas den bort
 const rorelseAv = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -20,6 +21,8 @@ function initProv(sektion: HTMLElement): void {
   const kort = [...spar.querySelectorAll<HTMLElement>(".kort")];
   const staplar = [...sektion.querySelectorAll<HTMLElement>("[data-staplar] span")];
   const ambient = [...sektion.querySelectorAll<HTMLElement>("[data-ambient]")];
+  const ambientRot = sektion.querySelector<HTMLElement>(".ambient");
+  const dukar = [...sektion.querySelectorAll<HTMLCanvasElement>("[data-ambient-film]")];
   let aktiv = 0;
   let timer = 0;
   let geUpp = 0;
@@ -30,7 +33,46 @@ function initProv(sektion: HTMLElement): void {
   const slut = new AbortController();
   const signal = slut.signal;
 
+  // ── Färgerna från trailern ────────────────────────────────────────────────────
+  // Medan filen spelar ritas en liten bild av den (innanför de svarta kanterna) med
+  // FARG_MS mellanrum. Två dukar turas om och tonar över i varandra, så färgerna glider.
+  let fargTimer = 0;
+  let duk = 0;
+  function fargStart(info: { crop: number[] | null }): void {
+    fargStopp();
+    if (!ambientRot || dukar.length < 2) return;
+    const ta = () => {
+      const v = spelare();
+      if (v.paused || v.readyState < 2 || !v.videoWidth) return;
+      const c = dukar[duk ^ 1];
+      const g = c.getContext("2d");
+      if (!g) return;
+      try {
+        if (info.crop) {
+          const [x, y, w, h, W] = info.crop;
+          const f = v.videoWidth / W;
+          g.drawImage(v, x * f, y * f, w * f, h * f, 0, 0, c.width, c.height);
+        } else {
+          g.drawImage(v, 0, 0, c.width, c.height);
+        }
+      } catch {
+        return;
+      }
+      duk ^= 1;
+      dukar.forEach((d, i) => d.classList.toggle("pa", i === duk));
+      ambientRot.classList.add("film");
+    };
+    ta();
+    fargTimer = window.setInterval(ta, FARG_MS);
+  }
+  function fargStopp(): void {
+    clearInterval(fargTimer);
+    ambientRot?.classList.remove("film");
+    dukar.forEach((d) => d.classList.remove("pa"));
+  }
+
   function stoppaTrailer(): void {
+    fargStopp();
     clearTimeout(timer);
     clearTimeout(geUpp);
     clearTimeout(visas);
@@ -108,6 +150,7 @@ function initProv(sektion: HTMLElement): void {
         const knapp = k.querySelector<HTMLButtonElement>("[data-ljud]")!;
         knapp.hidden = false;
         satt(knapp, !spelare().muted);
+        fargStart(info);
       },
       ended: () => stoppaTrailer(),
       error: () => {

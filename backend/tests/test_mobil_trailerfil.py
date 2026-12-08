@@ -17,14 +17,16 @@ MB = 1024 * 1024
 class Bas(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.gammal = (tf.MAPP, tf.MAX_BYTES, tf.YTDLP)
+        self.gammal = (tf.MAPP, tf.MAX_BYTES, tf.YTDLP, tf.FFMPEG)
         tf.MAPP = Path(self.tmp.name)
         tf._aktuella.clear()
         tf._pagar.clear()
         tf._misslyckad.clear()
+        tf._titlar.clear()
+        tf._tid.clear()
 
     def tearDown(self):
-        tf.MAPP, tf.MAX_BYTES, tf.YTDLP = self.gammal
+        tf.MAPP, tf.MAX_BYTES, tf.YTDLP, tf.FFMPEG = self.gammal
         tf._aktuella.clear()
         self.tmp.cleanup()
 
@@ -188,3 +190,43 @@ class InfoTests(Bas):
         (tf.MAPP / "ccccccccccc.json").write_text("{}")
         tf.stada()
         self.assertFalse((tf.MAPP / "ccccccccccc.json").exists())
+
+
+class TitelsidanTests(Bas):
+    def ytdlp(self):
+        skript = tf.MAPP / "yt"
+        skript.write_text('#!/bin/sh\nfor a; do last="$o"; o="$a"; done\nf=$(echo "$last" | sed "s/%(ext)s/mp4/")\necho data > "$f"\n')
+        skript.chmod(0o755)
+        tf.YTDLP = str(skript)
+
+    def test_hamta_en_paverkar_inte_utvalt_och_tidmats(self):
+        self.ytdlp()
+        tf.FFMPEG = "/finns/inte/ffmpeg"
+
+        async def kor():
+            tf.forbered(["aaaaaaaaaaa"])
+            tf.hamta_en("bbbbbbbbbbb", "Titelsidan · B")
+            self.assertTrue(tf.lage("bbbbbbbbbbb")["hamtas"])
+            await asyncio.gather(*list(tf._uppgifter))
+
+        asyncio.run(kor())
+        self.assertEqual(tf._aktuella, {"aaaaaaaaaaa"})
+        self.assertEqual(tf.lage("bbbbbbbbbbb"), {"klar": True, "hamtas": False, "start": None})
+        rader = {r["nyckel"]: r for r in tf.status()["trailers"]}
+        self.assertEqual(rader["bbbbbbbbbbb"]["namn"], "Titelsidan · B")
+        self.assertIn("sek", rader["bbbbbbbbbbb"])
+
+    def test_titelns_fil_stadas_inte_bort_direkt(self):
+        tf._titlar.append("bbbbbbbbbbb")
+        self.skapa("bbbbbbbbbbb.mp4", alder=2 * tf.MAX_ALDER)
+        tf.stada()
+        self.assertTrue((tf.MAPP / "bbbbbbbbbbb.mp4").is_file())
+
+    def test_ogiltig_och_redan_klar(self):
+        tf.hamta_en("ogiltig")
+        self.assertEqual(tf._titlar, [])
+        self.skapa("ccccccccccc.mp4")
+        self.ytdlp()
+        tf.hamta_en("ccccccccccc")
+        self.assertEqual(tf._pagar, set())
+        self.assertEqual(tf.lage("ogiltig"), {"klar": False, "hamtas": False})

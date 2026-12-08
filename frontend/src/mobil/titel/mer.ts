@@ -11,6 +11,8 @@ async function init(): Promise<void> {
     const trailer = plats.querySelector("[data-mer-trailer]");
     const tSlot = document.querySelector("[data-trailer-plats]");
     if (trailer && tSlot) tSlot.append(trailer);
+    // titel/trailer.ts förladdar trailern om den finns som fil (eller väntar på den).
+    if (trailer) document.dispatchEvent(new CustomEvent("mobil:titeltrailer", { detail: { lank: trailer } }));
   } catch {
     plats.remove(); // Inget att visa; resten av sidan fungerar ändå.
   } finally {
