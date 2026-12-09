@@ -1,0 +1,295 @@
+---
+// Continue: series and started movies watched in the last two weeks, most
+// recently watched first. The latest gets a large card; the rest become rows.
+// Series rows can be swiped left to hide them (client.ts). Anything not watched
+// for two weeks disappears by itself and comes back when something is watched
+// again.
+import type { ContinueItem } from "../api";
+import { isMobile, image, quick, titleLink } from "../api";
+import { episodeText, progress, remainingText, runtimeText } from "../format";
+import StatusIcon from "../StatusIcon.astro";
+
+interface Props { rows: ContinueItem[] }
+const { rows } = Astro.props;
+const [first, ...others] = rows;
+const DELIVERY = { jellyfin: "", downloading: "Laddas ner", missing: "Saknas än" } as const;
+
+function deliveryText(r: ContinueItem): string {
+  if (r.status === "downloading" && r.download_percent != null) return `Laddas ner ${r.download_percent} %`;
+  return r.status ? DELIVERY[r.status] : "";
+}
+
+function info(r: ContinueItem) {
+  const link = titleLink(r.type, r.tmdb_id);
+  const delivery = deliveryText(r);
+  if (r.type === "movie") {
+    const share = r.progress ?? 0;
+    const left = r.minutes_left ? `${runtimeText(r.minutes_left)} kvar` : "";
+    return { link, delivery, line: "Film", left, share, showProgress: share > 0 };
+  }
+  const episode = r.episode ?? null;
+  const count = r.season_episode_count ?? null;
+  return {
+    link,
+    delivery,
+    line: episodeText(r.season ?? null, episode, r.episode_title),
+    left: remainingText(episode, count),
+    share: progress(episode, count),
+    showProgress: !!r.season_episode_count,
+  };
+}
+const f = first ? info(first) : null;
+const largeImage = first ? image(first.type === "movie" ? first.backdrop : (first.image ?? first.backdrop), "w780") : null;
+---
+{first && f && (
+<section class="continue" aria-labelledby="continue-heading">
+  <h2 id="continue-heading" class="serif">Fortsätt</h2>
+
+  <a
+    class="large"
+    href={f.link ?? undefined}
+    data-astro-reload={!isMobile(f.link) || undefined}
+    aria-label={[first.title, f.line, first.is_new ? "nytt avsnitt" : "", f.delivery, f.left].filter(Boolean).join(", ")}
+    {...quick(first.type, first.tmdb_id, first.title, f.line)}
+  >
+    <span class="large-image">
+      {largeImage && <img src={largeImage} alt="" decoding="async" fetchpriority="high" />}
+      {first.is_new && <span class="new-dot" />}
+      {first.status === "downloading" && <StatusIcon state="downloading" percent={first.download_percent} />}
+      {first.status === "missing" && <StatusIcon state="missing" />}
+    </span>
+    <span class="large-text">
+      <span class="large-title serif">{first.title}</span>
+      <span class="large-line">{f.line}</span>
+      {f.showProgress && (
+        <span class="progress-row">
+          <span class="progress" aria-hidden="true"><span style={`width:${Math.round(f.share * 100)}%`} /></span>
+          <span class="left">{f.left}</span>
+        </span>
+      )}
+    </span>
+  </a>
+
+  {others.length > 0 && (
+    <ul class="list" data-continue>
+      {others.map((r) => {
+        const i = info(r);
+        const series = r.type === "series";
+        return (
+          <li class="row" data-row={series || undefined} data-show-id={r.show_id} data-name={r.title}>
+            {series && <div class="behind" aria-hidden="true">Dölj</div>}
+            <a class="front" href={i.link ?? undefined} data-astro-reload={!isMobile(i.link) || undefined} {...quick(r.type, r.tmdb_id, r.title, i.line)}>
+              <span class="thumb">
+                {r.poster && <img src={image(r.poster, "w185")} alt="" loading="lazy" decoding="async" width="46" height="69" />}
+              </span>
+              <span class="meta">
+                <span class="t">{r.is_new && <span class="dot" aria-label="Nytt avsnitt" />}{r.title}</span>
+                <span class="s">{i.line}</span>
+                {(i.showProgress || i.delivery) && (
+                  <span class="progress-row">
+                    <span class="progress" aria-hidden="true"><span style={`width:${Math.round(i.share * 100)}%`} /></span>
+                    <span class:list={["left", { delivery: !!i.delivery }]}>{i.delivery || i.left}</span>
+                  </span>
+                )}
+              </span>
+            </a>
+            {series && <button type="button" class="visually-hidden" data-hide>Dölj {r.title} från Fortsätt</button>}
+          </li>
+        );
+      })}
+    </ul>
+  )}
+</section>
+)}
+
+<style>
+  .continue {
+    margin-bottom: 30px;
+  }
+  h2 {
+    margin: 0 0 12px;
+    font-size: var(--t-title);
+    line-height: 1.1;
+  }
+  .large {
+    display: block;
+    border-radius: var(--radius-l);
+    overflow: hidden;
+    background: var(--surface);
+    transition: transform 0.15s var(--ease-out);
+  }
+  .large:active {
+    transform: scale(0.985);
+  }
+  .large-image {
+    position: relative;
+    display: block;
+    aspect-ratio: 16 / 9;
+    background: var(--surface-2);
+  }
+  .large-image img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  /* The gradient covers one pixel below the image and is fully opaque a little before the edge, so
+     no light line from the image's bottom row shows (Safari rounds the height differently). */
+  .large-image::after {
+    content: "";
+    position: absolute;
+    inset: 0 0 -1px;
+    background: linear-gradient(180deg, rgba(var(--bg-rgb), 0) 55%, var(--surface) 96%);
+  }
+  .large-image :global(.status-icon) {
+    top: 12px;
+    right: 12px;
+  }
+  .large-image .new-dot {
+    top: 14px;
+    left: 14px;
+  }
+  .left.delivery {
+    color: var(--text);
+    font-weight: 600;
+  }
+  .large-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 2px 18px 16px;
+  }
+  .large-title {
+    font-size: var(--t-title);
+    line-height: 1.05;
+    text-wrap: balance;
+  }
+  .large-line {
+    margin-top: 4px;
+    font-size: var(--t-footnote);
+    color: var(--text-2);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .large .progress-row {
+    margin-top: 10px;
+  }
+  .dot {
+    flex: none;
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    margin-right: 7px;
+    border-radius: 50%;
+    background: var(--accent);
+    vertical-align: middle;
+  }
+  .list {
+    list-style: none;
+    margin: 6px calc(-1 * var(--page-x)) 0;
+    padding: 0;
+  }
+  .row {
+    position: relative;
+    overflow: hidden;
+    touch-action: pan-y;
+  }
+  /* The divider starts at the text, as in iOS lists. */
+  .row + .row .front::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: calc(var(--page-x) + 46px + 14px);
+    border-top: 1px solid var(--line-2);
+  }
+  .row.collapsing {
+    transition: height 0.25s var(--ease-out), opacity 0.2s;
+    opacity: 0;
+  }
+  .behind {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    padding-right: 24px;
+    background: var(--surface-2);
+    color: var(--text);
+    font-weight: 700;
+  }
+  .front {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-height: 92px;
+    padding: 10px var(--page-x);
+    background: var(--bg);
+    transition: transform 0.25s var(--ease-out);
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+  .row.dragging .front {
+    transition: none;
+  }
+  .thumb {
+    flex: none;
+    width: 46px;
+    height: 69px;
+    border-radius: var(--radius-s);
+    overflow: hidden;
+    background: var(--surface-2);
+  }
+  .thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .meta {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .t {
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .s {
+    font-size: var(--t-footnote);
+    color: var(--text-2);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .progress-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 6px;
+  }
+  .progress {
+    flex: 1;
+    height: 3px;
+    border-radius: 2px;
+    background: var(--line-2);
+    overflow: hidden;
+  }
+  .progress span {
+    display: block;
+    height: 100%;
+    background: var(--text);
+  }
+  .left {
+    flex: none;
+    font-size: var(--t-micro);
+    color: var(--text-3);
+    font-variant-numeric: tabular-nums;
+  }
+</style>

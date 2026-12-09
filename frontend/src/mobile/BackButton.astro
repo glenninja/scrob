@@ -1,0 +1,42 @@
+---
+// The back button at the top left on views without a tab bar. Goes back in the
+// history if there is any, otherwise to the fallback page.
+interface Props { fallback: string; glass?: boolean }
+const { fallback, glass = false } = Astro.props;
+---
+<a class:list={["back", { glass }]} href={fallback} aria-label="Tillbaka" data-back>
+  <svg width="12" height="20" viewBox="0 0 12 20" aria-hidden="true"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+</a>
+
+<script>
+  // If we have swapped views inside the app the button goes back in the history (and keeps
+  // the scroll position). If the page was opened directly, e.g. from a notification, the link applies.
+  document.addEventListener("click", (e) => {
+    const a = (e.target as Element).closest<HTMLAnchorElement>("[data-back]");
+    if (a && sessionStorage.getItem("mobile:in-app") && history.length > 1) {
+      e.preventDefault();
+      history.back();
+    }
+  });
+</script>
+
+<style>
+  .back {
+    width: 44px;
+    height: 44px;
+    border-radius: var(--radius-pill);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text);
+    background: var(--surface-2);
+  }
+  .back.glass {
+    background: rgba(var(--bg-rgb), 0.5);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+  }
+  .back:active {
+    transform: scale(0.95);
+  }
+</style>

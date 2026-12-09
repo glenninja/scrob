@@ -1,0 +1,344 @@
+---
+// Scrob Mobile – the title page (T1–T5). Every path in the app leads here.
+// The main button (T3) is Begär (Radarr/Sonarr) for what is not in
+// Jellyfin, otherwise Att se, and Sätt betyg for what I have watched.
+import MobileLayout from "../../../../mobile/MobileLayout.astro";
+import BackButton from "../../../../mobile/BackButton.astro";
+import RatingSources from "../../../../mobile/RatingSources.astro";
+import WatchlistButton from "../../../../mobile/WatchlistButton.astro";
+import RatingButton from "../../../../mobile/title/RatingButton.astro";
+import RequestButton from "../../../../mobile/RequestButton.astro";
+import Seasons from "../../../../mobile/title/Seasons.astro";
+import TrailerPlayer from "../../../../mobile/title/TrailerPlayer.astro";
+import Rail from "../../../../mobile/explore/Rail.astro";
+import { image, fetchTitle, type Title, type MediaKind } from "../../../../mobile/api";
+import { runtimeText, whenWatched, statusText } from "../../../../mobile/format";
+
+const type = Astro.params.type as MediaKind;
+const id = Number(Astro.params.id);
+if ((type !== "movie" && type !== "series") || !Number.isInteger(id) || id <= 0) return Astro.redirect("/m/explore");
+
+let t: Title | null = null;
+try {
+  t = await fetchTitle(Astro.locals.token!, type, id);
+} catch (e) {
+  console.error("[mobile] Could not fetch the title:", e);
+}
+
+/** "2019–2023", "2019–" while the series is ongoing, otherwise just the year. */
+function seriesYears(series: Title): string {
+  const { year, end_year, ongoing } = series;
+  if (!year) return "";
+  if (end_year && end_year !== year) return `${year}–${end_year}`;
+  return ongoing ? `${year}–` : String(year);
+}
+
+const movie = type === "movie";
+// Why the title was featured in Explore (passed along from Featured).
+const reason = Astro.url.searchParams.get("reason")?.slice(0, 120) || null;
+const oldLink = movie ? `/media/movie/${id}` : `/show/${id}`;
+let meta: string[] = [];
+let watched = false;
+if (t) {
+  if (movie) meta = [String(t.year ?? ""), runtimeText(t.runtime)].filter(Boolean);
+  else {
+    const n = t.seasons?.length ?? 0;
+    meta = [seriesYears(t), n ? `${n} ${n === 1 ? "säsong" : "säsonger"}` : ""].filter(Boolean);
+  }
+  watched = movie ? t.watched : (t.seasons ?? []).some((s) => s.watched_count > 0);
+}
+const inJellyfin = t?.status === "jellyfin";
+// Begär is the main button for what I have not watched and that is not in Jellyfin.
+const requestLarge = !!t && !watched && !inJellyfin;
+// Otherwise a small button by the state: a movie I watched somewhere else, or
+// a series where some aired season is missing in Jellyfin.
+const missingSeasons = !movie && (t?.seasons ?? []).some((s) => !s.in_jellyfin && s.episodes.some((a) => a.aired));
+const requestSmall = !!t && !requestLarge && (movie ? !inJellyfin : missingSeasons);
+// Att se is the main button when neither Sätt betyg nor Begär is.
+const watchlistMain = !watched && !requestLarge;
+const state = t
+  ? [
+      // Begärd/Hämtas is shown on the Begär button, which keeps it current.
+      (requestLarge || requestSmall) && !inJellyfin ? "" : statusText(t.status),
+      t.last_watched_at ? `sedd ${whenWatched(t.last_watched_at)}` : "",
+    ].filter(Boolean)
+  : [];
+const people: [string, string][] = [];
+if (t) {
+  if (movie && t.directors?.length) people.push(["Regi", t.directors.join(", ")]);
+  if (!movie && t.created_by?.length) people.push(["Skapad av", t.created_by.join(", ")]);
+  if (t.cast.length) people.push(["Med", t.cast.join(", ")]);
+  if (t.original_title && t.original_title !== t.title) people.push(["Originaltitel", t.original_title]);
+}
+---
+<MobileLayout title={t?.title ?? "Titel"} tabBar={false}>
+  {t ? (
+    <article class="title-page">
+      <div class="top">
+        {t.backdrop && <img class="backdrop" src={image(t.backdrop, "w1280")} alt="" width="1280" height="720" fetchpriority="high" transition:name={`title-image-${type}-${t.tmdb_id}`} />}
+        <div class="back-slot"><BackButton fallback="/m/explore" glass /></div>
+      </div>
+
+      <header class="header">
+        <div class="poster">{t.poster && <img src={image(t.poster, "w342")} alt="" width="120" height="180" />}</div>
+        <div class="text">
+          <h1 class="serif">{t.title}</h1>
+          <p class="meta">{[movie ? "Film" : "Serie", ...meta].join(", ")}</p>
+          {t.genres.length > 0 && <p class="genres">{t.genres.slice(0, 3).join(", ")}</p>}
+          <div class="trailer-slot" data-trailer-slot></div>
+        </div>
+      </header>
+
+      {(state.length > 0 || requestSmall) && (
+        <div class="state-row">
+          {state.length > 0 && (
+            <p class:list={["state", { jf: inJellyfin }]}>{state.join(", ").replace(/^./, (c) => c.toUpperCase())}</p>
+          )}
+          {requestSmall && (
+            <RequestButton type={type} tmdbId={id} name={t.title} status={t.status} variant="small" emptyLabel={movie ? "Begär" : "Begär säsonger"} />
+          )}
+        </div>
+      )}
+
+      <div class="sources-row">
+        <RatingSources ratings={t.ratings} size="large" />
+      </div>
+
+      {reason && <p class="reason">Utvald i Utforska: {reason.replace(/^./, (c) => c.toLowerCase())}</p>}
+      {t.tagline && <p class="tagline serif">{t.tagline}</p>}
+      {t.overview && <p class="overview">{t.overview}</p>}
+
+      {people.length > 0 && (
+        <dl class="facts">
+          {people.map(([dt, dd]) => (<><dt>{dt}</dt><dd>{dd}</dd></>))}
+        </dl>
+      )}
+
+      {!movie && t.seasons && <Seasons seasons={t.seasons} tmdbId={id} name={t.title} oldLink={oldLink} />}
+      {movie && (
+        <p class="footer">
+          {t.watched ? "Synkas från Jellyfin och Infuse." : "Inte sedd än."}
+          {!t.watched && <a href={oldLink} data-astro-reload>Sett någon annanstans?</a>}
+        </p>
+      )}
+
+      <div class="more" data-more={`/m/title/${type}/${id}/more`} aria-busy="true"></div>
+      <Rail heading="" id="empty" cards={[]} />
+
+      <div class="actions">
+        {watched && <RatingButton mediaType={movie ? "movie" : "series"} tmdbId={id} name={t.title} current={t.my_rating} class="main-button" />}
+        {requestLarge && <RequestButton type={type} tmdbId={id} name={t.title} status={t.status} class="main-button" />}
+        <WatchlistButton
+          type={type}
+          tmdbId={id}
+          name={t.title}
+          on={!!t.watchlist.item_id}
+          variant={watchlistMain ? "filled" : "outline"}
+          class={watchlistMain ? "main-button" : undefined}
+        />
+      </div>
+    </article>
+    <TrailerPlayer />
+  ) : (
+    <>
+      <div class="error-header"><BackButton fallback="/m/explore" /></div>
+      <p class="error" role="alert">Titeln gick inte att hämta. Gå tillbaka och försök igen.</p>
+    </>
+  )}
+</MobileLayout>
+
+<script>
+  import "../../../../mobile/title/client";
+  import "../../../../mobile/title/more";
+  import "../../../../mobile/title/trailer";
+</script>
+
+<style>
+  .title-page {
+    padding-bottom: 84px;
+  }
+  /* T1: the backdrop goes all the way up under the notch. */
+  .top {
+    position: relative;
+    height: calc(var(--sa-top) + 250px);
+    margin: calc(-1 * (var(--sa-top) + 8px)) calc(-1 * var(--page-x)) 0;
+    background: var(--surface);
+  }
+  .backdrop {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: 50% 25%;
+  }
+  .top::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background:
+      linear-gradient(180deg, rgba(var(--bg-rgb), 0.55) 0%, rgba(var(--bg-rgb), 0) 30%),
+      linear-gradient(180deg, rgba(var(--bg-rgb), 0) 45%, var(--bg) 100%);
+  }
+  .back-slot {
+    position: absolute;
+    z-index: 2;
+    top: calc(var(--sa-top) + 4px);
+    left: 14px;
+  }
+  .header {
+    position: relative;
+    display: flex;
+    align-items: flex-end;
+    gap: 16px;
+    margin-top: -96px;
+  }
+  .poster {
+    flex: none;
+    width: 112px;
+    aspect-ratio: 2 / 3;
+    border-radius: var(--radius-s);
+    overflow: hidden;
+    background: var(--surface-2);
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  }
+  .poster img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .text {
+    padding-bottom: 2px;
+  }
+  h1 {
+    margin: 0;
+    font-size: var(--t-title-l);
+    line-height: 1;
+    text-wrap: balance;
+  }
+  .meta,
+  .genres {
+    margin: 6px 0 0;
+    font-size: var(--t-footnote);
+    color: var(--text-2);
+  }
+  .genres {
+    margin-top: 2px;
+  }
+  .state-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 16px;
+  }
+  .state {
+    margin: 0;
+    font-size: var(--t-footnote);
+    font-weight: 600;
+    color: var(--text-2);
+  }
+  .state.jf {
+    color: var(--ok);
+  }
+  .sources-row {
+    margin-top: 18px;
+  }
+  .reason {
+    margin: 18px 0 0;
+    font-size: var(--t-footnote);
+    font-weight: 600;
+    color: var(--text-2);
+  }
+  .tagline {
+    margin: 22px 0 0;
+    font-size: var(--t-title-s);
+    line-height: 1.15;
+  }
+  .overview {
+    margin: 10px 0 0;
+    font-size: var(--t-body);
+    line-height: 1.5;
+    color: var(--text-body);
+  }
+  .facts {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 6px 14px;
+    margin: 18px 0 0;
+    font-size: var(--t-footnote);
+  }
+  .facts dt {
+    color: var(--text-2);
+  }
+  .facts dd {
+    margin: 0;
+  }
+  .footer {
+    margin: 22px 0 0;
+    font-size: var(--t-footnote);
+    color: var(--text-2);
+  }
+  .footer a {
+    margin-left: 4px;
+    color: var(--text);
+    text-decoration: underline;
+    text-decoration-color: var(--text-3);
+    text-underline-offset: 3px;
+    font-weight: 600;
+  }
+  .more {
+    margin-top: 28px;
+  }
+  .more[aria-busy="true"] {
+    min-height: 220px;
+  }
+  /* The trailer sits under the title and the genres, next to the poster. The space is
+     reserved from the start (the button is 36 px) so the title does not jump when Trailer is added. */
+  .trailer-slot {
+    margin-top: 12px;
+    min-height: 36px;
+  }
+  :global(.trailer) {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 36px;
+    padding: 0 14px 0 12px;
+    border-radius: var(--radius-pill);
+    background: var(--surface-2);
+    color: var(--text);
+    font-size: var(--t-footnote);
+    font-weight: 600;
+    animation: fade-in 0.3s var(--ease-out);
+  }
+  :global(.trailer:active) {
+    transform: scale(0.96);
+  }
+  @keyframes fade-in {
+    from { opacity: 0; }
+  }
+  /* T3: the main button is fixed at the bottom, within the thumb's reach. */
+  .actions {
+    position: fixed;
+    z-index: 10;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    display: flex;
+    gap: 10px;
+    padding: 12px calc(var(--page-x) + var(--sa-right)) calc(var(--sa-bottom) + 6px) calc(var(--page-x) + var(--sa-left));
+    background: linear-gradient(180deg, rgba(var(--bg-rgb), 0) 0%, rgba(var(--bg-rgb), 0.92) 30%);
+  }
+  .actions :global(.main-button) {
+    flex: 1;
+    height: 52px;
+  }
+  .actions :global(.watchlist-button) {
+    height: 52px;
+  }
+  .error-header {
+    margin-bottom: 16px;
+  }
+  .error {
+    color: var(--text-2);
+  }
+</style>

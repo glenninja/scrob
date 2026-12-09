@@ -1,0 +1,119 @@
+---
+// Scrob Mobile – Explore: search, Featured, For You, popular, In Cinemas Soon and New Series.
+// Long press on a card opens the quick menu with Not Interested (U9).
+import MobileLayout from "../../mobile/MobileLayout.astro";
+import PageHeader from "../../mobile/PageHeader.astro";
+import Featured from "../../mobile/explore/Featured.astro";
+import ForYou from "../../mobile/explore/ForYou.astro";
+import Rail from "../../mobile/explore/Rail.astro";
+import { fetchExplore, type Card, type Explore } from "../../mobile/api";
+import { dateText } from "../../mobile/format";
+
+const premiere = (k: Card) => (k.date ? `Premiär ${dateText(k.date)}` : null);
+
+let data: Explore | null = null;
+try {
+  data = await fetchExplore(Astro.locals.token!);
+} catch (e) {
+  console.error("[mobile] Explore could not be fetched:", e);
+}
+---
+<MobileLayout title="Utforska">
+  <PageHeader title="Utforska" />
+  <!-- The search field is hidden at first so that Featured has room. It slides out when you pull
+       down at the top of the page or scroll back up (explore/searchBar.ts). -->
+  <div class="search-bar" data-search-bar>
+    <div class="search-bar-inner">
+      <a class="search-field" href="/m/search" tabindex="-1">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5 21 21"/></svg>
+        Sök film, serie eller person
+      </a>
+    </div>
+  </div>
+  {data ? (
+    <>
+      <Featured cards={data.featured} sound={data.trailer_sound} />
+      <ForYou cards={data.for_you} hasSeeds={data.has_seeds} total={data.stack_total ?? data.for_you.length} controls={data.stack_controls}
+        sound={data.trailer_sound} autoplay={data.stack_autoplay} />
+      <Rail heading="Populära filmer" id="popular-movies" cards={data.popular_movies} />
+      <Rail heading="Populära serier" id="popular-series" cards={data.popular_series} />
+      <Rail heading="Snart på bio" id="in-cinemas-soon" cards={data.in_cinemas_soon ?? []} subtitle={premiere} />
+      <Rail heading="Nya serier" id="new-series" cards={data.new_series ?? []} />
+    </>
+  ) : (
+    <section class="error" role="alert">
+      <p>Utforska gick inte att hämta. Kontrollera att Scrob är igång och har en TMDB-nyckel.</p>
+      <a href="/m/explore" data-astro-reload class="button">Försök igen</a>
+    </section>
+  )}
+</MobileLayout>
+
+<script>
+  import "../../mobile/explore/featured";
+  import "../../mobile/explore/forYou";
+  import "../../mobile/explore/searchBar";
+</script>
+
+<style>
+  .search-bar {
+    display: grid;
+    grid-template-rows: 0fr;
+    margin-top: -6px;
+    opacity: 0;
+    visibility: hidden;
+    transition: grid-template-rows 0.32s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.25s ease, visibility 0s 0.32s;
+  }
+  .search-bar.shown {
+    grid-template-rows: 1fr;
+    opacity: 1;
+    visibility: visible;
+    transition: grid-template-rows 0.32s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.25s ease 0.05s;
+  }
+  .search-bar-inner {
+    min-height: 0;
+    overflow: hidden;
+  }
+  .search-bar.instant {
+    transition: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .search-bar,
+    .search-bar.shown {
+      transition: none;
+    }
+  }
+  .search-field {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 48px;
+    margin: 0 0 20px;
+    padding: 0 16px;
+    border-radius: var(--radius-pill);
+    background: var(--surface);
+    border: 1px solid var(--line-2);
+    color: var(--text-2);
+  }
+  .search-field:active {
+    background: var(--surface-2);
+  }
+  .error {
+    padding: 22px 20px;
+    border-radius: var(--radius-l);
+    background: var(--surface);
+  }
+  .error p {
+    margin: 0 0 14px;
+    color: var(--text-2);
+  }
+  .button {
+    display: inline-flex;
+    align-items: center;
+    height: 44px;
+    padding: 0 18px;
+    border-radius: var(--radius-pill);
+    background: var(--accent);
+    color: var(--accent-text);
+    font-weight: 700;
+  }
+</style>

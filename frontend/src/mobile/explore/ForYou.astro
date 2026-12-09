@@ -1,0 +1,606 @@
+---
+// U2: For You as a stack to swipe through. At first only the entry is shown; a tap turns it
+// into the stack in the same place. Left: Not Interested, up: Request, right: Watchlist.
+// The logic lives in forYou.ts. When the stack has been swiped through, a new one is fetched at once.
+import type { Card } from "../api";
+import { image, titleLink } from "../api";
+import RatingSources from "../RatingSources.astro";
+
+interface Props { cards: Card[]; hasSeeds: boolean; total: number; controls?: string; sound?: boolean; autoplay?: boolean }
+const { cards, hasSeeds, total, controls = "both", sound = false, autoplay = false } = Astro.props;
+
+const list = (parts: string[]) =>
+  parts.length <= 1 ? (parts[0] ?? "") : `${parts.slice(0, -1).join(", ")} och ${parts[parts.length - 1]}`;
+const similarTitle = (k: Card) => k.similar_to?.replace(/^Liknar /, "");
+const similar = [...new Set(cards.map(similarTitle).filter(Boolean) as string[])].slice(0, 3);
+const meta = (k: Card) =>
+  [k.type === "movie" ? "Film" : "Serie", k.year, k.extent].filter(Boolean).join(" · ");
+---
+<section class="for-you" aria-labelledby="for-you-heading" data-for-you data-total={total} data-controls={controls}
+  data-trailer-sound={sound ? "1" : "0"} data-autoplay={autoplay ? "1" : undefined}>
+  <h2 id="for-you-heading" class="serif">För dig</h2>
+  {cards.length === 0 ? (
+    <p class="empty">
+      {hasSeeds
+        ? "Inga nya förslag just nu. Allt som liknar det du gett höga betyg har du redan sett eller valt."
+        : "Ge några filmer eller säsonger 8 eller mer, så kommer förslag som liknar dem."}
+    </p>
+  ) : (
+    <>
+      <button type="button" class="entry" data-entry>
+        <span class="bundle" aria-hidden="true">
+          {cards.slice(0, 3).reverse().map((k) => {
+            const src = image(k.poster, "w185");
+            return <span class="bundle-card">{src && <img src={src} alt="" loading="lazy" decoding="async" />}</span>;
+          })}
+        </span>
+        <span class="entry-text">
+          <span class="entry-title serif" data-entry-title>{cards.length === 1 ? "1 nytt förslag" : `${cards.length} nya förslag`}</span>
+          <span class="entry-sub">{similar.length ? `Liknar ${list(similar)}.` : ""}</span>
+          <span class="entry-button">Börja svepa</span>
+        </span>
+      </button>
+
+      <div class="stack" data-stack hidden>
+        <div class="stack-top">
+          <button type="button" class="round" data-undo aria-label="Ångra senaste" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5" /><path d="M4 9h10a6 6 0 0 1 0 12h-3" /></svg>
+          </button>
+          <p class="remaining" data-remaining aria-live="polite"></p>
+          <button type="button" class="close" data-close aria-label="Fäll ihop högen">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+          </button>
+        </div>
+        <div class="surface" data-surface>
+          {cards.map((k) => {
+            const src = image(k.poster, "w342");
+            const link = titleLink(k.type, k.tmdb_id) ?? undefined;
+            return (
+              <article class="stack-card" data-card data-type={k.type} data-tmdb={k.tmdb_id} data-name={k.title}
+                data-genres={(k.genres ?? []).join(",")} data-similar-to={similarTitle(k) ?? ""}
+                data-trailer={k.trailer ?? undefined} data-file={k.trailer && k.trailer_file ? `/api/proxy/mobile/trailer-files/${k.trailer}.mp4` : undefined}
+                data-file-start={k.trailer_file ? k.trailer_start ?? undefined : undefined} data-file-crop={k.trailer_file ? k.trailer_crop?.join(",") : undefined}
+                aria-label={k.title} hidden>
+                <a class="poster" href={link} tabindex="-1" aria-hidden="true">
+                  {src && <img src={src} alt="" decoding="async" draggable="false" />}
+                </a>
+                <div class="text">
+                  {k.similar_to && <span class="similar-to">{k.similar_to}</span>}
+                  <a class="t serif" href={link} draggable="false">{k.title}</a>
+                  <span class="meta">{meta(k)}</span>
+                  {(k.genre_names ?? []).length > 0 && <span class="genres">{k.genre_names!.join(", ")}</span>}
+                  {(k.facts ?? []).length > 0 && <span class="facts">{k.facts!.join(" · ")}</span>}
+                  {(k.themes ?? []).length > 0 && <span class="themes">{k.themes!.join(" · ")}</span>}
+                  <span class="footer">
+                    <RatingSources ratings={k.ratings} max={2} />
+                    {k.trailer && (
+                      <button type="button" class="trailer-button" data-play>
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z" /></svg>Trailer
+                      </button>
+                    )}
+                  </span>
+                </div>
+                {k.trailer && (
+                  <div class="video" data-video>
+                    <div class="frame" data-frame></div>
+                    <span class="faint-title serif" aria-hidden="true">{k.title}</span>
+                    <button type="button" class="sound" data-sound aria-label="Slå på ljudet" aria-pressed="false">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" /><path class="off" d="m16 9.5 5 5m0-5-5 5" /><path class="on" d="M16 9a4.5 4.5 0 0 1 0 6m2.5-8.5a8 8 0 0 1 0 11" /></svg>
+                    </button>
+                  </div>
+                )}
+                <span class="stamp right" aria-hidden="true">ATT SE</span>
+                <span class="stamp left" aria-hidden="true">NEJ TACK</span>
+                <span class="stamp up" aria-hidden="true">BEGÄR</span>
+              </article>
+            );
+          })}
+          <div class="done" data-done hidden>
+            <p class="done-title serif">Klart för veckan</p>
+            <p class="done-text" data-done-text>Hämtar nya förslag …</p>
+          </div>
+        </div>
+        {controls !== "swipe" && (
+        <div class="buttons">
+          <button type="button" class="choice no" data-action="left">Nej tack</button>
+          <button type="button" class="choice request" data-action="up">Begär</button>
+          <button type="button" class="choice watchlist" data-action="right">Att se</button>
+        </div>
+        )}
+      </div>
+    </>
+  )}
+</section>
+
+<style>
+  .for-you {
+    margin-bottom: 30px;
+  }
+  /* Swipe only: the choice buttons are absent (Undo sits at the top). Buttons only: the card cannot be swiped. */
+  [data-controls="buttons"] .stack-card {
+    touch-action: auto;
+  }
+  h2 {
+    margin: 0 0 12px;
+    font-size: var(--t-title);
+    line-height: 1.1;
+  }
+  .empty {
+    margin: 0;
+    color: var(--text-2);
+  }
+
+  /* The entry */
+  .entry {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 16px;
+    border: 0;
+    border-radius: var(--radius-l);
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .entry[hidden] {
+    display: none;
+  }
+  .bundle {
+    position: relative;
+    flex: none;
+    width: 96px;
+    height: 112px;
+  }
+  .bundle-card {
+    position: absolute;
+    top: 6px;
+    width: 64px;
+    height: 96px;
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--surface-2);
+    box-shadow: 0 6px 14px rgba(0, 0, 0, 0.45);
+  }
+  .bundle-card:nth-child(1) { left: 24px; transform: rotate(10deg); }
+  .bundle-card:nth-child(2) { left: 14px; transform: rotate(3deg); }
+  .bundle-card:nth-child(3) { left: 4px; transform: rotate(-5deg); }
+  .bundle-card img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .entry-text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .entry-title {
+    font-size: 24px;
+    line-height: 1.05;
+  }
+  .entry-sub {
+    color: var(--text-2);
+    font-size: var(--t-footnote);
+    line-height: 1.4;
+  }
+  .entry-button {
+    align-self: flex-start;
+    margin-top: 6px;
+    height: 36px;
+    padding: 0 16px;
+    display: inline-flex;
+    align-items: center;
+    border-radius: var(--radius-pill);
+    background: var(--accent);
+    color: var(--accent-text);
+    font-weight: 700;
+    font-size: var(--t-footnote);
+  }
+
+  /* The stack */
+  .stack[hidden] {
+    display: none;
+  }
+  .stack:not([hidden]) {
+    animation: appear 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  @keyframes appear {
+    from { opacity: 0; transform: scale(0.97); }
+  }
+  .stack-top {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: -6px 0 8px;
+  }
+  .remaining {
+    flex: 1;
+    margin: 0;
+    color: var(--text-2);
+    font-size: var(--t-footnote);
+  }
+  .close,
+  .round {
+    width: 44px;
+    height: 44px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: 50%;
+    background: var(--surface);
+    color: var(--text);
+  }
+  .round {
+    background: var(--surface-2);
+    color: var(--text-2);
+  }
+  .round:disabled {
+    opacity: 0.4;
+  }
+  .close svg,
+  .round svg {
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.3;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .surface {
+    position: relative;
+    z-index: 0;
+    height: 232px;
+  }
+  .stack-card {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    gap: 14px;
+    overflow: hidden;
+    border-radius: var(--radius-l);
+    background: var(--surface);
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    transform-origin: 50% 100%;
+    transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.28s;
+    --dx: 0;
+    --dy: 0;
+    transform: translate(calc(var(--dx) * 1px), calc(var(--dy) * 1px)) rotate(calc(var(--dx) * 0.033deg));
+  }
+  .stack-card[hidden] {
+    display: none;
+  }
+  /* The top card comes first in the markup but must be drawn on top. */
+  .stack-card:not(.behind-1):not(.behind-2) {
+    z-index: 3;
+  }
+  .stack-card.dragging {
+    transition: none;
+  }
+  /* The cards behind show as edges below the top one. */
+  .stack-card.behind-1 {
+    z-index: 2;
+    transform: translateY(8px) scale(0.96);
+    opacity: 0.65;
+    pointer-events: none;
+  }
+  .stack-card.behind-2 {
+    z-index: 1;
+    transform: translateY(16px) scale(0.92);
+    opacity: 0.35;
+    pointer-events: none;
+  }
+  .stack-card.behind-1 > *,
+  .stack-card.behind-2 > * {
+    visibility: hidden;
+  }
+  .poster {
+    flex: none;
+    width: 140px;
+    background: var(--surface-2);
+  }
+  .poster img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    pointer-events: none;
+  }
+  .text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 14px 14px 12px 0;
+    overflow: hidden;
+  }
+  .similar-to {
+    align-self: flex-start;
+    max-width: 100%;
+    padding: 4px 9px;
+    border-radius: var(--radius-pill);
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .t {
+    margin-top: 2px;
+    color: var(--text);
+    text-decoration: none;
+    font-size: 24px;
+    line-height: 1;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    -webkit-user-drag: none;
+  }
+  /* The text wraps instead of being truncated; at most two lines each. */
+  .meta,
+  .genres,
+  .facts,
+  .themes {
+    font-size: 12px;
+    line-height: 1.35;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .meta {
+    -webkit-line-clamp: 1;
+  }
+  .genres {
+    color: var(--text-2);
+    -webkit-line-clamp: 1;
+  }
+  .meta {
+    color: var(--text);
+    opacity: 0.85;
+  }
+  .facts {
+    color: var(--text);
+  }
+  .themes {
+    color: var(--text-2);
+  }
+  .footer {
+    margin-top: auto;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 32px;
+  }
+  .footer :global(.row) {
+    margin: 0;
+  }
+  .trailer-button {
+    margin-left: auto;
+    height: 32px;
+    padding: 0 12px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: color-mix(in srgb, var(--text) 14%, transparent);
+    color: var(--text);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .trailer-button[data-loading] {
+    animation: loading-pulse 1s ease-in-out infinite alternate;
+  }
+  @keyframes loading-pulse {
+    to { opacity: 0.45; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .trailer-button[data-loading] { animation: none; opacity: 0.6; }
+  }
+  .trailer-button svg {
+    width: 10px;
+    height: 10px;
+    fill: currentColor;
+  }
+
+  /* The trailer covers the whole card when it plays. The label disappears and the title is dimmed. */
+  .video {
+    position: absolute;
+    inset: 0;
+    background: #000;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.6s;
+  }
+  .stack-card.playing .video {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .frame {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .frame :global(video) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    pointer-events: none;
+  }
+  .frame :global(iframe) {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    height: 100%;
+    width: calc(100% + 40px);
+    aspect-ratio: 16 / 9;
+    min-width: calc(232px * 16 / 9);
+    transform: translate(-50%, -50%);
+    border: 0;
+    pointer-events: none;
+  }
+  .faint-title {
+    position: absolute;
+    left: 14px;
+    bottom: 12px;
+    right: 64px;
+    font-size: 22px;
+    line-height: 1;
+    color: #fff;
+    opacity: 0.35;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .sound {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 44px;
+    height: 44px;
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.55);
+    color: #fff;
+  }
+  .sound svg {
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .sound[aria-pressed="true"] .off,
+  .sound[aria-pressed="false"] .on {
+    display: none;
+  }
+
+  .stamp {
+    position: absolute;
+    top: 12px;
+    padding: 4px 9px;
+    border: 2px solid currentColor;
+    border-radius: 8px;
+    background: rgba(0, 0, 0, 0.6);
+    font-weight: 700;
+    font-size: 15px;
+    letter-spacing: 0.06em;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .stamp.right {
+    left: 12px;
+    color: #8fd19e;
+    transform: rotate(-10deg);
+    opacity: var(--right, 0);
+  }
+  .stamp.left {
+    right: 12px;
+    color: #ef8a7a;
+    transform: rotate(10deg);
+    opacity: var(--left, 0);
+  }
+  .stamp.up {
+    top: 84px;
+    left: 50%;
+    color: var(--accent);
+    transform: translateX(-50%);
+    opacity: var(--up, 0);
+  }
+
+  .done {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 0 20px;
+    border: 1px dashed var(--line-2);
+    border-radius: var(--radius-l);
+    text-align: center;
+  }
+  .done[hidden] {
+    display: none;
+  }
+  .done-title {
+    margin: 0;
+    font-size: 26px;
+  }
+  .done-text {
+    margin: 0;
+    color: var(--text-2);
+    font-size: var(--t-footnote);
+    line-height: 1.4;
+  }
+
+  .buttons {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 18px;
+  }
+  .choice {
+    flex: 1;
+    height: 44px;
+    border-radius: var(--radius-pill);
+    font: inherit;
+    font-size: var(--t-footnote);
+    font-weight: 700;
+  }
+  .choice:disabled {
+    opacity: 0.4;
+  }
+  .no {
+    border: 1px solid var(--line-2);
+    background: none;
+    color: var(--text);
+    font-weight: 600;
+  }
+  .request {
+    border: 0;
+    background: var(--accent);
+    color: var(--accent-text);
+  }
+  .watchlist {
+    border: 0;
+    background: var(--text);
+    color: var(--bg);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .stack-card,
+    .video {
+      transition: none;
+    }
+    .stack:not([hidden]) {
+      animation: none;
+    }
+  }
+</style>

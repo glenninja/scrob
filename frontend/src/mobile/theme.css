@@ -1,0 +1,334 @@
+/* Scrob Mobile – base style and themes. Fork-owned file (branch mobil).
+   Only loaded by MobileLayout, so upstream pages are not affected.
+   A theme is a set of variables under [data-theme] (S2): Biograf (cinema),
+   Streaming and Scrob. Components only use the variables. */
+
+@font-face {
+  font-family: "Instrument Serif";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/mobil/typsnitt/instrument-serif.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Instrument Serif";
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/mobil/typsnitt/instrument-serif-kursiv.woff2") format("woff2");
+}
+
+:root,
+[data-theme="cinema"] {
+  color-scheme: dark;
+  --bg: #0d0c0b;          /* warm black */
+  --surface: #161412;         /* cards */
+  --surface-2: #201d1a;       /* raised, buttons */
+  --line: #1d1b19;
+  --line-2: #2a2724;
+  --text: #f3efe8;
+  --text-2: #a39d93;      /* 7,3:1 against --bg */
+  --text-3: #8f887d;      /* 5,6:1 against --bg, 4,8:1 against --surface-2 */
+  --accent: #f5b74a;      /* amber, only for the most important action */
+  --accent-text: #1a1208;
+  --good: #1f6b3a;
+  --ok: #4ade80;          /* In Jellyfin, downloaded */
+  --danger: #ff8a7a;        /* remove, log out */
+  --text-body: #d6d0c6;   /* longer running text, e.g. the overview */
+  --toast: #2a2724;
+  --glass: rgba(32, 30, 28, 0.86);
+  --bg-rgb: 13, 12, 11;   /* for gradients over images */
+  --heading-weight: 400;
+  --heading-tracking: 0;
+
+  /* Type scale (the iOS steps). rem follows the iPhone's text size (see html below),
+     so text grows with Settings > Display > Text Size (Q8).
+     The default is 1rem = 17 px. The largest steps are capped, so that headings
+     do not break the layout at the largest sizes. */
+  --t-micro: 0.706rem;                 /* 12 – badges, weekdays */
+  --t-small: 0.765rem;                 /* 13 – metadata under posters */
+  --t-footnote: 0.882rem;                   /* 15 – secondary text */
+  --t-body: 1rem;                      /* 17 – body text and buttons */
+  --t-title-s: min(1.294rem, 30px);   /* 22 – small headings, numbers */
+  --t-title: min(1.647rem, 36px);     /* 28 – section headings */
+  --t-title-l: min(2rem, 42px);       /* 34 – titles */
+  --t-display: min(2.588rem, 52px);    /* 44 – page headings and Featured */
+
+  --font-heading: "Instrument Serif", Georgia, serif;
+  --font-text: -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, system-ui, sans-serif;
+
+  --radius-s: 8px;
+  --radius-m: 14px;
+  --radius-l: 24px;
+  --radius-pill: 999px;              /* buttons and badges */
+
+  /* Safe areas. The fallback values apply in a normal Safari tab and on a computer. */
+  --sa-top: max(env(safe-area-inset-top), 12px);
+  --sa-bottom: max(env(safe-area-inset-bottom), 12px);
+  --sa-left: env(safe-area-inset-left);
+  --sa-right: env(safe-area-inset-right);
+
+  --tab-bar-h: 58px;
+  --page-x: 20px;
+
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* Streaming: glossy and image-heavy, blue-black with glass, white accent, SF. */
+[data-theme="streaming"] {
+  --bg: #080b12;
+  --surface: #121722;
+  --surface-2: #1c2230;
+  --line: #161b26;
+  --line-2: #262e3d;
+  --text: #f5f7fb;
+  --text-2: #a7b0c0;      /* 9,0:1 against --bg */
+  --text-3: #8c96a8;      /* 6,6:1 against --bg, 5,3:1 against --surface-2 */
+  --accent: #ffffff;
+  --accent-text: #080b12;
+  --glass: rgba(28, 34, 48, 0.72);
+  --bg-rgb: 8, 11, 18;
+  --text-body: #cdd3de;
+  --toast: #262e3d;
+  --font-heading: -apple-system, BlinkMacSystemFont, "SF Pro Display", system-ui, sans-serif;
+  --heading-weight: 700;
+  --heading-tracking: -0.02em;
+  --radius-s: 10px;
+  --radius-m: 16px;
+}
+
+/* Scrob: close to today's Scrob, neutral black, purple from the logo, Inter. */
+[data-theme="scrob"] {
+  --bg: #09090b;
+  --surface: #18181b;
+  --surface-2: #232327;
+  --line: #1d1d21;
+  --line-2: #2e2e33;
+  --text: #f4f4f5;
+  --text-2: #b4b4bb;      /* 9,7:1 against --bg */
+  --text-3: #9a9aa3;      /* 7,1:1 against --bg, 5,6:1 against --surface-2 */
+  --accent: #c084fc;      /* 7,5:1 against --bg */
+  --accent-text: #1c0a2e;
+  --glass: rgba(30, 30, 34, 0.86);
+  --bg-rgb: 9, 9, 11;
+  --text-body: #d4d4d8;
+  --toast: #2e2e33;
+  --font-heading: Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --font-text: Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --heading-weight: 700;
+  --heading-tracking: -0.025em;
+  --radius-s: 6px;
+  --radius-m: 12px;
+  --radius-l: 18px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  min-width: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html {
+  background: var(--bg);
+  color: var(--text);
+  /* Q8: on iPhone -apple-system-body gives the text size chosen in iOS
+     (17 px by default). Other browsers skip the line and get 17 px. */
+  font: 17px/1.45 var(--font-text);
+  font: -apple-system-body;
+  font-family: var(--font-text);
+  line-height: 1.45;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  -webkit-font-smoothing: antialiased;
+  /* No double-tap zoom, but pinch zoom remains for accessibility. */
+  touch-action: manipulation;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  overscroll-behavior-y: none;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+  -webkit-touch-callout: none;
+  -webkit-user-drag: none;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+/* Q5: at least 16 px in fields, otherwise Safari zooms in. */
+input,
+select,
+textarea {
+  font-size: max(16px, 1rem);
+}
+button {
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+}
+a {
+  color: inherit;
+  text-decoration: none;
+}
+/* No text selection in the app, as in a normal iPhone app. A long press opens
+   the quick menu (quickMenu.ts), and Safari otherwise selects the nearest text that
+   can be selected, even outside the poster (the title below, the text on the card).
+   Only fields can be selected in. */
+body {
+  -webkit-user-select: none;
+  user-select: none;
+}
+input,
+textarea,
+[contenteditable="true"] {
+  -webkit-user-select: text;
+  user-select: text;
+}
+/* Safari's link menu must not take over the long press on a poster. */
+[data-quick],
+[data-quick] *,
+[data-quick-area],
+[data-quick-area] * {
+  -webkit-touch-callout: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.serif {
+  font-family: var(--font-heading);
+  font-weight: var(--heading-weight);
+  letter-spacing: var(--heading-tracking);
+}
+
+.visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The page's content area: room for the notch at the top and the tab bar at the bottom. */
+.view {
+  padding:
+    calc(var(--sa-top) + 8px)
+    calc(var(--page-x) + var(--sa-right))
+    calc(var(--sa-bottom) + var(--tab-bar-h) + 32px)
+    calc(var(--page-x) + var(--sa-left));
+}
+
+/* Q9: Reduce motion. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Message with Undo (toast.ts) – above the tab bar. */
+.toast {
+  position: fixed;
+  z-index: 60;
+  left: calc(16px + var(--sa-left));
+  right: calc(16px + var(--sa-right));
+  bottom: calc(var(--sa-bottom) + var(--tab-bar-h) + 12px);
+  min-height: 52px;
+  padding: 4px 6px 4px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-radius: 16px;
+  background: var(--toast);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+  font-size: var(--t-footnote);
+  transform: translateY(16px);
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 0.25s var(--ease-out), opacity 0.25s var(--ease-out);
+}
+.toast.shown {
+  transform: none;
+  opacity: 1;
+  pointer-events: auto;
+}
+.toast-button {
+  flex: none;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 12px;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-weight: 700;
+}
+
+/* The state on a poster (StatusIcon.astro): frosted glass, coloured symbol at the top
+   right. New is a dot in the accent colour at the top left. Fixed size: they should
+   not grow with the text size. */
+.status-icon {
+  position: absolute;
+  z-index: 1;
+  top: 6px;
+  right: 6px;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(var(--bg-rgb), 0.62);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  color: var(--text-2);
+}
+.status-icon[data-state="jellyfin"] { color: var(--ok); }
+.status-icon[data-state="missing"] { color: var(--danger); }
+.status-icon[data-state="downloading"] { color: var(--text); }
+.status-glyph,
+.status-ring {
+  grid-area: 1 / 1;
+}
+.status-glyph {
+  width: 13px;
+  height: 13px;
+}
+.status-ring {
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+  fill: none;
+  stroke-width: 3.5;
+}
+.status-ring circle { stroke: rgba(255, 255, 255, 0.2); }
+.status-ring .filled { stroke: currentColor; stroke-linecap: round; }
+.new-dot {
+  position: absolute;
+  z-index: 1;
+  top: 8px;
+  left: 8px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px rgba(var(--bg-rgb), 0.6);
+}

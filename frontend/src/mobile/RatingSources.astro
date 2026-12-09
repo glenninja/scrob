@@ -1,0 +1,68 @@
+---
+// IMDb and Rotten Tomatoes (U4, T2) as a quiet row: the source's icon and the value.
+// Shows nothing if there are no values. Which sources are shown is chosen under
+// Settings (the mobile_sources cookie, also saved in preferences).
+import { ratingSources } from "./format";
+import { readSources, type ExternalRatings } from "./api";
+import RatingSourceIcon from "./RatingSourceIcon.astro";
+
+interface Props {
+  ratings: ExternalRatings | null;
+  /** "small" under posters, "medium" on Featured's large cards, "large" on the title page. */
+  size?: "small" | "medium" | "large";
+  /** At most this many sources, so that the row fits under a small poster. */
+  max?: number;
+}
+const { ratings, size = "small", max = 3 } = Astro.props;
+const selected = readSources(Astro.cookies.get("mobile_sources")?.value);
+const list = ratingSources(ratings).filter((k) => selected.includes(k.key)).slice(0, max);
+---
+{list.length > 0 && (
+  <p class:list={["row", size]}>
+    {list.map((k) => (
+      <span class="k" aria-label={k.label}>
+        <RatingSourceIcon source={k.key} />
+        <b aria-hidden="true">{k.value}</b>
+      </span>
+    ))}
+  </p>
+)}
+
+<style>
+  /* A quiet row: the source's icon and the value, without a name. */
+  .row {
+    margin: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 10px;
+    row-gap: 2px;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-2);
+    --icon: 12px;
+  }
+  .k {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+  }
+  .row b {
+    font-weight: 600;
+  }
+  .row.small {
+    font-size: var(--t-micro);
+    column-gap: 8px;
+  }
+  .row.medium {
+    --icon: 14px;
+    font-size: var(--t-footnote);
+    color: var(--text);
+  }
+  .row.large {
+    --icon: 16px;
+    column-gap: 14px;
+    font-size: var(--t-footnote);
+    color: var(--text);
+  }
+</style>

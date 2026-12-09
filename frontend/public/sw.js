@@ -96,13 +96,15 @@ function isStaticAsset(pathname) {
   return /\.(js|css|woff2?|ico|png|svg|webp|jpg|jpeg|webmanifest)$/.test(pathname);
 }
 
-// ── Push (Scrob Mobil) ────────────────────────────────────────────────────────
-// Servern skickar {titel, text, url}. Ett tryck öppnar titelsidan i appen.
+// ── Push (Scrob Mobile) ───────────────────────────────────────────────────────
+// The server sends {title, body, url} (before: {titel, text, url}). Both are read
+// for a while, since an updated backend can reach an iPhone that still runs the
+// old service worker and vice versa. A tap opens the title page in the app.
 self.addEventListener('push', (event) => {
   let d = {};
-  try { d = event.data ? event.data.json() : {}; } catch { /* tom eller trasig nyttolast */ }
-  event.waitUntil(self.registration.showNotification(d.titel || 'Scrob', {
-    body: d.text || '',
+  try { d = event.data ? event.data.json() : {}; } catch { /* empty or broken payload */ }
+  event.waitUntil(self.registration.showNotification(d.title || d.titel || 'Scrob', {
+    body: d.body || d.text || '',
     icon: '/web-app-manifest-192x192.png',
     badge: '/web-app-manifest-192x192.png',
     data: { url: d.url || '/m' },
@@ -113,11 +115,11 @@ self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const url = event.notification.data?.url || '/m';
   event.waitUntil((async () => {
-    const fonster = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    for (const f of fonster) {
-      if (new URL(f.url).pathname.startsWith('/m') && 'navigate' in f) {
-        await f.focus();
-        return f.navigate(url);
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const w of windows) {
+      if (new URL(w.url).pathname.startsWith('/m') && 'navigate' in w) {
+        await w.focus();
+        return w.navigate(url);
       }
     }
     return self.clients.openWindow(url);

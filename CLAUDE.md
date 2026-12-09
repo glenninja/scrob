@@ -26,9 +26,9 @@ Omnibus-avbilden (`Dockerfile.omnibus`) innehåller en inbäddad Postgres 17.
 
 ## Föreslagen uppbyggnad (bekräfta med Jacob i fas 0)
 - Bygg det nya gränssnittet i samma Astro-app, med egen layout och egna sidor i fork-egna filer.
-  Exempel: `frontend/src/mobil/` för komponenter och `frontend/src/pages/m/` (eller som ersättning för startsidan) för sidor.
+  Exempel: `frontend/src/mobile/` för komponenter och `frontend/src/pages/m/` (eller som ersättning för startsidan) för sidor.
   Då återanvänds inloggning, `/api/proxy` och `src/lib/api.ts`, och konflikterna med upstream blir få.
-- Ny backend läggs i egna routrar, till exempel `backend/routers/mobil_*.py`. Upstream-filer får bara en rad var för att koppla in dem.
+- Ny backend läggs i egna routrar, till exempel `backend/routers/mobile_*.py`. Upstream-filer får bara en rad var för att koppla in dem.
 - Den nya testavbilden får en egen workflow, till exempel `.github/workflows/mobil-image.yml` med taggen `mobil-omnibus`.
   Den ska köras på en egen testcontainer bredvid `scrob-test`, med en annan port.
 

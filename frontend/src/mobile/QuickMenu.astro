@@ -1,0 +1,494 @@
+---
+// The quick menu on a long press on a poster (Y4). A sheet that shows the title's state
+// (not there, requested, downloading, in Jellyfin) and the choices that fit just that:
+// Begär, Sök igen nu, Ångra begäran, Ta bort (from the NAS, with confirmation),
+// rating for what I have watched, Att se and, in Explore, Inte intresserad (U9).
+// quickMenu.ts fills in everything; a tap on the header opens the title.
+const ICON = {
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  bookmark: '<path d="M7 4h10v16l-5-3.5L7 20z"/>',
+  eye: '<path d="M3 12s3.5-6 9-6c2 0 3.7.8 5 1.8M21 12s-3.5 6-9 6c-2 0-3.7-.8-5-1.8"/><path d="M4 20 20 4"/>',
+  search: '<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/>',
+  x: '<path d="M6 6l12 12M18 6 6 18"/>',
+  trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-12M9 7V4h6v3"/>',
+};
+---
+<dialog class="quick-menu" data-quick-menu data-draggable aria-labelledby="quick-name">
+  <div class="content" tabindex="-1" autofocus>
+    <span class="grabber" aria-hidden="true"></span>
+
+    <a class="header" href="#" data-quick-open>
+      <span class="thumb" data-quick-thumb>
+        <img alt="" data-quick-image />
+        <span class="check">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5 10 17 19 7.5" /></svg>
+          <span class="visually-hidden">I Jellyfin</span>
+        </span>
+      </span>
+      <span class="text">
+        <span id="quick-name" class="title serif" data-quick-name></span>
+        <span class="meta" data-quick-subtitle></span>
+        <span class="chip" data-quick-chip>
+          <svg viewBox="0 0 24 24" aria-hidden="true" data-chip-icon></svg>
+          <span data-chip-text></span>
+        </span>
+        <span class="bar-row" data-quick-bar hidden>
+          <span class="bar" aria-hidden="true"><span data-bar-fill></span></span>
+          <span class="remaining" data-bar-remaining></span>
+        </span>
+      </span>
+      <svg class="chevron" viewBox="0 0 12 20" aria-hidden="true"><path d="M2 2l8 8-8 8" /></svg>
+    </a>
+
+    <div class="choices" data-quick-view="choices">
+      <div class="rating" data-quick-rating-row hidden>
+        <p class="rating-heading" id="quick-rating-heading">Ditt betyg</p>
+        <div class="numbers" role="group" aria-labelledby="quick-rating-heading">
+          {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
+            <button type="button" data-quick-rate={n} aria-pressed="false" aria-label={`${n} av 10`}>{n}</button>
+          ))}
+        </div>
+      </div>
+
+      <div class="rating" data-quick-seasons hidden>
+        <p class="rating-heading">Betyg per säsong</p>
+        <div class="chips" data-quick-season-list></div>
+      </div>
+
+      <button type="button" class="primary" data-quick-request data-request data-empty-label="Begär" hidden aria-haspopup="dialog">
+        <svg viewBox="0 0 24 24" aria-hidden="true" set:html={ICON.plus} /><span data-label>Begär</span>
+      </button>
+
+      <div class="list">
+        <button type="button" data-quick-search hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true" set:html={ICON.search} />
+          <span class="row-text">Sök igen nu<span class="row-sub" data-search-sub></span></span>
+        </button>
+        <button type="button" data-quick-watchlist data-watchlist aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true" set:html={ICON.bookmark} />
+          <span class="row-text"><span class="off">Lägg i Att se</span><span class="on">Ta bort från Att se</span></span>
+        </button>
+        <button type="button" data-quick-not-interested hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true" set:html={ICON.eye} />
+          <span class="row-text">Inte intresserad</span>
+        </button>
+      </div>
+      <div class="list">
+        <button type="button" class="danger" data-quick-undo hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true" set:html={ICON.x} />
+          <span class="row-text">Ångra begäran<span class="row-sub" data-undo-sub></span></span>
+        </button>
+        <button type="button" class="danger" data-quick-remove hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true" set:html={ICON.trash} />
+          <span class="row-text">Ta bort</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="choices confirm" data-quick-view="confirm" hidden>
+      <p class="question" data-confirm-question></p>
+      <p class="explanation" data-confirm-text></p>
+      <button type="button" class="danger-button" data-quick-remove-yes>Ta bort</button>
+      <button type="button" class="secondary" data-quick-remove-no>Avbryt</button>
+    </div>
+
+    <form method="dialog"><button class="visually-hidden">Stäng</button></form>
+  </div>
+</dialog>
+
+<style>
+  .quick-menu {
+    position: fixed;
+    inset: auto 0 0 0;
+    width: 100%;
+    max-width: none;
+    max-height: calc(100dvh - var(--sa-top) - 24px);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 24px 24px 0 0;
+    background: var(--surface);
+    color: var(--text);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    transform: translateY(100%);
+    transition: transform 0.3s var(--ease-out), overlay 0.3s allow-discrete, display 0.3s allow-discrete;
+  }
+  .quick-menu[open] {
+    transform: none;
+  }
+  @starting-style {
+    .quick-menu[open] {
+      transform: translateY(100%);
+    }
+  }
+  .quick-menu::backdrop {
+    background: rgba(0, 0, 0, 0.55);
+  }
+  .content {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 10px calc(16px + var(--sa-right)) calc(var(--sa-bottom) + 16px) calc(16px + var(--sa-left));
+    outline: none;
+  }
+  .grabber {
+    align-self: center;
+    width: 36px;
+    height: 5px;
+    border-radius: 3px;
+    background: var(--line-2);
+    margin-bottom: -2px;
+  }
+
+  /* The header: poster, title, state. A tap opens the title. */
+  .header {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin: -4px -8px;
+    padding: 4px 8px;
+    border-radius: var(--radius-m);
+  }
+  .header:active {
+    background: var(--surface-2);
+  }
+  .thumb {
+    position: relative;
+    flex: none;
+    width: 64px;
+    aspect-ratio: 2 / 3;
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--surface-2);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  }
+  .thumb[hidden] {
+    display: none;
+  }
+  /* In Jellyfin: the same green check mark as on the posters in the grids. */
+  .check {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    width: 20px;
+    height: 20px;
+    display: none;
+    place-items: center;
+    border-radius: 50%;
+    background: rgba(var(--bg-rgb), 0.62);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+    color: var(--ok);
+  }
+  .thumb[data-jellyfin] .check {
+    display: grid;
+  }
+  .check svg {
+    width: 13px;
+    height: 13px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .title {
+    font-size: var(--t-title);
+    line-height: 1.05;
+    overflow-wrap: anywhere;
+  }
+  .meta {
+    font-size: var(--t-footnote);
+    color: var(--text-2);
+  }
+  .meta:empty {
+    display: none;
+  }
+  .chip {
+    align-self: flex-start;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-top: 5px;
+    padding: 4px 10px 4px 8px;
+    border-radius: 999px;
+    font-size: var(--t-footnote);
+    font-weight: 600;
+    background: var(--surface-2);
+    color: var(--text-2);
+  }
+  .chip[hidden] {
+    display: none;
+  }
+  .chip[data-tone="ok"] {
+    color: var(--ok);
+    background: color-mix(in srgb, var(--ok) 14%, transparent);
+  }
+  .chip[data-tone="danger"] {
+    color: var(--danger);
+    background: color-mix(in srgb, var(--danger) 14%, transparent);
+  }
+  .chip[data-tone="active"] {
+    color: var(--text);
+  }
+  .chip[aria-busy="true"] {
+    opacity: 0.6;
+  }
+  .chip svg {
+    width: 15px;
+    height: 15px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .bar-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 6px;
+  }
+  .bar-row[hidden] {
+    display: none;
+  }
+  .bar {
+    flex: 1;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--line-2);
+    overflow: hidden;
+  }
+  .bar span {
+    display: block;
+    height: 100%;
+    width: 0;
+    border-radius: 2px;
+    background: var(--accent);
+    transition: width 0.4s var(--ease-out);
+  }
+  .remaining {
+    font-size: var(--t-footnote);
+    color: var(--text-2);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .chevron {
+    flex: none;
+    width: 9px;
+    height: 15px;
+    fill: none;
+    stroke: var(--text-3);
+    stroke-width: 2.4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .choices {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .choices[hidden] {
+    display: none;
+  }
+
+  /* Rating: the numbers directly, and seasons as chips. */
+  .rating {
+    padding: 12px;
+    border-radius: var(--radius-m);
+    background: var(--surface-2);
+  }
+  .rating[hidden] {
+    display: none;
+  }
+  .rating-heading {
+    margin: 0 0 10px;
+    font-size: var(--t-footnote);
+    font-weight: 600;
+    color: var(--text-2);
+  }
+  .numbers {
+    display: grid;
+    grid-template-columns: repeat(10, 1fr);
+    gap: 4px;
+  }
+  .numbers button {
+    height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: 10px;
+    background: var(--surface);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--text);
+  }
+  .numbers button[aria-pressed="true"] {
+    background: var(--accent);
+    color: var(--bg);
+  }
+  .numbers button:active {
+    transform: scale(0.94);
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .chips :global(button) {
+    min-height: 40px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--text);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .chips :global(button[data-current]) {
+    background: color-mix(in srgb, var(--accent) 18%, var(--surface));
+  }
+
+  .primary {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 52px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--accent);
+    color: var(--bg);
+    font-weight: 700;
+    font-size: var(--t-body);
+  }
+  .primary[hidden] {
+    display: none;
+  }
+  .primary:active {
+    transform: scale(0.98);
+  }
+  .primary svg,
+  .list svg {
+    flex: none;
+    width: 22px;
+    height: 22px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .list {
+    display: flex;
+    flex-direction: column;
+    border-radius: var(--radius-m);
+    background: var(--surface-2);
+    overflow: hidden;
+  }
+  /* A group without visible choices takes no space. */
+  .list:not(:has(> button:not([hidden]))) {
+    display: none;
+  }
+  .list button {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-height: 52px;
+    padding: 8px 16px;
+    border: 0;
+    background: none;
+    font-size: var(--t-body);
+    text-align: left;
+    color: var(--text);
+  }
+  .list button[hidden] {
+    display: none;
+  }
+  .list button:not([hidden]) ~ button:not([hidden]) {
+    border-top: 1px solid var(--line-2);
+  }
+  .list button:active {
+    background: var(--line-2);
+  }
+  .list button:disabled {
+    opacity: 0.5;
+  }
+  .list svg {
+    color: var(--text-2);
+  }
+  .list .danger,
+  .list .danger svg {
+    color: var(--danger);
+  }
+  [data-quick-watchlist][aria-pressed="true"] svg {
+    fill: currentColor;
+    color: var(--accent);
+  }
+  [data-quick-watchlist][aria-pressed="true"] .off,
+  [data-quick-watchlist][aria-pressed="false"] .on {
+    display: none;
+  }
+  .row-text {
+    display: flex;
+    flex-direction: column;
+  }
+  .row-sub {
+    font-size: var(--t-footnote);
+    color: var(--text-3);
+  }
+  .row-sub:empty {
+    display: none;
+  }
+
+  /* Confirmation before something is deleted. */
+  .confirm {
+    gap: 10px;
+    padding-top: 4px;
+  }
+  .question {
+    margin: 0;
+    font-size: var(--t-title-s);
+    font-weight: 700;
+    line-height: 1.2;
+  }
+  .explanation {
+    margin: 0 0 6px;
+    color: var(--text-2);
+    font-size: var(--t-footnote);
+  }
+  .danger-button,
+  .secondary {
+    min-height: 52px;
+    border: 0;
+    border-radius: 999px;
+    font-weight: 700;
+    font-size: var(--t-body);
+  }
+  .danger-button {
+    background: var(--danger);
+    color: #1a0705;
+  }
+  .danger-button:disabled {
+    opacity: 0.6;
+  }
+  .secondary {
+    background: var(--surface-2);
+    color: var(--text);
+  }
+</style>

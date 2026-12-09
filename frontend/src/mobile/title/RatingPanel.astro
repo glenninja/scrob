@@ -1,0 +1,111 @@
+---
+// The panel from below where you set a rating 1–10 (R1, R4). One per page; rating.ts
+// fills in which title it applies to.
+---
+<dialog class="panel" data-rating-panel data-draggable aria-labelledby="rating-heading">
+  <form method="dialog" class="content">
+    <span class="grabber" aria-hidden="true"></span>
+    <h2 id="rating-heading" class="serif" data-panel-name>Betyg</h2>
+    <p class="question">Vad tyckte du?</p>
+    <div class="ratings" role="group" aria-label="Betyg 1 till 10">
+      {Array.from({ length: 10 }, (_, i) => (
+        <button type="button" data-panel-rating={i + 1} aria-label={`${i + 1} av 10`}>{i + 1}</button>
+      ))}
+    </div>
+    <div class="bottom">
+      <button type="button" class="remove" data-panel-remove hidden>Ta bort betyget</button>
+      <button value="close" class="close">Avbryt</button>
+    </div>
+  </form>
+</dialog>
+
+<style>
+  .panel {
+    position: fixed;
+    inset: auto 0 0 0;
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 24px 24px 0 0;
+    background: var(--surface);
+    color: var(--text);
+    transform: translateY(100%);
+    transition: transform 0.3s var(--ease-out), overlay 0.3s allow-discrete, display 0.3s allow-discrete;
+  }
+  .panel[open] {
+    transform: none;
+  }
+  @starting-style {
+    .panel[open] {
+      transform: translateY(100%);
+    }
+  }
+  .panel::backdrop {
+    background: rgba(0, 0, 0, 0.55);
+  }
+  .content {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px calc(20px + var(--sa-right)) calc(var(--sa-bottom) + 12px) calc(20px + var(--sa-left));
+  }
+  .grabber {
+    align-self: center;
+    width: 36px;
+    height: 5px;
+    border-radius: 3px;
+    background: var(--line-2);
+    margin-bottom: 8px;
+  }
+  h2 {
+    margin: 0;
+    font-size: var(--t-title);
+    line-height: 1.05;
+  }
+  .question {
+    margin: 0 0 8px;
+    color: var(--text-2);
+  }
+  .ratings {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 8px;
+  }
+  .ratings button {
+    height: 52px;
+    border: 0;
+    border-radius: var(--radius-m);
+    background: var(--surface-2);
+    font-size: var(--t-body);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .ratings button[aria-pressed="true"] {
+    background: var(--accent);
+    color: var(--accent-text);
+  }
+  .ratings button:active {
+    transform: scale(0.95);
+  }
+  .bottom {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 6px;
+  }
+  .bottom button {
+    height: 44px;
+    border: 0;
+    background: none;
+    padding: 0 4px;
+    font-weight: 600;
+  }
+  .close {
+    margin-left: auto;
+    color: var(--text-2);
+  }
+  .remove {
+    color: var(--danger);
+  }
+</style>

@@ -1,0 +1,105 @@
+---
+// A small poster in a grid (Shelf, Watched in History): no text, with my rating
+// as a badge (Y3). Long press opens the quick menu (Y4). The attributes on <li>
+// are used by the filters and the sorting on the phone.
+import type { ShelfItem } from "./api";
+import { isMobile, image, titleLink } from "./api";
+import { decimal } from "./format";
+
+interface Props { item: ShelfItem }
+const { item: t } = Astro.props;
+const link = titleLink(t.type, t.tmdb_id, t.tvdb_id);
+const src = image(t.poster, "w185");
+const name = t.year ? `${t.title} (${t.year})` : t.title;
+const rating = t.my_rating != null ? decimal(t.my_rating) : null;
+const label = [name, rating !== null ? `ditt betyg ${rating}` : ""].filter(Boolean).join(", ");
+---
+<li
+  class="grid-item"
+  data-item
+  data-type={t.type}
+  data-watched={t.last_watched_at ?? ""}
+  data-added={t.added_at ?? ""}
+  data-in-jellyfin={t.in_jellyfin ? "1" : "0"}
+  data-year={t.year ?? ""}
+  data-watchlist-added={t.watchlist_added_at ?? ""}
+  data-imdb={t.ratings?.imdb ?? ""}
+  data-rt={t.ratings?.rt ?? ""}
+  data-audience={t.ratings?.rt_audience ?? ""}
+  data-title={t.title.toLocaleLowerCase("sv")}
+>
+  <a
+    href={link ?? undefined}
+    data-astro-reload={!isMobile(link) || undefined}
+    aria-label={label}
+    data-quick
+    data-type={t.type}
+    data-tmdb={t.tmdb_id ?? undefined}
+    data-name={t.title}
+    data-subtitle={[t.type === "movie" ? "Film" : "Serie", t.year].filter(Boolean).join(", ")}
+    data-rating={t.my_rating ?? undefined}
+    data-watchlist={t.in_watchlist ? "1" : "0"}
+  >
+    {src ? <img src={src} alt="" loading="lazy" decoding="async" width="92" height="138" /> : <span class="no-image serif">{t.title}</span>}
+    <span class="badge" data-badge aria-hidden="true" hidden={rating === null}>{rating ?? ""}</span>
+  </a>
+</li>
+
+<style>
+  li {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 138px;
+  }
+  li[hidden] {
+    display: none;
+  }
+  a {
+    position: relative;
+    display: block;
+    aspect-ratio: 2 / 3;
+    border-radius: var(--radius-s);
+    overflow: hidden;
+    background: var(--surface-2);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+    transition: transform 0.15s var(--ease-out);
+  }
+  a:active {
+    transform: scale(0.96);
+  }
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .no-image {
+    display: flex;
+    align-items: flex-end;
+    height: 100%;
+    padding: 6px;
+    font-size: var(--t-small);
+    line-height: 1.05;
+  }
+  .badge {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 5px;
+    border-radius: var(--radius-pill);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(var(--bg-rgb), 0.82);
+    color: var(--accent);
+    font-size: 12px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+  }
+  .badge[hidden] {
+    display: none;
+  }
+</style>

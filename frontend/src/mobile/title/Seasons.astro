@@ -1,0 +1,225 @@
+---
+// T4: seasons with progress. Episodes are ticked off by the sync and cannot be
+// changed here. Switching season and rating are handled by title/client.ts and rating.ts.
+import type { Episode, Season } from "../api";
+import RatingButton from "./RatingButton.astro";
+import { dateText } from "../format";
+
+interface Props { seasons: Season[]; tmdbId: number; name: string; oldLink: string }
+const { seasons, tmdbId, name, oldLink } = Astro.props;
+// Start on the season you are in the middle of, otherwise the last one you watched anything of, otherwise the first.
+const ongoing = seasons.find((s) => s.watched_count > 0 && s.watched_count < s.episodes.filter((a) => a.aired).length);
+const latest = [...seasons].reverse().find((s) => s.watched_count > 0);
+const start = (ongoing ?? latest ?? seasons[0])?.number;
+
+/** The episode's state for screen readers. */
+function episodeState(a: Episode): string {
+  if (a.watched) return ", sett";
+  return a.aired ? ", inte sett" : ", inte sänt än";
+}
+---
+{seasons.length > 0 && (
+  <section class="seasons" aria-labelledby="seasons-heading" data-seasons>
+    <h2 id="seasons-heading" class="serif">Säsonger</h2>
+    {seasons.length > 1 && (
+      <div class="choices" role="tablist" aria-label="Välj säsong">
+        {seasons.map((s) => (
+          <button
+            type="button"
+            role="tab"
+            id={`tab-s${s.number}`}
+            aria-controls={`panel-s${s.number}`}
+            aria-selected={s.number === start ? "true" : "false"}
+            tabindex={s.number === start ? 0 : -1}
+            data-season-tab={s.number}
+          >
+            S{s.number}
+            {s.watched_count > 0 && s.watched_count >= s.episode_count && <span class="done" aria-label=", sedd">✓</span>}
+          </button>
+        ))}
+      </div>
+    )}
+    {seasons.map((s) => {
+      const aired = s.episodes.filter((a) => a.aired).length;
+      const pct = s.episode_count ? Math.round((s.watched_count / s.episode_count) * 100) : 0;
+      return (
+        <div
+          class="panel"
+          role={seasons.length > 1 ? "tabpanel" : undefined}
+          id={`panel-s${s.number}`}
+          aria-labelledby={seasons.length > 1 ? `tab-s${s.number}` : undefined}
+          hidden={s.number !== start}
+        >
+          <div class="header">
+            <div>
+              <h3>Säsong {s.number}{s.year ? <span class="year">, {s.year}</span> : null}</h3>
+              <p class="progress-text">{`${s.watched_count} av ${s.episode_count} sedda${aired < s.episode_count ? `, ${s.episode_count - aired} inte sända än` : ""}`}{s.in_jellyfin && <span class="jf">, i Jellyfin</span>}</p>
+            </div>
+            {s.watched_count > 0 && (
+              <RatingButton mediaType="series" tmdbId={tmdbId} season={s.number} name={`${name} säsong ${s.number}`} current={s.my_rating} small />
+            )}
+          </div>
+          <div class="bar" role="progressbar" aria-label={`Säsong ${s.number}`} aria-valuemin="0" aria-valuemax={s.episode_count} aria-valuenow={s.watched_count}>
+            <span style={`width:${pct}%`} />
+          </div>
+          <ol class="episodes">
+            {s.episodes.map((a) => (
+              <li class:list={{ watched: a.watched, "not-aired": !a.aired }}>
+                <span class="check" aria-hidden="true">{a.watched ? "✓" : ""}</span>
+                <span class="nr">{a.number}</span>
+                <span class="t">{a.title}</span>
+                <span class="visually-hidden">{episodeState(a)}</span>
+                {!a.aired && <span class="when" aria-hidden="true">{dateText(a.date) || "kommer"}</span>}
+              </li>
+            ))}
+          </ol>
+        </div>
+      );
+    })}
+    <p class="footer">
+      Bockas av automatiskt från Jellyfin och Infuse.
+      <a href={oldLink} data-astro-reload>Sett någon annanstans?</a>
+    </p>
+  </section>
+)}
+
+<style>
+  .seasons {
+    margin-top: 30px;
+  }
+  h2 {
+    margin: 0 0 12px;
+    font-size: var(--t-title);
+    line-height: 1.1;
+  }
+  .choices {
+    display: flex;
+    gap: 8px;
+    margin: 0 calc(-1 * var(--page-x)) 14px;
+    padding: 0 var(--page-x);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .choices::-webkit-scrollbar {
+    display: none;
+  }
+  .choices button {
+    flex: none;
+    min-width: 52px;
+    height: 40px;
+    padding: 0 14px;
+    border-radius: 20px;
+    border: 1px solid var(--line-2);
+    background: none;
+    font-weight: 600;
+    color: var(--text-2);
+  }
+  .choices button[aria-selected="true"] {
+    background: var(--text);
+    border-color: var(--text);
+    color: var(--bg);
+  }
+  .done {
+    margin-left: 4px;
+    font-size: var(--t-micro);
+  }
+  .header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  h3 {
+    margin: 0;
+    font-size: var(--t-body);
+  }
+  .year {
+    font-weight: 400;
+    color: var(--text-2);
+  }
+  .progress-text {
+    margin: 2px 0 0;
+    font-size: var(--t-footnote);
+    color: var(--text-2);
+  }
+  .jf {
+    color: var(--ok);
+  }
+  .bar {
+    height: 3px;
+    margin: 12px 0 4px;
+    border-radius: 2px;
+    background: var(--line-2);
+    overflow: hidden;
+  }
+  .bar span {
+    display: block;
+    height: 100%;
+    background: var(--text);
+  }
+  .episodes {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .episodes li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 46px;
+    border-bottom: 1px solid var(--line);
+    font-size: var(--t-footnote);
+  }
+  .check {
+    flex: none;
+    width: 22px;
+    height: 22px;
+    border-radius: var(--radius-pill);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: var(--t-micro);
+    font-weight: 800;
+    border: 1.5px solid var(--line-2);
+  }
+  .watched .check {
+    border-color: var(--text-2);
+    background: var(--text-2);
+    color: var(--bg);
+  }
+  .nr {
+    flex: none;
+    width: 22px;
+    color: var(--text-3);
+    font-variant-numeric: tabular-nums;
+  }
+  .t {
+    flex: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .watched .t {
+    color: var(--text-2);
+  }
+  .not-aired .t,
+  .when {
+    color: var(--text-3);
+  }
+  .when {
+    font-size: var(--t-small);
+  }
+  .footer {
+    margin: 14px 0 0;
+    font-size: var(--t-footnote);
+    color: var(--text-2);
+  }
+  .footer a {
+    color: var(--text);
+    text-decoration: underline;
+    text-decoration-color: var(--text-3);
+    text-underline-offset: 3px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+</style>

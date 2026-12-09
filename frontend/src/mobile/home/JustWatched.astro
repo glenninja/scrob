@@ -1,0 +1,178 @@
+---
+// H1, R1–R3: the rating question at the top of Home. One card at a time from the
+// queue; the client (client.ts) shows the next one when a rating has been set or
+// the title has been skipped.
+import type { JustWatchedItem } from "../api";
+import { image } from "../api";
+import { justWatchedText } from "../format";
+
+interface Props { queue: JustWatchedItem[] }
+const { queue } = Astro.props;
+---
+{queue.length > 0 && (
+  <section class="just-watched" data-just-watched aria-labelledby="just-watched-heading">
+    <h2 id="just-watched-heading" class="visually-hidden">Nyss sett</h2>
+    <span class="counter" data-counter aria-live="polite" hidden={queue.length < 2}>{queue.length > 1 ? `1 av ${queue.length}` : ""}</span>
+    {queue.map((p, i) => {
+      const bg = image(p.backdrop, "w1280") ?? image(p.poster, "w780");
+      const name = p.type === "season" ? `${p.title}, säsong ${p.season}` : p.title;
+      return (
+        <article
+          class="card"
+          data-card
+          data-key={p.key}
+          data-name={name}
+          data-rating-target={JSON.stringify(p.rating_target)}
+          hidden={i > 0}
+          aria-label={`Betygsätt ${name}`}
+        >
+          <div class="image">
+            {bg && <img src={bg} alt="" loading={i === 0 ? "eager" : "lazy"} decoding="async" fetchpriority={i === 0 ? "high" : "auto"} />}
+            <div class="text">
+              <h3 class="serif">{p.title}</h3>
+              <p>{justWatchedText(p.type, p.season, p.year, p.watched_at)}</p>
+            </div>
+          </div>
+          <div class="question">
+            <p class="serif" id={`question-${i}`}>Vad tyckte du?</p>
+            <div class="ratings" role="group" aria-labelledby={`question-${i}`}>
+              {Array.from({ length: 10 }, (_, n) => (
+                <button type="button" data-rating={n + 1} aria-label={`${n + 1} av 10`}>{n + 1}</button>
+              ))}
+            </div>
+            <button type="button" class="skip" data-skip>Hoppa över</button>
+          </div>
+        </article>
+      );
+    })}
+  </section>
+)}
+
+<style>
+  .just-watched {
+    position: relative;
+    margin-bottom: 34px;
+  }
+  /* "1 av 3" sits on top of the card's image, top right. */
+  .counter {
+    position: absolute;
+    z-index: 2;
+    top: 14px;
+    right: 14px;
+    height: 26px;
+    padding: 0 10px;
+    display: inline-flex;
+    align-items: center;
+    border-radius: 13px;
+    background: rgba(var(--bg-rgb), 0.62);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+    font-size: var(--t-small);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .counter[hidden] {
+    display: none;
+  }
+  .card {
+    border-radius: var(--radius-l);
+    overflow: hidden;
+    background: var(--surface);
+    transition: transform 0.35s var(--ease-out), opacity 0.35s var(--ease-out);
+  }
+  .card.out {
+    transform: translateX(-8%) scale(0.96);
+    opacity: 0;
+  }
+  .card.in {
+    animation: in 0.35s var(--ease-out);
+  }
+  @keyframes in {
+    from { transform: scale(0.96); opacity: 0; }
+  }
+  .image {
+    position: relative;
+    aspect-ratio: 16 / 10;
+    background: var(--surface-2);
+  }
+  .image img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .image::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, rgba(22, 20, 18, 0) 35%, rgba(22, 20, 18, 0.75) 72%, var(--surface) 100%);
+  }
+  .text {
+    position: absolute;
+    z-index: 1;
+    left: 20px;
+    right: 20px;
+    bottom: 6px;
+  }
+  h3 {
+    margin: 0;
+    font-size: var(--t-title-l);
+    line-height: 0.98;
+    text-wrap: balance;
+  }
+  .text p {
+    margin: 6px 0 0;
+    font-size: var(--t-footnote);
+    color: var(--text-body);
+  }
+  .question {
+    padding: 14px 20px 8px;
+  }
+  .question > p {
+    margin: 0 0 12px;
+    font-size: var(--t-title-s);
+    line-height: 1;
+  }
+  .ratings {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 8px;
+  }
+  .ratings button {
+    height: 48px;
+    border: 1px solid var(--line-2);
+    border-radius: 14px;
+    background: var(--surface-2);
+    font-family: var(--font-heading);
+    font-size: var(--t-title-s);
+    line-height: 1;
+    font-variant-numeric: lining-nums;
+    transition: background-color 0.15s, color 0.15s, transform 0.12s;
+  }
+  .ratings button:active {
+    transform: scale(0.94);
+  }
+  .ratings button[aria-pressed="true"] {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-text);
+  }
+  :global(.just-watched-done) {
+    margin: 0;
+    padding: 18px 20px;
+    border-radius: var(--radius-l);
+    background: var(--surface);
+    color: var(--text-2);
+  }
+  .skip {
+    display: block;
+    min-height: 44px;
+    margin-top: 6px;
+    padding: 0 2px;
+    border: 0;
+    background: none;
+    color: var(--text-2);
+    font-size: var(--t-footnote);
+  }
+</style>
