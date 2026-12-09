@@ -7,7 +7,7 @@ import MobilLayout from "../../mobil/MobilLayout.astro";
 import SidHuvud from "../../mobil/SidHuvud.astro";
 import BetygKnapp from "../../mobil/titel/BetygKnapp.astro";
 import VaggPost from "../../mobil/VaggPost.astro";
-import { arMobil, bild, hamtaHistorik, hamtaSett, snabb, titelLank, type Historik, type HistorikRad, type HyllPost } from "../../mobil/api";
+import { arMobil, bild, hamtaHistorik, hamtaSett, snabb, titelLank, type Historik, type HistorikRad, type HyllPost, type Typ } from "../../mobil/api";
 import { dagRubrik, datumText, kalenderCeller, periodRubrik } from "../../mobil/format";
 
 const vy = Astro.url.searchParams.get("vy") === "sett" ? "sett" : "kalender";
@@ -23,34 +23,49 @@ try {
 // Idag i svensk tid (från servern), för att markera dagen.
 const idag = h?.idag ?? "";
 const nu = !!h && h.till === h.idag;
+
+/** "1 film", "3 filmer"; tomt för noll. */
+function antalText(n: number, en: string, flera: string): string {
+  return n ? `${n} ${n === 1 ? en : flera}` : "";
+}
+
 // Sett grupperat per år (senast sett); per månad blir det för glest.
-const settManader: [string, HyllPost[]][] = [];
+const settPerAr: [string, HyllPost[]][] = [];
 for (const t of sett ?? []) {
-  const m = (t.senast_sett ?? "").slice(0, 4);
-  const sista = settManader[settManader.length - 1];
-  if (sista && sista[0] === m) sista[1].push(t);
-  else settManader.push([m, [t]]);
+  const ar = (t.senast_sett ?? "").slice(0, 4);
+  const sista = settPerAr[settPerAr.length - 1];
+  if (sista && sista[0] === ar) sista[1].push(t);
+  else settPerAr.push([ar, [t]]);
 }
 const antalFilmer = (sett ?? []).filter((t) => t.typ === "film").length;
 const antalSerier = (sett ?? []).length - antalFilmer;
+const settAntal = [antalText(antalFilmer, "film", "filmer"), antalText(antalSerier, "serie", "serier")].filter(Boolean).join(" och ");
+const settLede = sett?.length ? `${settAntal} som du sett men inte har på NAS:en.` : "Allt du sett finns på NAS:en.";
+
+function radTyp(r: HistorikRad): Typ {
+  return r.typ === "film" ? "film" : "serie";
+}
+function radText(r: HistorikRad): string | undefined {
+  if (r.typ !== "film") return r.text;
+  return r.ar ? `Film från ${r.ar}` : "Film";
+}
 // Långtryck på en rad eller en dag i kalendern öppnar snabbmenyn för titeln.
 function radSnabb(r: HistorikRad): Record<string, string> {
-  const typ = r.typ === "film" ? "film" : "serie";
-  const attr = snabb(typ, r.tmdb_id, r.titel, r.typ === "film" ? (r.ar ? `Film från ${r.ar}` : "Film") : (r.text ?? "Serie"));
+  const typ = radTyp(r);
+  const attr = snabb(typ, r.tmdb_id, r.titel, radText(r) ?? "Serie");
   const lank = titelLank(typ, r.tmdb_id, r.tvdb_id);
   if (attr["data-snabb"] !== undefined && lank) attr["data-href"] = lank;
   return attr;
 }
-const rubrik = h ? (nu ? "Senaste fem veckorna" : periodRubrik(h.fran, h.till)) : "";
-const period = h ? (nu ? "de senaste fem veckorna" : "de här veckorna") : "";
-const lede = h
-  ? h.summa.filmer + h.summa.avsnitt === 0
-    ? `Inget sett ${period}.`
-    : [
-        h.summa.filmer ? `${h.summa.filmer} ${h.summa.filmer === 1 ? "film" : "filmer"}` : "",
-        h.summa.avsnitt ? `${h.summa.avsnitt} avsnitt` : "",
-      ].filter(Boolean).join(" och ") + ` ${period}.`
-  : "";
+
+let rubrik = "";
+let lede = "";
+if (h) {
+  rubrik = nu ? "Senaste fem veckorna" : periodRubrik(h.fran, h.till);
+  const period = nu ? "de senaste fem veckorna" : "de här veckorna";
+  const sammanfattning = [antalText(h.summa.filmer, "film", "filmer"), antalText(h.summa.avsnitt, "avsnitt", "avsnitt")].filter(Boolean).join(" och ");
+  lede = h.summa.filmer + h.summa.avsnitt === 0 ? `Inget sett ${period}.` : `${sammanfattning} ${period}.`;
+}
 ---
 <MobilLayout titel="Historik">
   <SidHuvud titel="Historik" />
@@ -62,11 +77,7 @@ const lede = h
     sett ? (
       <>
         <div class="sett-huvud">
-          <p class="lede vanster">
-            {sett.length === 0
-              ? "Allt du sett finns på NAS:en."
-              : [antalFilmer ? `${antalFilmer} ${antalFilmer === 1 ? "film" : "filmer"}` : "", antalSerier ? `${antalSerier} ${antalSerier === 1 ? "serie" : "serier"}` : ""].filter(Boolean).join(" och ") + " som du sett men inte har på NAS:en."}
-          </p>
+          <p class="lede vanster">{settLede}</p>
           {antalFilmer > 0 && antalSerier > 0 && (
             <div class="typfilter" role="group" aria-label="Visa">
               <button type="button" data-settfilter="allt" aria-pressed="true">Allt</button>
@@ -75,9 +86,9 @@ const lede = h
             </div>
           )}
         </div>
-        {settManader.map(([m, titlar]) => (
-          <section class="sett-manad" data-settmanad aria-labelledby={`sm-${m}`}>
-            <h3 id={`sm-${m}`}>{m || "Okänt datum"}</h3>
+        {settPerAr.map(([ar, titlar]) => (
+          <section class="sett-manad" data-settmanad aria-labelledby={`sm-${ar}`}>
+            <h3 id={`sm-${ar}`}>{ar || "Okänt datum"}</h3>
             <ul class="vagg">{titlar.map((t) => <VaggPost t={t} />)}</ul>
           </section>
         ))}
@@ -103,8 +114,8 @@ const lede = h
       <div class="kalender" role="group" aria-label={`Kalender för ${rubrik}`}>
         {["M", "T", "O", "T", "F", "L", "S"].map((d) => <span class="vd" aria-hidden="true">{d}</span>)}
         {kalenderCeller(h.fran, h.till).map((dag, i) => {
-          const forsta = h!.dagar.find((d) => d.datum === dag)?.rader[0];
           if (!dag) return <span class="cell tom" aria-hidden="true" />;
+          const forsta = h!.dagar.find((d) => d.datum === dag)?.rader[0];
           // Månaden skrivs ut vid den första i månaden och i första rutan.
           const nr = dag.endsWith("-01") || i === 0 ? datumText(dag) : Number(dag.slice(8));
           const harDag = dag in h!.kalender;
@@ -132,7 +143,7 @@ const lede = h
             <h3 id={`r-${d.datum}`}>{dagRubrik(d.datum)}</h3>
             <ul>
               {d.rader.map((r) => {
-                const lank = titelLank(r.typ === "film" ? "film" : "serie", r.tmdb_id, r.tvdb_id);
+                const lank = titelLank(radTyp(r), r.tmdb_id, r.tvdb_id);
                 const src = bild(r.affisch, "w185");
                 return (
                   <li class="rad">
@@ -140,7 +151,7 @@ const lede = h
                       <span class="tumme">{src && <img src={src} alt="" loading="lazy" decoding="async" width="40" height="60" />}</span>
                       <span class="meta">
                         <span class="t">{r.titel}</span>
-                        <span class="s">{r.typ === "film" ? (r.ar ? `Film från ${r.ar}` : "Film") : r.text}</span>
+                        <span class="s">{radText(r)}</span>
                       </span>
                       <span class="tid">{r.fran !== r.tid ? `${r.fran}–${r.tid}` : r.tid}</span>
                     </a>
@@ -161,7 +172,6 @@ const lede = h
 </MobilLayout>
 
 <script>
-
   // Sett: Allt, Filmer eller Serier, utan att ladda om.
   document.addEventListener("astro:page-load", () => {
     const knappar = [...document.querySelectorAll<HTMLButtonElement>("[data-settfilter]")];

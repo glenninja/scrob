@@ -11,7 +11,8 @@ const { t } = Astro.props;
 const lank = titelLank(t.typ, t.tmdb_id, t.tvdb_id);
 const src = bild(t.affisch, "w185");
 const namn = t.ar ? `${t.titel} (${t.ar})` : t.titel;
-const etikett = [namn, t.mitt_betyg != null ? `ditt betyg ${decimal(t.mitt_betyg)}` : ""].filter(Boolean).join(", ");
+const betyg = t.mitt_betyg != null ? decimal(t.mitt_betyg) : null;
+const etikett = [namn, betyg !== null ? `ditt betyg ${betyg}` : ""].filter(Boolean).join(", ");
 ---
 <li
   class="vagg-post"
@@ -40,7 +41,7 @@ const etikett = [namn, t.mitt_betyg != null ? `ditt betyg ${decimal(t.mitt_betyg
     data-att-se={t.att_se ? "1" : "0"}
   >
     {src ? <img src={src} alt="" loading="lazy" decoding="async" width="92" height="138" /> : <span class="utan serif">{t.titel}</span>}
-    <span class="bricka" data-bricka aria-hidden="true" hidden={t.mitt_betyg == null}>{t.mitt_betyg != null ? decimal(t.mitt_betyg) : ""}</span>
+    <span class="bricka" data-bricka aria-hidden="true" hidden={betyg === null}>{betyg ?? ""}</span>
   </a>
 </li>
 

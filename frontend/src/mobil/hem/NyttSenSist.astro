@@ -4,8 +4,8 @@
 // jag sett och filmer ur Att se. Pricken visar det som kommit sedan förra
 // besöket; det som inte laddats ner än får ikonen för Laddas ner eller Saknas.
 import type { Nytt } from "../api";
-import LageIkon from "../LageIkon.astro";
 import { arMobil, bild, titelLank } from "../api";
+import LageIkon from "../LageIkon.astro";
 
 interface Props { kort: Nytt[] }
 const { kort } = Astro.props;
