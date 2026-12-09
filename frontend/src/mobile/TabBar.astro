@@ -1,0 +1,101 @@
+---
+// Floating tab bar at the bottom. Persists between page swaps (transition:persist
+// in MobileLayout), so the highlight is updated by the script below after each swap.
+import { TABS, activeTab } from "./tabs";
+
+const active = activeTab(Astro.url.pathname);
+// Symbols in the spirit of SF Symbols: 24 grid, 1.8 stroke, rounded corners.
+const ICON: Record<string, string> = {
+  home: '<path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/>',
+  explore: '<circle cx="12" cy="12" r="8.5"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>',
+  shelf: '<rect x="4" y="4" width="6.5" height="9" rx="1.2"/><rect x="13.5" y="4" width="6.5" height="9" rx="1.2"/><path d="M4 17h16M4 20h16"/>',
+  history: '<rect x="4" y="5.5" width="16" height="14.5" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>',
+};
+---
+<nav class="tab-bar" aria-label="Huvudmeny" data-tab-bar>
+  {TABS.map((t) => (
+    <a
+      href={t.href}
+      data-tab={t.id}
+      aria-current={t.id === active ? "page" : undefined}
+    >
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" set:html={ICON[t.id]} />
+      <span>{t.name}</span>
+    </a>
+  ))}
+</nav>
+
+<style>
+  .tab-bar {
+    position: fixed;
+    z-index: 50;
+    left: 50%;
+    bottom: calc(var(--sa-bottom) - 2px);
+    transform: translateX(-50%);
+    width: 340px;
+    max-width: calc(100% - 32px - var(--sa-left) - var(--sa-right));
+    height: var(--tab-bar-h);
+    padding: 5px;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 2px;
+    border-radius: calc(var(--tab-bar-h) / 2);
+    background: var(--glass);
+    -webkit-backdrop-filter: blur(20px) saturate(140%);
+    backdrop-filter: blur(20px) saturate(140%);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  }
+  .tab-bar a {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    min-height: 44px;
+    border-radius: var(--radius-pill);
+    color: var(--text-2);
+    /* Fixed size: the tab bar should not grow with the text size. */
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.1px;
+    -webkit-user-select: none;
+    user-select: none;
+    transition: background-color 0.2s var(--ease-out), color 0.2s var(--ease-out), transform 0.15s;
+  }
+  .tab-bar a:active {
+    transform: scale(0.96);
+  }
+  .tab-bar a[aria-current="page"] {
+    background: rgba(255, 255, 255, 0.09);
+    color: var(--text);
+  }
+  .tab-bar a[aria-current="page"] svg {
+    stroke-width: 2.1;
+  }
+</style>
+
+<script>
+  import { activeTab } from "./tabs";
+
+  function highlight() {
+    const active = activeTab(location.pathname);
+    document.querySelectorAll<HTMLAnchorElement>("[data-tab-bar] a").forEach((a) => {
+      if (a.dataset.tab === active) a.setAttribute("aria-current", "page");
+      else a.removeAttribute("aria-current");
+    });
+  }
+
+  // A tap on the tab you are already on: scroll to the top, as in iOS.
+  // The listener sits on document so that it is only added once, and in the
+  // capture phase so that it runs before the ClientRouter's click listener.
+  document.addEventListener("click", (e) => {
+    const a = (e.target as Element | null)?.closest?.<HTMLAnchorElement>("[data-tab-bar] a");
+    if (!a || a.getAttribute("aria-current") !== "page") return;
+    if (location.pathname.replace(/\/+$/, "") !== a.pathname.replace(/\/+$/, "")) return;
+    e.preventDefault();
+    window.scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }, true);
+
+  document.addEventListener("astro:after-swap", highlight);
+</script>

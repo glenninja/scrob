@@ -1,0 +1,208 @@
+---
+// Scrob Mobile – the Shelf (Y1–Y4): what is on the NAS, as small posters, four
+// per row, without text. The watchlist is a filter of its own. What I have
+// watched but do not have is under Watched in History.
+// Filtering and sorting happen on the phone (mobile/shelf.ts). Long press opens
+// the quick menu with Rating, Watchlist and Open.
+import MobileLayout from "../../mobile/MobileLayout.astro";
+import PageHeader from "../../mobile/PageHeader.astro";
+import GridPoster from "../../mobile/GridPoster.astro";
+import { fetchShelf, readSources, type ShelfItem } from "../../mobile/api";
+
+let titles: ShelfItem[] | null = null;
+try {
+  titles = (await fetchShelf(Astro.locals.token!)).titles;
+} catch (e) {
+  console.error("[mobile] Could not fetch the Shelf:", e);
+}
+const FILTERS = [["all", "Allt"], ["movie", "Filmer"], ["series", "Serier"], ["watchlist", "Att se"]] as const;
+// Under the watchlist I can limit to movies or series (only shown when the watchlist is selected).
+const WATCHLIST_TYPES = [["all", "Alla"], ["movie", "Filmer"], ["series", "Serier"]] as const;
+// The sort options follow the tab (mobile/shelf.ts swaps the options): under the watchlist nothing is
+// watched or rated yet, so there it sorts by when it was added, the ratings I chose to show and year.
+const SORTS = [["watched", "Senast sedda"], ["added", "Senast tillagda"], ["title", "A–Ö"], ["rating", "Mitt betyg"], ["year", "Utgivningsår"]] as const;
+const sources = readSources(Astro.cookies.get("mobile_sources")?.value);
+---
+<MobileLayout title="Hyllan">
+  <PageHeader title="Hyllan" />
+  {titles ? (
+    <>
+      <div class="filter" role="tablist" aria-label="Visa">
+        {FILTERS.map(([id, name], i) => (
+          <button type="button" role="tab" aria-selected={i === 0 ? "true" : "false"} aria-controls="grid" data-filter={id}>{name}</button>
+        ))}
+      </div>
+      <div class="subnav" role="group" aria-label="Visa i Att se" data-subnav hidden>
+        {WATCHLIST_TYPES.map(([id, name]) => (
+          <button type="button" aria-pressed="false" data-watchlist-type={id}>{name}<span class="n" data-n></span></button>
+        ))}
+      </div>
+      <div class="search-row">
+        <input type="search" class="search" placeholder="Sök i Hyllan" aria-label="Sök i Hyllan" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" data-search />
+        <button type="button" class="unrated" aria-pressed="false" data-unrated>Ej betygsatt</button>
+      </div>
+      <div class="toolbar">
+        <p class="count" data-count aria-live="polite"></p>
+        <label class="sort">
+          <span class="visually-hidden">Sortera</span>
+          <select data-sort data-sources={sources.join(",") || "-"}>
+            {SORTS.map(([id, name]) => <option value={id}>{name}</option>)}
+          </select>
+          <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </label>
+      </div>
+      <ul class="grid" id="grid" data-grid>
+        {titles.map((t) => <GridPoster item={t} />)}
+      </ul>
+      <p class="empty" data-empty hidden></p>
+    </>
+  ) : (
+    <p class="empty" role="alert">Hyllan gick inte att hämta. Dra ner för att försöka igen.</p>
+  )}
+</MobileLayout>
+
+<script>
+  import "../../mobile/shelf";
+</script>
+
+<style>
+  .filter {
+    display: flex;
+    gap: 22px;
+    margin: -6px 0 0;
+    border-bottom: 1px solid var(--line-2);
+  }
+  .filter button {
+    height: 44px;
+    padding: 0;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+    background: none;
+    color: var(--text-3);
+    font-weight: 600;
+    font-size: var(--t-body);
+  }
+  .filter button[aria-selected="true"] {
+    color: var(--text);
+    border-color: var(--accent);
+  }
+  .search-row {
+    display: flex;
+    gap: 8px;
+    margin: 12px 0 0;
+  }
+  .search {
+    flex: 1;
+    min-width: 0;
+    height: 40px;
+    padding: 0 14px;
+    border: 1px solid var(--line-2);
+    border-radius: 20px;
+    background: var(--surface, transparent);
+    color: var(--text);
+    font: inherit;
+    font-size: 16px; /* below 16 px iOS zooms in on the page */
+    -webkit-appearance: none;
+    appearance: none;
+  }
+  .search::placeholder {
+    color: var(--text-3);
+  }
+  .unrated {
+    flex: none;
+    height: 40px;
+    padding: 0 14px;
+    border: 1px solid var(--line-2);
+    border-radius: 20px;
+    background: none;
+    color: var(--text-2);
+    font: inherit;
+    font-size: var(--t-body);
+    font-weight: 600;
+  }
+  .unrated[hidden] {
+    display: none;
+  }
+  .unrated[aria-pressed="true"] {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .subnav {
+    display: flex;
+    gap: 8px;
+    margin: 14px 0 0;
+  }
+  .subnav[hidden] {
+    display: none;
+  }
+  .subnav button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 36px;
+    padding: 0 14px;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--line-2);
+    background: none;
+    color: var(--text-2);
+    font-size: var(--t-footnote);
+    font-weight: 600;
+  }
+  .subnav button[aria-pressed="true"] {
+    background: var(--text);
+    border-color: var(--text);
+    color: var(--bg);
+  }
+  .subnav .n {
+    font-variant-numeric: tabular-nums;
+    opacity: 0.7;
+  }
+  .toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 10px 0 12px;
+  }
+  .count {
+    margin: 0;
+    font-size: var(--t-footnote);
+    color: var(--text-2);
+    font-variant-numeric: tabular-nums;
+  }
+  .sort {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    color: var(--text-2);
+  }
+  .sort select {
+    appearance: none;
+    -webkit-appearance: none;
+    height: 36px;
+    padding: 0 30px 0 14px;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--line-2);
+    background: none;
+    color: var(--text);
+    font-size: var(--t-body);
+    font-weight: 600;
+  }
+  .sort svg {
+    position: absolute;
+    right: 12px;
+    pointer-events: none;
+  }
+  .grid {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .empty {
+    margin: 24px 0;
+    color: var(--text-2);
+  }
+</style>

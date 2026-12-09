@@ -1,0 +1,79 @@
+---
+// The Att se button (T5, U1). The client is in watchlist.ts and updates every
+// button for the same title on the page.
+import type { MediaKind } from "./api";
+
+interface Props {
+  type: MediaKind;
+  tmdbId: number;
+  name: string;
+  on: boolean;
+  variant?: "filled" | "glass" | "outline";
+  class?: string;
+}
+const { type, tmdbId, name, on, variant = "outline", class: className } = Astro.props;
+---
+<button
+  type="button"
+  class:list={["watchlist-button", variant, className]}
+  data-watchlist
+  data-type={type}
+  data-tmdb={tmdbId}
+  data-name={name}
+  aria-pressed={on ? "true" : "false"}
+>
+  <span class="on" aria-hidden={on ? undefined : "true"}>
+    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    I Att se
+  </span>
+  <span class="off" aria-hidden={on ? "true" : undefined}>
+    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>
+    Att se
+  </span>
+</button>
+
+<style>
+  .watchlist-button {
+    height: 48px;
+    padding: 0 18px;
+    border-radius: var(--radius-pill);
+    border: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: var(--t-body);
+    white-space: nowrap;
+    transition: transform 0.12s var(--ease-out), background-color 0.2s;
+  }
+  .watchlist-button:active {
+    transform: scale(0.97);
+  }
+  .watchlist-button span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .watchlist-button[aria-pressed="true"] .off,
+  .watchlist-button[aria-pressed="false"] .on {
+    display: none;
+  }
+  .filled {
+    background: var(--accent);
+    color: var(--accent-text);
+  }
+  .filled[aria-pressed="true"],
+  .glass {
+    background: rgba(255, 255, 255, 0.16);
+    color: var(--text);
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
+  }
+  .outline {
+    background: var(--surface-2);
+    color: var(--text);
+  }
+  .watchlist-button:disabled {
+    opacity: 0.6;
+  }
+</style>

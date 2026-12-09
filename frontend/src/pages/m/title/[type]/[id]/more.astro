@@ -1,0 +1,43 @@
+---
+// Scrob Mobile – the lower part of the title page (T6, T7), as an HTML fragment. The title page fetches
+// it once it is shown, so that the page does not wait for TMDB. The trailer is moved up
+// under the overview by title/more.ts. A partial gets no styles of its own, so they
+// live on the title page (which also renders an empty Rail to include its CSS).
+import Rail from "../../../../../mobile/explore/Rail.astro";
+import { fetchMore, type More } from "../../../../../mobile/api";
+
+export const partial = true;
+
+const { type, id } = Astro.params;
+let m: More | null = null;
+if ((type === "movie" || type === "series") && /^\d+$/.test(id ?? "")) {
+  try {
+    m = await fetchMore(Astro.locals.token!, type, id!);
+  } catch (e) {
+    console.error("[mobile] Could not fetch more about the title:", e);
+  }
+}
+---
+{m && (
+  <>
+    {m.trailer && (
+      <a
+        class="trailer"
+        data-more-trailer
+        data-trailer={m.trailer.youtube}
+        data-trailer-name={m.trailer.name}
+        data-file-ready={m.trailer.ready ? "1" : undefined}
+        data-file-start={m.trailer.start ?? undefined}
+        data-file-downloading={m.trailer.downloading ? "1" : undefined}
+        href={`https://www.youtube.com/watch?v=${encodeURIComponent(m.trailer.youtube)}`}
+        target="_blank"
+        rel="noopener"
+      >
+        <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/></svg>
+        Trailer
+      </a>
+    )}
+    <Rail heading={type === "movie" ? "Liknande filmer" : "Liknande serier"} id="more-similar" cards={m.similar} />
+    {m.director && <Rail heading={`Mer av ${m.director.name}`} id="more-director" cards={m.director.cards} />}
+  </>
+)}

@@ -1,0 +1,30 @@
+---
+// Placeholder for a tab that is built in a later phase.
+interface Props { phase: string; text: string }
+const { phase, text } = Astro.props;
+---
+<section class="placeholder">
+  <p class="phase">{phase}</p>
+  <p class="text">{text}</p>
+</section>
+
+<style>
+  .placeholder {
+    margin-top: 12px;
+    padding: 28px 22px;
+    border-radius: var(--radius-l);
+    background: var(--surface);
+    border: 1px solid var(--line);
+  }
+  .phase {
+    margin: 0 0 6px;
+    font-size: var(--t-micro);
+    font-weight: 700;
+    letter-spacing: 0.6px;
+    color: var(--text-2);
+  }
+  .text {
+    margin: 0;
+    color: var(--text-2);
+  }
+</style>

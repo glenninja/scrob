@@ -1,0 +1,85 @@
+---
+// Opens the rating panel (R4). Shows my rating if there is one.
+// media_type as the backend wants it: "movie" or "series" (season = series + season).
+import { decimal } from "../format";
+
+interface Props {
+  mediaType: "movie" | "series";
+  tmdbId: number;
+  season?: number | null;
+  name: string;
+  current: number | null;
+  /** The main button at the bottom (T3) or a small button by a season. */
+  small?: boolean;
+  class?: string;
+}
+const { mediaType, tmdbId, season = null, name, current, small = false, class: className } = Astro.props;
+const emptyLabel = small ? "Betyg" : "Sätt betyg";
+const setLabel = small ? "" : "Ditt betyg";
+---
+<button
+  type="button"
+  class:list={["rating-button", small ? "small" : "large", className]}
+  data-rating-button
+  data-media-type={mediaType}
+  data-tmdb={tmdbId}
+  data-season={season ?? undefined}
+  data-name={name}
+  data-current={current ?? undefined}
+  data-empty-label={emptyLabel}
+  data-set-label={setLabel}
+  aria-haspopup="dialog"
+>
+  <span data-label>{current != null ? `${setLabel} ${decimal(current)}`.trim() : emptyLabel}</span>
+  {current != null && <span class="star" aria-hidden="true">★</span>}
+</button>
+
+<style>
+  .rating-button {
+    border: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .rating-button:active {
+    transform: scale(0.97);
+  }
+  .large {
+    height: 52px;
+    padding: 0 20px;
+    border-radius: var(--radius-pill);
+    background: var(--accent);
+    color: var(--accent-text);
+    font-size: var(--t-body);
+  }
+  .large[data-current] {
+    background: var(--surface-2);
+    color: var(--text);
+  }
+  .large[data-current] .star {
+    color: var(--accent);
+  }
+  .small {
+    position: relative;
+    flex: none;
+    min-width: 64px;
+    height: 36px;
+    padding: 0 14px;
+    border-radius: var(--radius-pill);
+    background: var(--surface-2);
+    color: var(--text);
+    font-size: var(--t-footnote);
+  }
+  .small[data-current] .star {
+    color: var(--accent);
+  }
+  /* At least 44 pt to tap even when the button looks smaller. */
+  .small::after {
+    content: "";
+    position: absolute;
+    inset: -4px -2px;
+  }
+</style>

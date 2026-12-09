@@ -1,0 +1,65 @@
+---
+// A poster linking to the title page, with the state as an icon in the corner (U5).
+// Used in Explore, search and on person pages.
+import { image, quickData, titleLink, type Card } from "./api";
+import { statusText } from "./format";
+import StatusIcon from "./StatusIcon.astro";
+
+interface Props {
+  card: Card;
+  width?: number;
+  /** Only in grids, where the poster should fill its cell. */
+  fill?: boolean;
+}
+const { card, width = 112, fill = false } = Astro.props;
+const src = image(card.poster, width > 150 ? "w500" : "w342");
+const status = card.status === "downloading" && card.percent != null ? `Hämtas, ${card.percent} %` : statusText(card.status);
+const label = [card.title, card.year, status, card.in_watchlist ? "i Att se" : ""].filter(Boolean).join(", ");
+---
+<a
+  class:list={["poster", { fill }]}
+  href={titleLink(card.type, card.tmdb_id) ?? undefined}
+  aria-label={label}
+  style={fill ? undefined : `width:${width}px`}
+  {...quickData(card)}
+>
+  {src ? (
+    <img src={src} alt="" loading="lazy" decoding="async" width={width} height={Math.round(width * 1.5)} />
+  ) : (
+    <span class="no-image serif">{card.title}</span>
+  )}
+  {card.status && <StatusIcon state={card.status} percent={card.percent} />}
+</a>
+
+<style>
+  .poster {
+    position: relative;
+    display: block;
+    flex: none;
+    aspect-ratio: 2 / 3;
+    border-radius: var(--radius-s);
+    overflow: hidden;
+    background: var(--surface-2);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+    transition: transform 0.15s var(--ease-out);
+  }
+  .poster.fill {
+    width: 100%;
+  }
+  .poster:active {
+    transform: scale(0.97);
+  }
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .no-image {
+    display: flex;
+    align-items: flex-end;
+    height: 100%;
+    padding: 8px;
+    font-size: var(--t-body);
+    line-height: 1.05;
+  }
+</style>

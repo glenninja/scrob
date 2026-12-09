@@ -1,0 +1,170 @@
+---
+// The request panel from below (B1, B2). One per page; requests.ts fetches profiles,
+// folders and seasons from Radarr/Sonarr and fills in the content.
+---
+<dialog class="request-panel" data-request-panel data-draggable aria-labelledby="request-heading">
+  <form method="dialog" class="content">
+    <span class="grabber" aria-hidden="true"></span>
+    <h2 id="request-heading" class="serif" data-request-name>Begär</h2>
+    <div data-request-body aria-live="polite"></div>
+    <div class="bottom">
+      <button value="close" class="close">Avbryt</button>
+      <button type="button" class="submit" data-request-submit disabled>Begär</button>
+    </div>
+  </form>
+</dialog>
+
+<style>
+  .request-panel {
+    position: fixed;
+    inset: auto 0 0 0;
+    width: 100%;
+    max-width: none;
+    max-height: 88dvh;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 24px 24px 0 0;
+    background: var(--surface);
+    color: var(--text);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    transform: translateY(100%);
+    transition: transform 0.3s var(--ease-out), overlay 0.3s allow-discrete, display 0.3s allow-discrete;
+  }
+  .request-panel[open] {
+    transform: none;
+  }
+  @starting-style {
+    .request-panel[open] {
+      transform: translateY(100%);
+    }
+  }
+  .request-panel::backdrop {
+    background: rgba(0, 0, 0, 0.55);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .request-panel {
+      transition: none;
+    }
+  }
+  .content {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px calc(20px + var(--sa-right)) calc(var(--sa-bottom) + 12px) calc(20px + var(--sa-left));
+  }
+  .grabber {
+    align-self: center;
+    width: 36px;
+    height: 5px;
+    border-radius: 3px;
+    background: var(--line-2);
+    margin-bottom: 8px;
+  }
+  h2 {
+    margin: 0;
+    font-size: var(--t-title);
+    line-height: 1.05;
+  }
+  .bottom {
+    display: flex;
+    gap: 10px;
+    margin-top: 14px;
+  }
+  .bottom button {
+    height: 52px;
+    border: 0;
+    border-radius: var(--radius-pill);
+    font-weight: 700;
+    font-size: var(--t-body);
+  }
+  .close {
+    padding: 0 18px;
+    background: var(--surface-2);
+    color: var(--text);
+  }
+  .submit {
+    flex: 1;
+    background: var(--accent);
+    color: var(--accent-text);
+  }
+  .submit:disabled {
+    opacity: 0.45;
+  }
+
+  /* The content is built by requests.ts and does not get Astro's scope attribute. */
+  .request-panel :global(.b-state) {
+    margin: 0 0 6px;
+    color: var(--text-2);
+    font-size: var(--t-footnote);
+  }
+  .request-panel :global(.b-state strong) {
+    color: var(--text);
+  }
+  .request-panel :global(.b-heading) {
+    margin: 14px 0 8px;
+    font-size: var(--t-small);
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--text-3);
+  }
+  .request-panel :global(.b-choices) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .request-panel :global(.b-choices button) {
+    min-height: 44px;
+    padding: 8px 16px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-pill);
+    background: var(--surface-2);
+    color: var(--text);
+    font-size: var(--t-footnote);
+    font-weight: 600;
+    text-align: left;
+  }
+  .request-panel :global(.b-choices button small) {
+    display: block;
+    font-size: var(--t-micro);
+    font-weight: 500;
+    color: var(--text-3);
+  }
+  .request-panel :global(.b-choices button[aria-pressed="true"]) {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 16%, var(--surface-2));
+  }
+  .request-panel :global(.b-choices button:disabled) {
+    opacity: 0.55;
+  }
+  .request-panel :global(.b-seasons) {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    margin-top: 10px;
+  }
+  .request-panel :global(.b-seasons button) {
+    text-align: center;
+    padding: 6px 4px;
+  }
+  .request-panel :global(.b-empty) {
+    min-height: 120px;
+    display: grid;
+    place-items: center;
+    color: var(--text-2);
+  }
+  .request-panel :global(.b-error) {
+    margin: 8px 0 0;
+    color: var(--text-2);
+    line-height: 1.45;
+  }
+  .request-panel :global(.b-error a) {
+    color: var(--text);
+    text-decoration: underline;
+    text-decoration-color: var(--text-3);
+    text-underline-offset: 3px;
+    font-weight: 600;
+  }
+</style>

@@ -1,0 +1,101 @@
+---
+// Scrob Mobile – layout for every page under /m. Fork-owned file (branch mobil).
+// Built only for iPhone in Safari and as a home screen app (Q1, Q2).
+// Does not use upstream's Base.astro or global.css.
+import { ClientRouter } from "astro:transitions";
+import "./theme.css";
+import TabBar from "./TabBar.astro";
+import QuickMenu from "./QuickMenu.astro";
+import RatingPanel from "./title/RatingPanel.astro";
+import RequestPanel from "./title/RequestPanel.astro";
+import { THEMES, isTheme } from "./api";
+
+interface Props {
+  title: string;
+  /** false on pages without a tab bar, e.g. fullscreen views. */
+  tabBar?: boolean;
+}
+const { title, tabBar = true } = Astro.props;
+// The theme (S2) is in a cookie so that the page is drawn right at once; Settings
+// also saves it in preferences and sets the cookie.
+const cookie = Astro.cookies.get("mobile_theme")?.value;
+const theme = isTheme(cookie) ? cookie : "cinema";
+const themeColor = THEMES.find((t) => t.id === theme)!.bg;
+
+// Splash screens for the home screen app. iOS does not use the manifest's colours but
+// requires one image per screen size (width × height in points, pixel density).
+const splashScreens = [
+  [440, 956, 3, "1320x2868"], // 16 Pro Max
+  [402, 874, 3, "1206x2622"], // 16 Pro
+  [430, 932, 3, "1290x2796"], // 14 Pro Max, 15 Plus/Pro Max, 16 Plus
+  [393, 852, 3, "1179x2556"], // 14 Pro, 15, 15 Pro, 16
+  [390, 844, 3, "1170x2532"], // 12, 13, 14
+  [428, 926, 3, "1284x2778"], // 12/13 Pro Max, 14 Plus
+  [375, 812, 3, "1125x2436"], // X, 11 Pro, 12/13 mini
+] as const;
+---
+<!doctype html>
+<html lang="sv" data-theme={theme} transition:animate="none">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>{title} · Scrob</title>
+  <meta name="theme-color" content={themeColor} />
+  <meta name="color-scheme" content="dark" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Scrob" />
+  <meta name="format-detection" content="telephone=no" />
+  <link rel="manifest" href="/mobil.webmanifest" crossorigin="use-credentials" />
+  <link rel="apple-touch-icon" href="/mobil/ikon-180.png" />
+  <link rel="icon" type="image/png" href="/mobil/ikon-192.png" />
+  {splashScreens.map(([w, h, dpr, file]) => (
+    <link
+      rel="apple-touch-startup-image"
+      href={`/mobil/start-${file}.png`}
+      media={`(device-width: ${w}px) and (device-height: ${h}px) and (-webkit-device-pixel-ratio: ${dpr}) and (orientation: portrait)`}
+    />
+  ))}
+  <link rel="preload" href="/mobil/typsnitt/instrument-serif.woff2" as="font" type="font/woff2" crossorigin />
+  <ClientRouter fallback="swap" />
+</head>
+<body>
+  <main class="view" id="view">
+    <slot />
+  </main>
+  <!-- Long press on a poster (Y4) and the rating panel exist on every page, so
+       that they work the same everywhere. -->
+  <QuickMenu />
+  <RatingPanel />
+  <RequestPanel />
+  {tabBar && <div transition:persist="tab-bar"><TabBar /></div>}
+
+  <script>
+    import { activeTab } from "./tabs";
+    import "./quickMenu";
+    import "./rating";
+    import "./watchlist";
+    import "./notInterested";
+    import "./requests";
+
+    // Q4: the scroll position is saved per tab. Astro scrolls to the top on
+    // forward navigation; for the tabs we restore the saved position instead.
+    // Back/forward in the history is handled by Astro itself.
+    const key = (p: string) => `mobile:scroll:${p.replace(/\/+$/, "") || "/"}`;
+    let viaHistory = false;
+
+    document.addEventListener("astro:before-preparation", (e) => {
+      sessionStorage.setItem(key(location.pathname), String(Math.round(scrollY)));
+      sessionStorage.setItem("mobile:in-app", "1"); // for BackButton.astro
+      viaHistory = e.navigationType === "traverse";
+    });
+
+    document.addEventListener("astro:after-swap", () => {
+      if (viaHistory || !activeTab(location.pathname)) return;
+      const saved = Number(sessionStorage.getItem(key(location.pathname)) || 0);
+      if (saved > 0) window.scrollTo({ top: saved, behavior: "instant" });
+    });
+  </script>
+</body>
+</html>

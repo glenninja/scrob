@@ -1,0 +1,579 @@
+---
+// Featured at the top of Explore: large cards you swipe between, with
+// - a textless poster in high resolution (otherwise the regular poster),
+// - the title's logo instead of the text,
+// - the page background in the title's colors (a blurred copy of the image),
+// - depth when swiping (the image moves slower than the card, neighboring cards shrink),
+// - a slow zoom on the card shown and a muted trailer that fades in after a while,
+// - the image gliding over to the title page.
+// The logic lives in featured.ts.
+import type { Card } from "../api";
+import { image, quickData, titleLink } from "../api";
+import RatingSources from "../RatingSources.astro";
+import { dateText } from "../format";
+import WatchlistButton from "../WatchlistButton.astro";
+import RequestButton from "../RequestButton.astro";
+
+interface Props { cards: Card[]; sound?: boolean }
+const { cards, sound = false } = Astro.props;
+
+/**
+ * Portrait image in high resolution: the textless poster if there is one, otherwise the regular poster
+ * (sharp but with text). The backdrop becomes blurry when cropped to portrait and is used last.
+ */
+function images(k: Card): { src: string | null; srcset?: string; portrait: boolean } {
+  const poster = k.textless_poster ?? k.poster;
+  if (poster) {
+    return { src: image(poster, "w780"), srcset: `${image(poster, "w780")} 780w, ${image(poster, "original")} 2000w`, portrait: true };
+  }
+  if (k.backdrop) {
+    return { src: image(k.backdrop, "w1280"), srcset: `${image(k.backdrop, "w1280")} 1280w, ${image(k.backdrop, "original")} 3840w`, portrait: false };
+  }
+  return { src: null, portrait: true };
+}
+// SVG logos are fetched as PNG (TMDB has both). Otherwise Safari does not draw SVG in a canvas, so
+// the brightness cannot be measured, and many SVG logos are black. The original is the fallback.
+const logoUrl = (p: string) => image(p.replace(/\.svg$/i, ".png"), "w500");
+const logoFallback = (p: string) => (/\.svg$/i.test(p) ? image(p, "original") : undefined);
+
+// Upcoming titles: the premiere is shown on the rating row ("Premiär 16 dec · om 10 dagar").
+const today = new Date();
+const todayIso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+function premiere(k: Card): string | null {
+  const d = k.date?.slice(0, 10);
+  if (!d || d <= todayIso) return null;
+  const days = Math.round((Date.parse(d) - Date.parse(todayIso)) / 86_400_000);
+  const until = days === 1 ? "i morgon" : days < 60 ? `om ${days} dagar` : null;
+  return [`Premiär ${dateText(d)}`, until].filter(Boolean).join(" · ");
+}
+// Why the card is featured is not shown on the card (it takes focus from the image) but on the title page.
+function linkWithReason(k: Card): string | undefined {
+  const link = titleLink(k.type, k.tmdb_id);
+  if (!link) return undefined;
+  return k.reason && !k.reason.startsWith("Premiär") ? `${link}?reason=${encodeURIComponent(k.reason)}` : link;
+}
+---
+{cards.length > 0 && (
+  <>
+  {/* The trailer player loads faster if the connections are already open. */}
+  <link rel="preconnect" href="https://www.youtube-nocookie.com" />
+  <link rel="preconnect" href="https://www.youtube.com" />
+  <link rel="preconnect" href="https://i.ytimg.com" />
+  <link rel="preconnect" href="https://www.google.com" />
+  <section class="featured" aria-roledescription="karusell" aria-label="Utvalt" data-featured-section data-trailer-sound={sound ? "1" : "0"}>
+    <div class="ambient" aria-hidden="true">
+      {cards.map((k, i) => {
+        const b = image(k.textless_poster ?? k.poster ?? k.backdrop, "w342");
+        return b && <img src={b} alt="" data-ambient={i} class:list={{ on: i === 0 }} />;
+      })}
+      {/* The trailer's colors while it plays (featured.ts draws an image every few seconds). */}
+      <canvas class="video-colors" width="64" height="36" data-ambient-video></canvas>
+      <canvas class="video-colors" width="64" height="36" data-ambient-video></canvas>
+    </div>
+    <div class="bars" aria-hidden="true" data-bars>
+      {cards.map((_, i) => <span class:list={{ on: i === 0 }} />)}
+    </div>
+    <ul class="track" data-featured>
+      {cards.map((k, i) => {
+        const link = linkWithReason(k);
+        const b = images(k);
+        const upcoming = premiere(k);
+        return (
+          <li
+            class:list={["card", { active: i === 0 }]}
+            aria-roledescription="bild"
+            aria-label={`${i + 1} av ${cards.length}: ${k.title}`}
+            data-trailer={k.trailer ?? undefined}
+            data-file={k.trailer && k.trailer_file ? `/api/proxy/mobile/trailer-files/${k.trailer}.mp4` : undefined}
+            data-file-start={k.trailer_file ? k.trailer_start ?? undefined : undefined}
+            data-file-crop={k.trailer_file ? k.trailer_crop?.join(",") : undefined}
+          >
+            <div class="shell">
+            {b.src && (
+              <div class="image">
+                <img
+                  src={b.src}
+                  srcset={b.srcset}
+                  sizes="100vw"
+                  alt=""
+                  class:list={{ landscape: !b.portrait }}
+                  loading={i === 0 ? "eager" : "lazy"}
+                  fetchpriority={i === 0 ? "high" : undefined}
+                  decoding="async"
+                  data-vt={`title-image-${k.type}-${k.tmdb_id}`}
+                />
+              </div>
+            )}
+            <div class="video" data-video aria-hidden="true"></div>
+            {k.trailer && (
+              <div class="corner">
+                <button type="button" class="round" data-fullscreen aria-label={`Spela trailern för ${k.title} i helskärm`}>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" /></svg>
+                </button>
+                <button type="button" class="round sound" data-sound aria-label="Slå på ljudet" aria-pressed="false" hidden>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path class="speaker" d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" /><path class="off" d="m16 9.5 5 5m0-5-5 5" /><path class="on" d="M16 9a4.5 4.5 0 0 1 0 6m2.5-8.5a8 8 0 0 1 0 11" /></svg>
+                </button>
+              </div>
+            )}
+            <div class="shade">
+              <h2 class:list={["serif", { "has-logo": k.logo }]}>
+                <a href={link ?? undefined} {...quickData(k)} data-can-dismiss="0">
+                  {k.logo && <img class="logo" src={logoUrl(k.logo)} alt={k.title} decoding="async" data-logo data-fallback={logoFallback(k.logo)} />}
+                  <span class="title-text" hidden={!!k.logo}>{k.title}</span>
+                </a>
+              </h2>
+              <p class="meta">
+                <span>{k.type === "movie" ? "Film" : "Serie"}{k.year ? `, ${k.year}` : ""}</span>
+              </p>
+              {upcoming && <p class="premiere">{upcoming}</p>}
+              <RatingSources ratings={k.ratings} size="medium" />
+              <div class="buttons">
+                {k.status === "jellyfin" || k.watched ? (
+                  <>
+                    <WatchlistButton type={k.type} tmdbId={k.tmdb_id} name={k.title} on={k.in_watchlist} variant="filled" class="main" />
+                    <a class="more" href={link ?? undefined}>Om {k.type === "movie" ? "filmen" : "serien"}</a>
+                  </>
+                ) : (
+                  <>
+                    <RequestButton type={k.type} tmdbId={k.tmdb_id} name={k.title} status={k.status} class="main" emptyLabel={upcoming ? "Begär i förväg" : "Begär"} waitingLabel="✓ Begärd" />
+                    <WatchlistButton type={k.type} tmdbId={k.tmdb_id} name={k.title} on={k.in_watchlist} variant="glass" />
+                  </>
+                )}
+              </div>
+            </div>
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+    <dialog class="theater" data-theater aria-label="Trailer">
+      <div class="theater-top">
+        <p class="theater-name" data-theater-name></p>
+        <form method="dialog"><button class="round" aria-label="Stäng trailern">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+        </button></form>
+      </div>
+      <div class="theater-frame" data-theater-frame></div>
+    </dialog>
+  </section>
+  </>
+)}
+
+<style>
+  .featured {
+    position: relative;
+    margin: 0 calc(-1 * var(--page-x)) 30px;
+  }
+
+  /* The page in the title's colors: a heavily blurred copy of the image behind the heading and the card. */
+  .ambient {
+    position: absolute;
+    z-index: -1;
+    left: 0;
+    right: 0;
+    top: -320px;
+    height: calc(100% + 420px);
+    overflow: hidden;
+    pointer-events: none;
+    -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 55%, transparent 100%);
+    mask-image: linear-gradient(180deg, #000 0%, #000 55%, transparent 100%);
+  }
+  .ambient img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    filter: blur(48px) saturate(1.5);
+    transform: scale(1.4);
+    opacity: 0;
+    transition: opacity 0.9s ease;
+  }
+  .ambient img.on {
+    opacity: 0.5;
+  }
+  /* The trailer's colors slowly glide in over the poster's, and back when it ends. */
+  .ambient canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    filter: blur(48px) saturate(1.5);
+    transform: scale(1.4);
+    opacity: 0;
+    transition: opacity 1.8s ease;
+  }
+  .ambient canvas.on {
+    opacity: 0.55;
+  }
+  .ambient.has-video img.on {
+    opacity: 0;
+    transition-duration: 1.8s;
+  }
+
+  .track {
+    list-style: none;
+    margin: 0;
+    padding: 0 var(--page-x);
+    display: flex;
+    gap: 10px;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: var(--page-x);
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+  }
+  .track::-webkit-scrollbar {
+    display: none;
+  }
+  /* The card (li) is what snaps and never moves: the depth effect sits on .shell inside.
+     Safari takes transform into account when snapping, so a shrinking li stopped between two cards. */
+  .card {
+    position: relative;
+    flex: none;
+    width: 100%;
+    height: min(580px, 70svh);
+    min-height: 460px;
+    scroll-snap-align: center;
+    scroll-snap-stop: always;
+    view-timeline: --card inline;
+  }
+  .shell {
+    position: absolute;
+    inset: 0;
+    border-radius: var(--radius-l);
+    overflow: hidden;
+    background: var(--surface-2);
+    box-shadow: 0 24px 60px -20px rgba(0, 0, 0, 0.7);
+    /* Otherwise Safari does not clip the children with rounded corners during transform. */
+    isolation: isolate;
+  }
+  .image {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+  }
+  .image img {
+    position: absolute;
+    top: 0;
+    left: -8%;
+    width: 116%;
+    max-width: none;
+    height: 100%;
+    object-fit: cover;
+    object-position: 50% 20%;
+  }
+  .image img.landscape {
+    object-position: 50% 30%;
+  }
+
+  /* Slow zoom on the card shown. */
+  .card.active .image {
+    animation: zoom 20s ease-out both;
+  }
+  @keyframes zoom {
+    from { transform: scale(1); }
+    to { transform: scale(1.1); }
+  }
+
+  /* Depth when swiping: the image moves slower than the card and the neighboring cards shrink and darken. */
+  @supports (animation-timeline: view()) {
+    .shell {
+      animation: depth linear both;
+      animation-timeline: --card;
+    }
+    .image img {
+      animation: parallax linear both;
+      animation-timeline: --card;
+    }
+  }
+  @keyframes depth {
+    0% { transform: scale(0.88); opacity: 0.45; }
+    50% { transform: scale(1); opacity: 1; }
+    100% { transform: scale(0.88); opacity: 0.45; }
+  }
+  @keyframes parallax {
+    from { transform: translateX(7%); }
+    to { transform: translateX(-7%); }
+  }
+
+  /* The trailer: a square in the upper part of the card, so that more of the 16:9 image shows.
+     Above and below it the poster is blurred. Fades in only when the trailer actually plays. */
+  .video {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    opacity: 0;
+    transition: opacity 1.2s ease;
+    pointer-events: none;
+    -webkit-backdrop-filter: blur(28px) brightness(0.55) saturate(1.3);
+    backdrop-filter: blur(28px) brightness(0.55) saturate(1.3);
+  }
+  .video.playing {
+    opacity: 1;
+  }
+  .video :global(.trailer-frame) {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 9%;
+    aspect-ratio: 1;
+    overflow: hidden;
+    /* Many trailers are in cinema format (2.39:1) with black bars, which here become about 10 % of
+       the frame's height at the top and bottom. They are hidden completely and the image fades in only
+       after them, so that all trailers blend with the poster the same way. */
+    -webkit-mask-image: linear-gradient(180deg, transparent 0, transparent 11%, #000 25%, #000 75%, transparent 89%);
+    mask-image: linear-gradient(180deg, transparent 0, transparent 11%, #000 25%, #000 75%, transparent 89%);
+  }
+  .video :global(video) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    /* Fills the square; the cinema format's black bars end up outside. */
+    object-fit: cover;
+    transform: scale(1.04);
+  }
+  /* Exactly cropped (the server has measured the black borders): just a soft transition to the poster. */
+  .video :global(.trailer-frame.cropped) {
+    -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 14%, #000 86%, transparent 100%);
+    mask-image: linear-gradient(180deg, transparent 0, #000 14%, #000 86%, transparent 100%);
+  }
+  .video :global(iframe) {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    /* The square's height with 16:9 width, and a little extra so that YouTube's edges do not show. */
+    height: 108%;
+    width: calc(108% * 16 / 9);
+    transform: translate(-50%, -50%);
+    border: 0;
+  }
+  .corner {
+    position: absolute;
+    z-index: 2;
+    top: 26px;
+    right: 14px;
+    display: flex;
+    gap: 8px;
+  }
+  .round {
+    width: 40px;
+    height: 40px;
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: 50%;
+    color: #fff;
+    background: rgba(0, 0, 0, 0.35);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.15);
+  }
+  .round[hidden] {
+    display: none;
+  }
+  .round:active {
+    transform: scale(0.94);
+  }
+  .round svg {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .sound .speaker {
+    fill: currentColor;
+  }
+  .sound[aria-pressed="true"] .off,
+  .sound[aria-pressed="false"] .on {
+    display: none;
+  }
+
+  .shade {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 20px;
+    background:
+      linear-gradient(180deg, rgba(var(--bg-rgb), 0.35) 0%, rgba(var(--bg-rgb), 0) 22%),
+      linear-gradient(180deg, rgba(var(--bg-rgb), 0) 40%, rgba(var(--bg-rgb), 0.72) 66%, rgba(var(--bg-rgb), 0.96) 100%);
+  }
+  /* The premiere for upcoming titles. */
+  .premiere {
+    margin: 0 0 12px;
+    font-size: var(--t-body);
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  h2 {
+    margin: 0;
+    font-size: var(--t-display);
+    line-height: 0.95;
+    text-wrap: balance;
+  }
+  h2.has-logo {
+    line-height: 0;
+    margin: 4px 0 6px;
+  }
+  .title-text[hidden] {
+    display: none;
+  }
+  /* Dark logos (which would otherwise disappear against the dark background) get a light glow. */
+  .logo.dark {
+    filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.85)) drop-shadow(0 0 16px rgba(255, 255, 255, 0.4)) !important;
+  }
+  .logo {
+    display: block;
+    max-width: 78%;
+    max-height: 110px;
+    width: auto;
+    height: auto;
+    object-fit: contain;
+    object-position: left bottom;
+    filter: drop-shadow(0 2px 14px rgba(0, 0, 0, 0.55));
+  }
+  h2 a::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+  .meta {
+    margin: 0;
+    font-size: var(--t-footnote);
+    color: color-mix(in srgb, var(--text) 72%, transparent);
+  }
+  .buttons {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    gap: 10px;
+    margin-top: 8px;
+  }
+  .buttons :global(.main) {
+    flex: 1;
+  }
+  .buttons :global(.request-button) {
+    height: 48px;
+    font-size: var(--t-body);
+  }
+  .buttons :global(.request-button:not([data-stage="none"])) {
+    background: rgba(255, 255, 255, 0.16);
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
+  }
+  .more {
+    height: 48px;
+    padding: 0 18px;
+    border-radius: var(--radius-pill);
+    display: inline-flex;
+    align-items: center;
+    font-weight: 600;
+    background: rgba(255, 255, 255, 0.14);
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
+  }
+  .more:active {
+    transform: scale(0.97);
+  }
+  .bars {
+    position: absolute;
+    z-index: 3;
+    top: 12px;
+    left: calc(var(--page-x) + 16px);
+    right: calc(var(--page-x) + 16px);
+    display: flex;
+    gap: 4px;
+    pointer-events: none;
+  }
+  .bars span {
+    flex: 1;
+    height: 3px;
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--text) 28%, transparent);
+    transition: background-color 0.25s;
+  }
+  .bars span.on {
+    background: var(--text);
+  }
+
+  /* The trailer in fullscreen: black, the video in the middle; rotate the phone and it fills the screen. */
+  .theater {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: #000;
+    color: #fff;
+    opacity: 0;
+    transition: opacity 0.35s ease, overlay 0.35s allow-discrete, display 0.35s allow-discrete;
+  }
+  .theater[open] {
+    display: grid;
+    place-items: center;
+    opacity: 1;
+  }
+  @starting-style {
+    .theater[open] {
+      opacity: 0;
+    }
+  }
+  .theater::backdrop {
+    background: #000;
+  }
+  .theater-top {
+    position: absolute;
+    z-index: 1;
+    top: 0;
+    left: 0;
+    right: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: calc(var(--sa-top, 0px) + 10px) calc(var(--sa-right, 0px) + 14px) 10px calc(var(--sa-left, 0px) + 18px);
+  }
+  .theater-name {
+    margin: 0;
+    font-weight: 700;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .theater-frame {
+    width: min(100vw, calc(100dvh * 16 / 9));
+    aspect-ratio: 16 / 9;
+  }
+  .theater-frame :global(iframe) {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    background: #000;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .shell,
+    .image,
+    .image img,
+    .card.active .image {
+      animation: none !important;
+    }
+    .ambient img,
+    .ambient canvas,
+    .video {
+      transition: none;
+    }
+  }
+</style>

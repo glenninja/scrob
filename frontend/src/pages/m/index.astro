@@ -1,69 +1,70 @@
 ---
-// Scrob Mobil – Hem (startfliken). Betygsfrågan ligger alltid överst. Resten
-// (Nytt sen sist, Fortsätt, Redo att se och Kommer snart) kommer i den ordning
-// backend räknat fram: delen med mest nytt sedan förra besöket först.
-import MobilLayout from "../../mobil/MobilLayout.astro";
-import SidHuvud from "../../mobil/SidHuvud.astro";
-import NyssSett from "../../mobil/hem/NyssSett.astro";
-import NyttSenSist from "../../mobil/hem/NyttSenSist.astro";
-import Fortsatt from "../../mobil/hem/Fortsatt.astro";
-import RedoAttSe from "../../mobil/hem/RedoAttSe.astro";
-import KommerSnart from "../../mobil/hem/KommerSnart.astro";
-import { hamtaHem, type Hem, type HemDel } from "../../mobil/api";
-import { dagOchTid } from "../../mobil/format";
+// Scrob Mobile – Home (the start tab). The rating question is always at the top.
+// The rest (New Since Last Visit, Continue, Ready to Watch and Coming Soon) comes
+// in the order the backend worked out: the section with the most new since the
+// previous visit first.
+import MobileLayout from "../../mobile/MobileLayout.astro";
+import PageHeader from "../../mobile/PageHeader.astro";
+import JustWatched from "../../mobile/home/JustWatched.astro";
+import NewSinceLastVisit from "../../mobile/home/NewSinceLastVisit.astro";
+import Continue from "../../mobile/home/Continue.astro";
+import ReadyToWatch from "../../mobile/home/ReadyToWatch.astro";
+import ComingSoon from "../../mobile/home/ComingSoon.astro";
+import { fetchHome, type Home, type HomeSection } from "../../mobile/api";
+import { dayAndTime } from "../../mobile/format";
 
-let hem: Hem | null = null;
+let home: Home | null = null;
 try {
-  hem = await hamtaHem(Astro.locals.token!);
+  home = await fetchHome(Astro.locals.token!);
 } catch (e) {
-  console.error("[mobil] Hem kunde inte hämtas:", e);
+  console.error("[mobile] Could not fetch Home:", e);
 }
-const ordning: HemDel[] = hem?.ordning?.length ? hem.ordning : ["nytt", "fortsatt", "redo", "kommer"];
-// Inget att betygsätta, inget nytt och inget på gång: Redo att se står ensam.
-const lugnt = !!hem && !hem.nyss_sett.length && !hem.nytt.length && !hem.fortsatt.length;
+const order: HomeSection[] = home?.order?.length ? home.order : ["new", "continue", "ready", "upcoming"];
+// Nothing to rate, nothing new and nothing in progress: Ready to Watch stands alone.
+const calm = !!home && !home.just_watched.length && !home.new.length && !home.continue.length;
 ---
-<MobilLayout titel="Hem">
-  <SidHuvud titel="Hem" overrad={dagOchTid()} />
-  {hem ? (
+<MobileLayout title="Hem">
+  <PageHeader title="Hem" eyebrow={dayAndTime()} />
+  {home ? (
     <>
-      <NyssSett ko={hem.nyss_sett} />
-      {ordning.map((del) => {
-        switch (del) {
-          case "nytt": return <NyttSenSist kort={hem.nytt} />;
-          case "fortsatt": return <Fortsatt rader={hem.fortsatt} />;
-          case "redo": return <RedoAttSe poster={hem.redo} ensam={lugnt} />;
-          default: return <KommerSnart kort={hem.kommer} />;
+      <JustWatched queue={home.just_watched} />
+      {order.map((section) => {
+        switch (section) {
+          case "new": return <NewSinceLastVisit cards={home.new} />;
+          case "continue": return <Continue rows={home.continue} />;
+          case "ready": return <ReadyToWatch items={home.ready} alone={calm} />;
+          default: return <ComingSoon cards={home.upcoming} />;
         }
       })}
     </>
   ) : (
-    <section class="fel" role="alert">
+    <section class="error" role="alert">
       <p>Hem gick inte att hämta från Scrob. Kontrollera att servern är igång.</p>
-      <a href="/m" data-astro-reload class="knapp">Försök igen</a>
+      <a href="/m" data-astro-reload class="button">Försök igen</a>
     </section>
   )}
-</MobilLayout>
+</MobileLayout>
 
 <script>
-  import "../../mobil/hem/klient";
+  import "../../mobile/home/client";
 </script>
 
 <style>
-  .fel {
+  .error {
     padding: 22px 20px;
-    border-radius: var(--radie-l);
-    background: var(--yta);
+    border-radius: var(--radius-l);
+    background: var(--surface);
   }
-  .fel p {
+  .error p {
     margin: 0 0 14px;
     color: var(--text-2);
   }
-  .knapp {
+  .button {
     display: inline-flex;
     align-items: center;
     height: 44px;
     padding: 0 18px;
-    border-radius: var(--radie-kapsel);
+    border-radius: var(--radius-pill);
     background: var(--accent);
     color: var(--accent-text);
     font-weight: 700;

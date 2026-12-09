@@ -1,0 +1,119 @@
+---
+// New Since Last Visit: what has been released in the last two weeks for series
+// and movies monitored in Sonarr and Radarr. Without them: new episodes in
+// Jellyfin of series I have watched and movies from the watchlist. The dot marks
+// what has arrived since the previous visit; anything not downloaded yet gets
+// the Downloading or Missing icon.
+import type { NewItem } from "../api";
+import { isMobile, image, titleLink } from "../api";
+import StatusIcon from "../StatusIcon.astro";
+
+interface Props { cards: NewItem[] }
+const { cards } = Astro.props;
+const DELIVERY = { jellyfin: "", downloading: "Laddas ner", missing: "Saknas" } as const;
+---
+{cards.length > 0 && (
+  <section class="new" aria-labelledby="new-heading">
+    <h2 id="new-heading" class="serif">Nytt sen sist</h2>
+    <ul class="track">
+      {cards.map((k) => {
+        const src = image(k.poster, "w342");
+        const delivery = k.status === "downloading" && k.percent != null ? `Laddas ner, ${k.percent} %` : (DELIVERY[k.status] ?? "");
+        const link = titleLink(k.type, k.tmdb_id, k.tvdb_id);
+        const label = [k.title, k.text, delivery, k.is_new ? "nytt" : ""].filter(Boolean).join(", ");
+        return (
+          <li>
+            <a href={link ?? undefined} data-astro-reload={!isMobile(link) || undefined} aria-label={label} class:list={{ unavailable: k.status !== "jellyfin" }}
+              data-quick data-type={k.type} data-tmdb={k.tmdb_id ?? undefined} data-name={k.title} data-subtitle={k.text}>
+              <span class="poster">
+                {src && <img src={src} alt="" loading="lazy" decoding="async" width="112" height="168" />}
+                {k.status === "downloading" && <StatusIcon state="downloading" percent={k.percent} />}
+                {k.status === "missing" && <StatusIcon state="missing" />}
+              </span>
+              <span class="t" aria-hidden="true">{k.is_new && <span class="dot" />}{k.title}</span>
+              <span class="s" aria-hidden="true">{k.text}</span>
+            </a>
+          </li>
+        );
+      })}
+    </ul>
+  </section>
+)}
+
+<style>
+  .new {
+    margin-bottom: 30px;
+  }
+  h2 {
+    margin: 0 0 12px;
+    font-size: var(--t-title);
+    line-height: 1.1;
+  }
+  .track {
+    list-style: none;
+    display: flex;
+    gap: 10px;
+    margin: 0 calc(-1 * var(--page-x));
+    padding: 0 var(--page-x) 4px;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: var(--page-x);
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+  }
+  .track::-webkit-scrollbar {
+    display: none;
+  }
+  li {
+    flex: none;
+    width: 112px;
+    scroll-snap-align: start;
+  }
+  a {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  a:active .poster {
+    transform: scale(0.97);
+  }
+  .poster {
+    position: relative;
+    aspect-ratio: 2 / 3;
+    margin-bottom: 6px;
+    border-radius: var(--radius-s);
+    overflow: hidden;
+    background: var(--surface-2);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  }
+  .poster img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  /* Anything not in Jellyfin yet is dimmed, so what can be watched stands out first. */
+  .unavailable img {
+    filter: saturate(0.4) brightness(0.62);
+  }
+  .t {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--t-small);
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .dot {
+    flex: none;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+  .s {
+    font-size: var(--t-micro);
+    color: var(--text-2);
+  }
+</style>

@@ -1,0 +1,202 @@
+---
+// Scrob Mobile – full-screen Search (U6): titles and people, with status and
+// recent searches. The search runs in the client (mobile/search.ts).
+import MobileLayout from "../../mobile/MobileLayout.astro";
+---
+<MobileLayout title="Sök" tabBar={false}>
+  <div class="search-row">
+    <label class="field">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5 21 21"/></svg>
+      <span class="visually-hidden">Sök</span>
+      <input
+        id="search"
+        type="search"
+        inputmode="search"
+        enterkeyhint="search"
+        placeholder="Film, serie eller person"
+        autocomplete="off"
+        autocorrect="off"
+        autocapitalize="off"
+        spellcheck="false"
+        autofocus
+        data-search
+      />
+    </label>
+    <a class="cancel" href="/m/explore" data-cancel>Avbryt</a>
+  </div>
+
+  <section class="recent" data-recent hidden>
+    <div class="heading-row">
+      <h2>Senaste sökningar</h2>
+      <button type="button" class="clear" data-clear>Rensa</button>
+    </div>
+    <ul data-recent-list></ul>
+  </section>
+
+  <section class="suggestions" data-suggestions hidden aria-labelledby="suggestions-heading">
+    <h2 id="suggestions-heading">Populärt just nu</h2>
+    <ul class="results" data-suggestions-list></ul>
+  </section>
+
+  <p class="message" data-message role="status" aria-live="polite"></p>
+  <ul class="results" data-results></ul>
+</MobileLayout>
+
+<script>
+  import "../../mobile/search";
+</script>
+
+<style>
+  .search-row {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: calc(-1 * (var(--sa-top) + 8px)) calc(-1 * var(--page-x)) 12px;
+    padding: calc(var(--sa-top) + 8px) var(--page-x) 10px;
+    background: rgba(var(--bg-rgb), 0.92);
+    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
+  }
+  .field {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 44px;
+    padding: 0 14px;
+    border-radius: var(--radius-pill);
+    background: var(--surface-2);
+    color: var(--text-2);
+  }
+  input {
+    flex: 1;
+    height: 100%;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: var(--text);
+  }
+  input::placeholder {
+    color: var(--text-3);
+  }
+  input::-webkit-search-cancel-button {
+    -webkit-appearance: none;
+  }
+  .cancel {
+    flex: none;
+    height: 44px;
+    padding: 0 6px 0 8px;
+    display: inline-flex;
+    align-items: center;
+    color: var(--text);
+    font-weight: 600;
+  }
+  .heading-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  h2 {
+    margin: 0;
+    font-size: var(--t-footnote);
+    font-weight: 600;
+    color: var(--text-2);
+  }
+  .clear {
+    height: 44px;
+    border: 0;
+    background: none;
+    color: var(--text-2);
+    font-weight: 600;
+    padding: 0;
+  }
+  .recent ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .recent :global(li button) {
+    width: 100%;
+    height: 48px;
+    border: 0;
+    background: none;
+    text-align: left;
+    padding: 0;
+    font-size: var(--t-body);
+    border-bottom: 1px solid var(--line-2);
+  }
+  .recent + .suggestions {
+    margin-top: 22px;
+  }
+  .suggestions h2 {
+    margin-bottom: 2px;
+  }
+  .message {
+    margin: 16px 0;
+    color: var(--text-2);
+  }
+  .message:empty {
+    display: none;
+  }
+  .results :global(.nr) {
+    flex: none;
+    width: 18px;
+    color: var(--text-3);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .results {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .results :global(a.row) {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 76px;
+    padding: 6px 0;
+  }
+  .results :global(li + li a.row) {
+    border-top: 1px solid var(--line);
+  }
+  .results :global(a.row:active) {
+    opacity: 0.7;
+  }
+  .results :global(.thumb) {
+    flex: none;
+    width: 44px;
+    height: 66px;
+    border-radius: var(--radius-s);
+    overflow: hidden;
+    background: var(--surface-2);
+  }
+  .results :global(.thumb.round) {
+    height: 44px;
+    border-radius: var(--radius-pill);
+  }
+  .results :global(.thumb img) {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .results :global(.meta) {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .results :global(.t) {
+    font-weight: 600;
+  }
+  .results :global(.s) {
+    font-size: var(--t-footnote);
+    color: var(--text-2);
+  }
+  .results :global(.s .jf) {
+    color: var(--ok);
+  }
+</style>
