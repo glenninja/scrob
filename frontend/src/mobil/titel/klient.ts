@@ -15,7 +15,9 @@ function initSasonger(sek: HTMLElement): void {
   flikar.forEach((f, i) => {
     f.addEventListener("click", () => valj(f));
     f.addEventListener("keydown", (e) => {
-      const steg = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+      let steg = 0;
+      if (e.key === "ArrowRight") steg = 1;
+      else if (e.key === "ArrowLeft") steg = -1;
       if (steg) valj(flikar[(i + steg + flikar.length) % flikar.length], true);
     });
   });

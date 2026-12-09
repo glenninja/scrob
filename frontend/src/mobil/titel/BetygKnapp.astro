@@ -63,6 +63,7 @@ const satt = liten ? "" : "Ditt betyg";
     color: var(--accent);
   }
   .liten {
+    position: relative;
     flex: none;
     min-width: 64px;
     height: 36px;
@@ -76,9 +77,6 @@ const satt = liten ? "" : "Ditt betyg";
     color: var(--accent);
   }
   /* Minst 44 pt att trycka på även när knappen ser mindre ut. */
-  .liten {
-    position: relative;
-  }
   .liten::after {
     content: "";
     position: absolute;

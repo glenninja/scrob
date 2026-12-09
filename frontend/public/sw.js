@@ -111,7 +111,7 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const url = (event.notification.data && event.notification.data.url) || '/m';
+  const url = event.notification.data?.url || '/m';
   event.waitUntil((async () => {
     const fonster = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     for (const f of fonster) {

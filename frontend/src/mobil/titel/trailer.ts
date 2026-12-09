@@ -97,6 +97,7 @@ function oppna(lank: HTMLAnchorElement, e: Event): void {
   const ruta = dialog?.querySelector<HTMLElement>("[data-trailer-ruta]");
   const id = lank.dataset.trailer;
   if (!dialog || !ruta || !id) return;
+  const namn = lank.dataset.trailerNamn || "Trailer";
   e.preventDefault();
   if (lank.dataset.filKlar && filIHelskarm(lank)) return;
   if (lank.dataset.filKlar) {
@@ -113,13 +114,13 @@ function oppna(lank: HTMLAnchorElement, e: Event): void {
     const iframe = document.createElement("iframe");
     const q = new URLSearchParams({ autoplay: "1", playsinline: "1", rel: "0", modestbranding: "1" });
     iframe.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?${q}`;
-    iframe.title = lank.dataset.trailerNamn || "Trailer";
+    iframe.title = namn;
     iframe.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
     iframe.allowFullscreen = true;
     iframe.referrerPolicy = "strict-origin-when-cross-origin";
     ruta.replaceChildren(iframe);
   }
-  dialog.querySelector("[data-trailer-namn]")!.textContent = lank.dataset.trailerNamn || "Trailer";
+  dialog.querySelector("[data-trailer-namn]")!.textContent = namn;
   dialog.querySelector<HTMLAnchorElement>("[data-trailer-extern]")!.href = lank.href;
   dialog.showModal();
 }

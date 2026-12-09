@@ -12,7 +12,7 @@ export interface Flik {
 export const MOBIL_BAS = "/m";
 
 export const FLIKAR: readonly Flik[] = [
-  { id: "hem", namn: "Hem", href: `${MOBIL_BAS}` },
+  { id: "hem", namn: "Hem", href: MOBIL_BAS },
   { id: "utforska", namn: "Utforska", href: `${MOBIL_BAS}/utforska` },
   { id: "hyllan", namn: "Hyllan", href: `${MOBIL_BAS}/hyllan` },
   { id: "historik", namn: "Historik", href: `${MOBIL_BAS}/historik` },

@@ -90,6 +90,16 @@ async function uppdatera(typ: string, tmdb: string): Promise<void> {
 
 // ── Panelen (B1, B2) ─────────────────────────────────────────────────────────
 
+async function hamtaPanel(typ: string, tmdb: string): Promise<BegaranPanel> {
+  return json(await fetch(`/api/proxy/mobil/begaran/${typ}/${tmdb}`, { credentials: "same-origin" }));
+}
+
+/** Tar bort begäran i Radarr/Sonarr och visar knapparna som obegärda. */
+async function taBort(typ: string, tmdb: string): Promise<void> {
+  await json(await fetch(`/api/proxy/mobil/begaran/${typ}/${tmdb}`, { method: "DELETE", credentials: "same-origin" }));
+  visa(typ, tmdb, { steg: "ingen" });
+}
+
 async function skickaBegaran(
   typ: string, tmdb: string,
   val: { profil: number | null; rotmapp: string | null; sasonger?: SasongsVal; valda?: number[] },
@@ -110,7 +120,7 @@ async function skickaBegaran(
 export async function begarFranHog(typ: string, tmdb: string, namn: string): Promise<boolean> {
   if (typ === "film") {
     try {
-      const d = await json<BegaranPanel>(await fetch(`/api/proxy/mobil/begaran/${typ}/${tmdb}`, { credentials: "same-origin" }));
+      const d = await hamtaPanel(typ, tmdb);
       const f = d.forval;
       if (d.konfigurerad && !d.finns && f?.profil != null && f.rotmapp) {
         const svar = await skickaBegaran(typ, tmdb, { profil: f.profil, rotmapp: f.rotmapp });
@@ -130,8 +140,7 @@ export async function begarFranHog(typ: string, tmdb: string, namn: string): Pro
 /** Ångra en begäran från högen. Svarar false om den inte gick att ångra (till exempel redan på väg ner). */
 export async function angraBegaran(typ: string, tmdb: string, namn: string): Promise<boolean> {
   try {
-    await json(await fetch(`/api/proxy/mobil/begaran/${typ}/${tmdb}`, { method: "DELETE", credentials: "same-origin" }));
-    visa(typ, tmdb, { steg: "ingen" });
+    await taBort(typ, tmdb);
     return true;
   } catch (e) {
     visaToast(`Det gick inte att ångra begäran för ${namn}: ${(e as Error).message}`);
@@ -161,6 +170,16 @@ function avsluta(l: Lage | null, ok: boolean): void {
 }
 
 const panel = () => document.querySelector<HTMLDialogElement>("[data-begaranpanel]");
+
+function ledigtText(gb: number): string {
+  return gb >= 1000 ? `${(gb / 1000).toFixed(1).replace(".", ",")} TB` : `${gb} GB`;
+}
+
+/** Raden under säsongens nummer: Klar eller Begärd när den bevakas, annars antal avsnitt. */
+function sasongUnder(s: NonNullable<BegaranPanel["sasonger"]>[number]): string {
+  if (s.bevakad) return s.avsnitt && s.filer >= s.avsnitt ? "Klar" : "Begärd";
+  return s.avsnitt ? `${s.avsnitt} avsn.` : "";
+}
 
 function rita(): void {
   const p = panel();
@@ -193,7 +212,7 @@ function rita(): void {
   if (mappar.length > 1) {
     delar.push('<p class="b-rubrik" id="b-mapp">Mapp</p><div class="b-val" role="group" aria-labelledby="b-mapp">');
     for (const m of mappar) {
-      const ledigt = m.ledigt_gb != null ? `<small>${m.ledigt_gb >= 1000 ? `${(m.ledigt_gb / 1000).toFixed(1).replace(".", ",")} TB` : `${m.ledigt_gb} GB`} ledigt</small>` : "";
+      const ledigt = m.ledigt_gb != null ? `<small>${ledigtText(m.ledigt_gb)} ledigt</small>` : "";
       delar.push(`<button type="button" data-rotmapp="${esc(m.sokvag)}" aria-pressed="${m.sokvag === lage.rotmapp}">${esc(m.sokvag)}${ledigt}</button>`);
     }
     delar.push("</div>");
@@ -209,9 +228,7 @@ function rita(): void {
     if (lage.sasonger === "valda" && s.length) {
       delar.push('<div class="b-val b-sasonger" role="group" aria-label="Välj säsonger">');
       for (const x of s) {
-        const sub = x.bevakad
-          ? (x.avsnitt && x.filer >= x.avsnitt ? "Klar" : "Begärd")
-          : x.avsnitt ? `${x.avsnitt} avsn.` : "";
+        const sub = sasongUnder(x);
         const pa = x.bevakad || lage.valda.has(x.nummer);
         delar.push(`<button type="button" data-sasong="${x.nummer}" aria-pressed="${pa}"${x.bevakad ? " disabled" : ""} aria-label="Säsong ${x.nummer}${sub ? `, ${sub}` : ""}">S${x.nummer}${sub ? `<small>${sub}</small>` : ""}</button>`);
       }
@@ -222,11 +239,9 @@ function rita(): void {
 
   const nyaSasonger = lage.typ !== "serie" || lage.sasonger !== "valda" || lage.valda.size > 0;
   skicka.disabled = lage.profil == null || !lage.rotmapp || !nyaSasonger;
-  skicka.textContent = d.finns ? (lage.typ === "serie" ? "Begär säsonger" : "Sök igen") : "Begär";
-}
-
-async function oppna(k: HTMLElement): Promise<void> {
-  await oppnaPanel(k.dataset.typ!, k.dataset.tmdb!, k.dataset.namn ?? "");
+  let knappText = "Begär";
+  if (d.finns) knappText = lage.typ === "serie" ? "Begär säsonger" : "Sök igen";
+  skicka.textContent = knappText;
 }
 
 async function oppnaPanel(typ: string, tmdb: string, namn: string, klar?: (ok: boolean) => void): Promise<void> {
@@ -246,9 +261,7 @@ async function oppnaPanel(typ: string, tmdb: string, namn: string, klar?: (ok: b
   rita();
   p.showModal();
   try {
-    const d = await json<BegaranPanel>(
-      await fetch(`/api/proxy/mobil/begaran/${mitt.typ}/${mitt.tmdb}`, { credentials: "same-origin" }),
-    );
+    const d = await hamtaPanel(mitt.typ, mitt.tmdb);
     if (lage !== mitt) return;
     mitt.data = d;
     mitt.profil = d.forval?.profil ?? null;
@@ -269,35 +282,23 @@ async function skicka(p: HTMLDialogElement): Promise<void> {
   const knapp = p.querySelector<HTMLButtonElement>("[data-begaran-skicka]")!;
   knapp.disabled = true;
   knapp.textContent = "Skickar …";
+  // Från högen i För dig gäller högens egen Ångra-knapp, så rutan visar bara beskedet.
+  const franHog = !!l.klar;
   try {
-    if (l.klar) {
-      // Från högen i För dig: högens egen Ångra-knapp gäller, så rutan visar bara beskedet.
-      const svar = await skickaBegaran(l.typ, l.tmdb, { profil: l.profil, rotmapp: l.rotmapp, sasonger: l.sasonger, valda: [...l.valda] });
-      avsluta(l, true);
-      p.close();
-      visa(l.typ, l.tmdb, svar.status);
-      visaToast(`${l.namn} är begärd`);
-      return;
-    }
-    const svar = await json<{ ny: boolean; status: BegaranStatus }>(await fetch("/api/proxy/mobil/begaran", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      credentials: "same-origin",
-      body: JSON.stringify({
-        typ: l.typ, tmdb_id: Number(l.tmdb), profil: l.profil, rotmapp: l.rotmapp,
-        sasonger: l.sasonger, valda: [...l.valda],
-      }),
-    }));
+    const svar = await skickaBegaran(l.typ, l.tmdb, { profil: l.profil, rotmapp: l.rotmapp, sasonger: l.sasonger, valda: [...l.valda] });
     avsluta(l, true);
     p.close();
     visa(l.typ, l.tmdb, svar.status);
+    if (franHog) {
+      visaToast(`${l.namn} är begärd`);
+      return;
+    }
     void uppdatera(l.typ, l.tmdb);
     visaToast(
       `${l.namn} är begärd`,
       svar.ny ? async () => {
         try {
-          await json(await fetch(`/api/proxy/mobil/begaran/${l.typ}/${l.tmdb}`, { method: "DELETE", credentials: "same-origin" }));
-          visa(l.typ, l.tmdb, { steg: "ingen" });
+          await taBort(l.typ, l.tmdb);
           visaToast(`Begäran för ${l.namn} togs bort`);
         } catch (e) {
           visaToast(`Det gick inte att ångra: ${(e as Error).message}`);
@@ -314,7 +315,7 @@ document.addEventListener("click", (e) => {
   const t = e.target as Element;
   const k = t.closest<HTMLElement>("[data-begar]");
   if (k) {
-    void oppna(k);
+    void oppnaPanel(k.dataset.typ!, k.dataset.tmdb!, k.dataset.namn ?? "");
     return;
   }
   const p = t.closest<HTMLDialogElement>("[data-begaranpanel]");

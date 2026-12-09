@@ -1,14 +1,15 @@
 ---
 // Scrob Mobil – Inställningar (nås via kontoknappen): konto, tema (S2),
-// vilka betygskällor som visas och länkar till gamla Scrob. Länkar till gamla Scrob laddar om sidan, eftersom de
-// ligger utanför mobilappen.
+// vilka betygskällor som visas och länkar till gamla Scrob. Länkar till gamla
+// Scrob laddar om sidan, eftersom de ligger utanför mobilappen.
 import MobilLayout from "../../mobil/MobilLayout.astro";
 import { KALLOR, TEMAN, arTema, hamtaInstallningar, kallorKaka, lasKallor, type ForDigVal, type KallaId, type Tema } from "../../mobil/api";
 import KallaIkon from "../../mobil/KallaIkon.astro";
 
 const user = Astro.locals.user;
 // Temat i preferences gäller; cookien är en kopia som MobilLayout läser.
-let tema: Tema = arTema(Astro.cookies.get("mobil_tema")?.value) ? (Astro.cookies.get("mobil_tema")!.value as Tema) : "biograf";
+const temaKaka = Astro.cookies.get("mobil_tema")?.value;
+let tema: Tema = arTema(temaKaka) ? temaKaka : "biograf";
 let kallor: KallaId[] = lasKallor(Astro.cookies.get("mobil_kallor")?.value);
 // Prov: nytt Utvalt i Utforska (bara en kaka i den här webbläsaren, tills Jacob bestämt sig).
 let fordig: ForDigVal = { gillar: [], undvik: [], fran_ar: null, typ: "bada", utvalt_takt: "dag" };
@@ -36,8 +37,11 @@ try {
   console.error("[mobil] Inställningarna kunde inte hämtas:", e);
 }
 // Fas 2: val för För dig och hur ofta Utforska byter innehåll.
-const lage = (id: string) => (fordig.gillar.includes(id) ? "gillar" : fordig.undvik.includes(id) ? "undvik" : "");
-const LAGE_TEXT: Record<string, string> = { "": "", gillar: "gillar", undvik: "undvik" };
+function lage(genre: string): "gillar" | "undvik" | "" {
+  if (fordig.gillar.includes(genre)) return "gillar";
+  if (fordig.undvik.includes(genre)) return "undvik";
+  return "";
+}
 const SEGMENT: { namn: string; rubrik: string; val: [string, string][]; varde: string }[] = [
   { namn: "fran_ar", rubrik: "Från år", varde: String(fordig.fran_ar ?? ""),
     val: [["", "Alla"], ["1990", "1990"], ["2000", "2000"], ["2010", "2010"], ["2020", "2020"]] },
@@ -102,12 +106,15 @@ const namn = user?.display_name || user?.username || "";
         <span class="rad-namn">Genrer</span>
         <span class="rad-besk">Tryck en gång för gillar (grön), två för undvik (överstruken).</span>
         <div class="chips">
-          {genrer.map((g) => (
-            <button type="button" class="chip" data-genre={g.id} data-lage={lage(g.id)}
-              aria-label={`${g.namn}${lage(g.id) ? `, ${LAGE_TEXT[lage(g.id)]}` : ""}`} data-namn={g.namn}>
-              {g.namn}
-            </button>
-          ))}
+          {genrer.map((g) => {
+            const l = lage(g.id);
+            return (
+              <button type="button" class="chip" data-genre={g.id} data-lage={l}
+                aria-label={`${g.namn}${l ? `, ${l}` : ""}`} data-namn={g.namn}>
+                {g.namn}
+              </button>
+            );
+          })}
         </div>
       </div>
     )}
@@ -153,7 +160,6 @@ const namn = user?.display_name || user?.username || "";
   </ul>
   <p class="fot">Trailers i Utvalt och För dig laddas ner till servern i bakgrunden (högst 720p), så att de spelas utan YouTube. En trailer på en titelsida hämtas när sidan öppnas. Det som inte visas längre tas bort efter ett dygn.</p>
 
-
   <p class="rubrik" id="notis-rubrik">Notiser</p>
   <ul class="grupp kallor" aria-labelledby="notis-rubrik">
     <li>
@@ -183,7 +189,21 @@ const namn = user?.display_name || user?.username || "";
 
 <script>
   import { visaToast } from "../../mobil/toast";
-  function init(): void {
+
+  const postJson = (url: string, data?: unknown) =>
+    fetch(url, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: data ? JSON.stringify(data) : undefined });
+
+  /** Sparar val i preferences. Kastar om det inte gick, så att anroparen kan ångra valet. */
+  async function sparaInstallningar(data: Record<string, unknown>): Promise<void> {
+    const svar = await postJson("/api/proxy/mobil/installningar", data);
+    if (!svar.ok) throw new Error(String(svar.status));
+  }
+
+  function sattKaka(namn: string, varde: string): void {
+    document.cookie = `${namn}=${varde}; path=/; max-age=${60 * 60 * 24 * 400}; samesite=lax`;
+  }
+
+  function initTema(): void {
     const grupp = document.querySelector<HTMLElement>("[data-teman]");
     if (!grupp || grupp.dataset.init) return;
     grupp.dataset.init = "1";
@@ -192,47 +212,34 @@ const namn = user?.display_name || user?.username || "";
       const fore = document.documentElement.dataset.tema ?? "biograf";
       const anvand = (tema: string, farg?: string) => {
         document.documentElement.dataset.tema = tema;
-        document.cookie = `mobil_tema=${tema}; path=/; max-age=${60 * 60 * 24 * 400}; samesite=lax`;
+        sattKaka("mobil_tema", tema);
         if (farg) document.querySelector('meta[name="theme-color"]')?.setAttribute("content", farg);
       };
       anvand(r.value, r.dataset.farg);
       try {
-        const svar = await fetch("/api/proxy/mobil/installningar", {
-          method: "POST",
-          credentials: "same-origin",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ tema: r.value }),
-        });
-        if (!svar.ok) throw new Error(String(svar.status));
+        await sparaInstallningar({ tema: r.value });
       } catch {
-        anvand(fore, grupp.querySelector<HTMLInputElement>(`input[value="${fore}"]`)?.dataset.farg);
-        grupp.querySelector<HTMLInputElement>(`input[value="${fore}"]`)!.checked = true;
+        const forra = grupp.querySelector<HTMLInputElement>(`input[value="${fore}"]`);
+        anvand(fore, forra?.dataset.farg);
+        forra!.checked = true;
         visaToast("Temat gick inte att spara. Försök igen.");
       }
     });
   }
-  document.addEventListener("astro:page-load", init);
+  document.addEventListener("astro:page-load", initTema);
 
   function initKallor(): void {
     const grupp = document.querySelector<HTMLElement>("[data-kallor]");
     if (!grupp || grupp.dataset.init) return;
     grupp.dataset.init = "1";
     const valda = () => [...grupp.querySelectorAll<HTMLInputElement>("input:checked")].map((i) => i.value);
-    const satt = (lista: string[]) => {
-      document.cookie = `mobil_kallor=${lista.length ? lista.join(",") : "-"}; path=/; max-age=${60 * 60 * 24 * 400}; samesite=lax`;
-    };
+    const satt = (lista: string[]) => sattKaka("mobil_kallor", lista.length ? lista.join(",") : "-");
     grupp.addEventListener("change", async (e) => {
       const ruta = e.target as HTMLInputElement;
       const lista = valda();
       satt(lista);
       try {
-        const svar = await fetch("/api/proxy/mobil/installningar", {
-          method: "POST",
-          credentials: "same-origin",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ kallor: lista }),
-        });
-        if (!svar.ok) throw new Error(String(svar.status));
+        await sparaInstallningar({ kallor: lista });
       } catch {
         ruta.checked = !ruta.checked;
         satt(valda());
@@ -265,13 +272,7 @@ const namn = user?.display_name || user?.username || "";
     };
     const spara = async (angra: () => void, styrning?: string) => {
       try {
-        const svar = await fetch("/api/proxy/mobil/installningar", {
-          method: "POST",
-          credentials: "same-origin",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(styrning ? { styrning } : { fordig: las() }),
-        });
-        if (!svar.ok) throw new Error(String(svar.status));
+        await sparaInstallningar(styrning ? { styrning } : { fordig: las() });
       } catch {
         angra();
         visaToast("Valet gick inte att spara. Försök igen.");
@@ -327,8 +328,6 @@ const namn = user?.display_name || user?.username || "";
     const b = atob(s.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(s.length / 4) * 4, "="));
     return Uint8Array.from(b, (c) => c.charCodeAt(0));
   }
-  const postJson = (url: string, data?: unknown) =>
-    fetch(url, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: data ? JSON.stringify(data) : undefined });
 
   async function initPush(): Promise<void> {
     const vaxel = document.querySelector<HTMLInputElement>("[data-push-vaxel]");
@@ -365,9 +364,8 @@ const namn = user?.display_name || user?.username || "";
       vaxel.disabled = Notification.permission === "denied";
       testa.hidden = !vaxel.checked;
       hook.hidden = false;
-      text.textContent = Notification.permission === "denied"
-        ? "Notiser är avstängda för Scrob i iPhonens inställningar."
-        : vaxel.checked ? "På den här iPhonen." : "Av på den här iPhonen.";
+      if (Notification.permission === "denied") text.textContent = "Notiser är avstängda för Scrob i iPhonens inställningar.";
+      else text.textContent = vaxel.checked ? "På den här iPhonen." : "Av på den här iPhonen.";
     };
     await visaLage();
     vaxel.addEventListener("change", async () => {
@@ -424,13 +422,7 @@ const namn = user?.display_name || user?.username || "";
       vaxel.dataset.init = "1";
       vaxel.addEventListener("change", async () => {
         try {
-          const svar = await fetch("/api/proxy/mobil/installningar", {
-            method: "POST",
-            credentials: "same-origin",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ [vaxel.dataset.trailerVal!]: vaxel.checked }),
-          });
-          if (!svar.ok) throw new Error(String(svar.status));
+          await sparaInstallningar({ [vaxel.dataset.trailerVal!]: vaxel.checked });
           // Ny standard för ljudet: valet under besöket (trailer.ts) gäller inte längre.
           if (vaxel.dataset.trailerVal === "trailer_ljud") sessionStorage.removeItem("mobil_trailer_ljud");
         } catch {
@@ -441,7 +433,6 @@ const namn = user?.display_name || user?.username || "";
     }
   }
   document.addEventListener("astro:page-load", initTrailerVal);
-
 </script>
 
 <style>

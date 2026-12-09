@@ -27,24 +27,34 @@ function dagnummer(d: Date): number {
   return Math.floor(Date.UTC(p.ar, p.man - 1, p.dag) / 86_400_000);
 }
 
+function versal(s: string): string {
+  return `${s.charAt(0).toUpperCase()}${s.slice(1)}`;
+}
+
 /** "i dag", "i går", "i lördags" (inom en vecka) eller "3 dec". */
 export function narSett(iso: string, nu: Date = new Date()): string {
   const d = tolkaUtc(iso);
   const skillnad = dagnummer(nu) - dagnummer(d);
   if (skillnad <= 0) return "i dag";
   if (skillnad === 1) return "i går";
-  if (skillnad < 7) return `i ${VECKODAGAR[delar(d).vd]}s`;
   const p = delar(d);
+  if (skillnad < 7) return `i ${VECKODAGAR[p.vd]}s`;
   return `${p.dag} ${MANADER[p.man - 1]}`;
+}
+
+function dygnsdel(tim: number): string {
+  if (tim < 5) return "natt";
+  if (tim < 10) return "morgon";
+  if (tim < 12) return "förmiddag";
+  if (tim < 17) return "eftermiddag";
+  if (tim < 23) return "kväll";
+  return "natt";
 }
 
 /** "Torsdag kväll" – överraden på Hem. */
 export function dagOchTid(nu: Date = new Date()): string {
   const { vd, tim } = delar(nu);
-  const del =
-    tim < 5 ? "natt" : tim < 10 ? "morgon" : tim < 12 ? "förmiddag" : tim < 17 ? "eftermiddag" : tim < 23 ? "kväll" : "natt";
-  const dag = VECKODAGAR[vd];
-  return `${dag.charAt(0).toUpperCase()}${dag.slice(1)} ${del}`;
+  return `${versal(VECKODAGAR[vd])} ${dygnsdel(tim)}`;
 }
 
 /** Undertexten på betygskortet. */
@@ -83,7 +93,8 @@ export function decimal(v: number, siffror = 1): string {
 export function langdText(min: number | null | undefined): string {
   if (!min || min <= 0) return "";
   const h = Math.floor(min / 60), m = min % 60;
-  return h ? (m ? `${h} h ${m} min` : `${h} h`) : `${m} min`;
+  if (!h) return `${m} min`;
+  return m ? `${h} h ${m} min` : `${h} h`;
 }
 
 export interface Kalla { nyckel: "imdb" | "rt" | "publik"; namn: string; varde: string; etikett: string }
@@ -96,14 +107,25 @@ export function kallor(b: { imdb: number | null; rt: number | null; rt_publik: n
     const v = b.imdb.toFixed(1).replace(".", ",");
     ut.push({ nyckel: "imdb", namn: "IMDb", varde: v, etikett: `IMDb ${v} av 10` });
   }
-  if (b.rt != null) ut.push({ nyckel: "rt", namn: "Kritiker", varde: `${Math.round(b.rt)} %`, etikett: `Rotten Tomatoes kritiker ${Math.round(b.rt)} procent` });
-  if (b.rt_publik != null) ut.push({ nyckel: "publik", namn: "Publik", varde: `${Math.round(b.rt_publik)} %`, etikett: `Rotten Tomatoes publik ${Math.round(b.rt_publik)} procent` });
+  if (b.rt != null) {
+    const v = Math.round(b.rt);
+    ut.push({ nyckel: "rt", namn: "Kritiker", varde: `${v} %`, etikett: `Rotten Tomatoes kritiker ${v} procent` });
+  }
+  if (b.rt_publik != null) {
+    const v = Math.round(b.rt_publik);
+    ut.push({ nyckel: "publik", namn: "Publik", varde: `${v} %`, etikett: `Rotten Tomatoes publik ${v} procent` });
+  }
   return ut;
 }
 
 /** Statusen på en affisch (U5). */
 export function statusText(s: string | null | undefined): string {
-  return s === "jellyfin" ? "I Jellyfin" : s === "hamtas" ? "Hämtas" : s === "begard" ? "Begärd" : "";
+  switch (s) {
+    case "jellyfin": return "I Jellyfin";
+    case "hamtas": return "Hämtas";
+    case "begard": return "Begärd";
+    default: return "";
+  }
 }
 
 /** Ett datum utan tid ("2026-12-16") som "16 dec". */
@@ -119,18 +141,18 @@ export function manadRubrik(manad: string, nu: Date = new Date()): string {
   const [ar, man] = manad.split("-").map(Number);
   const namn = MANADER_LANG[man - 1] ?? "";
   const iAr = delar(nu).ar === ar;
-  return `${namn.charAt(0).toUpperCase()}${namn.slice(1)}${iAr ? "" : ` ${ar}`}`;
+  return `${versal(namn)}${iAr ? "" : ` ${ar}`}`;
 }
 
 /** Dagrubrik i Historik: "I dag", "I går", "Lördag 22 nov". */
 export function dagRubrik(datum: string, nu: Date = new Date()): string {
   const [ar, man, dag] = datum.split("-").map(Number);
-  const d = Math.floor(Date.UTC(ar, man - 1, dag) / 86_400_000);
-  const skillnad = dagnummer(nu) - d;
+  const utc = Date.UTC(ar, man - 1, dag);
+  const skillnad = dagnummer(nu) - Math.floor(utc / 86_400_000);
   if (skillnad === 0) return "I dag";
   if (skillnad === 1) return "I går";
-  const vd = VECKODAGAR[new Date(Date.UTC(ar, man - 1, dag)).getUTCDay()];
-  return `${vd.charAt(0).toUpperCase()}${vd.slice(1)} ${dag} ${MANADER[man - 1]}`;
+  const vd = VECKODAGAR[new Date(utc).getUTCDay()];
+  return `${versal(vd)} ${dag} ${MANADER[man - 1]}`;
 }
 
 /** Kalenderns rutor från fran (en måndag) till söndagen i tills vecka. Dagar efter till blir null. */

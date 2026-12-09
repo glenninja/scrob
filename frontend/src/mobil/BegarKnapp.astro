@@ -17,7 +17,8 @@ interface Props {
   class?: string;
 }
 const { typ, tmdbId, namn, status, variant = "fylld", tom = "Begär", vantar, class: klass } = Astro.props;
-const etikett = status === "begard" ? "Begärd" : status === "hamtas" ? "Hämtas" : tom;
+const steg = status === "begard" || status === "hamtas" ? status : "ingen";
+const etikett = { begard: "Begärd", hamtas: "Hämtas", ingen: tom }[steg];
 ---
 <button
   type="button"
@@ -28,7 +29,7 @@ const etikett = status === "begard" ? "Begärd" : status === "hamtas" ? "Hämtas
   data-namn={namn}
   data-tom={tom}
   data-vantar={vantar}
-  data-steg={status === "begard" ? "begard" : status === "hamtas" ? "hamtas" : "ingen"}
+  data-steg={steg}
   aria-haspopup="dialog"
 >
   <span class="fyllning" aria-hidden="true"></span>

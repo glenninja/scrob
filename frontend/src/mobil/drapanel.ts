@@ -34,12 +34,8 @@ function slapp(): void {
   panel = null;
   const fart = dy / Math.max(1, performance.now() - startT);
   d.style.transition = "";
-  if (dy > GRANS_PX || (dy > 24 && fart > FART)) {
-    d.style.transform = "";
-    d.close();
-  } else {
-    d.style.transform = "";
-  }
+  d.style.transform = "";
+  if (dy > GRANS_PX || (dy > 24 && fart > FART)) d.close();
   dy = 0;
 }
 document.addEventListener("touchend", slapp);
