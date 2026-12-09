@@ -7,7 +7,10 @@
 // utan YouTubes knappar och titel: den laddas direkt när kortet stannat och börjar spela när
 // affischen visats i exakt VISA_FIL_MS. Går filen inte att spela tas YouTube i stället.
 // Långtryck på ett kort med trailer (eller knappen) visar trailern i helskärm.
-import { ager, helskarm, inbyggdHelskarm, laddaIn, lasKort, sattLjud, spela, spelare, stoppa as stoppaFil } from "./trailer";
+import {
+  ager, helskarm, inbyggdHelskarm, laddaIn, lasKort, sattLjud, sattLjudknapp, skickaYoutube, spela, spelare,
+  stoppa as stoppaFil, youtubeSpelare,
+} from "./trailer";
 
 const VANTA_MS = 300;
 const VISA_FIL_MS = 1500;
@@ -16,13 +19,14 @@ const VISA_MS = 2500;
 const GE_UPP_MS = 9000; // spelar den inte inom så här lång tid (till exempel strömsparläge) tas den bort
 const rorelseAv = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-function initProv(sektion: HTMLElement): void {
+function initUtvalda(sektion: HTMLElement): void {
   const spar = sektion.querySelector<HTMLElement>("[data-utvalda]")!;
   const kort = [...spar.querySelectorAll<HTMLElement>(".kort")];
   const staplar = [...sektion.querySelectorAll<HTMLElement>("[data-staplar] span")];
   const ambient = [...sektion.querySelectorAll<HTMLElement>("[data-ambient]")];
   const ambientRot = sektion.querySelector<HTMLElement>(".ambient");
   const dukar = [...sektion.querySelectorAll<HTMLCanvasElement>("[data-ambient-film]")];
+  const bio = sektion.querySelector<HTMLDialogElement>("[data-bio]")!;
   let aktiv = 0;
   let timer = 0;
   let geUpp = 0;
@@ -84,14 +88,15 @@ function initProv(sektion: HTMLElement): void {
         if (ruta && ager(ruta)) spelare().pause();
         // Bilden tonar ut innan spelaren tas bort (har den flyttats till ett annat kort görs inget).
         setTimeout(() => {
-          if (ruta) stoppaFil(ruta);
-          ruta?.remove();
+          if (!ruta) return;
+          stoppaFil(ruta);
+          ruta.remove();
         }, 500);
       }
       const ljudKnapp = k.querySelector<HTMLButtonElement>("[data-ljud]");
       if (ljudKnapp) {
         ljudKnapp.hidden = true;
-        satt(ljudKnapp, false);
+        sattLjudknapp(ljudKnapp, false);
       }
     }
   }
@@ -105,25 +110,10 @@ function initProv(sektion: HTMLElement): void {
       startaFil(k, v);
       return;
     }
-    const q = new URLSearchParams({
-      // Ingen loop/playlist: då visar YouTubes mobilspelare knappar för föregående och nästa.
-      autoplay: "1", mute: "1", controls: "0", playsinline: "1",
-      rel: "0", iv_load_policy: "3", disablekb: "1", fs: "0", modestbranding: "1",
-      enablejsapi: "1", origin: location.origin, start: "4",
-    });
-    const iframe = document.createElement("iframe");
-    iframe.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(nyckel)}?${q}`;
-    iframe.allow = "autoplay; encrypted-media; picture-in-picture";
-    iframe.title = "Trailer";
-    iframe.tabIndex = -1;
-    iframe.addEventListener("load", () => {
-      // Be spelaren berätta när den spelar (YouTubes postMessage-protokoll).
-      iframe.contentWindow?.postMessage(JSON.stringify({ event: "listening", id: 1, channel: "widget" }), "*");
-    });
     // Trailern visas i en kvadrat (mindre beskuren än hela det stående kortet).
     const ruta = document.createElement("div");
     ruta.className = "trailer-ruta";
-    ruta.append(iframe);
+    ruta.append(youtubeSpelare(nyckel, 4));
     delete v.dataset.startad;
     v.replaceChildren(ruta);
     geUpp = window.setTimeout(() => {
@@ -131,8 +121,9 @@ function initProv(sektion: HTMLElement): void {
     }, GE_UPP_MS);
   }
 
-  /** Trailern som fil i den gemensamma spelaren: laddas direkt, spelar när affischen visats VISA_FIL_MS. */
   let fortsatt = false; // efter helskärm: samma trailer fortsätter där den var
+
+  /** Trailern som fil i den gemensamma spelaren: laddas direkt, spelar när affischen visats VISA_FIL_MS. */
   function startaFil(k: HTMLElement, v: HTMLElement): void {
     const info = lasKort(k)!;
     const ruta = document.createElement("div");
@@ -149,7 +140,7 @@ function initProv(sektion: HTMLElement): void {
         v.classList.add("spelar");
         const knapp = k.querySelector<HTMLButtonElement>("[data-ljud]")!;
         knapp.hidden = false;
-        satt(knapp, !spelare().muted);
+        sattLjudknapp(knapp, !spelare().muted);
         fargStart(info);
       },
       ended: () => stoppaTrailer(),
@@ -190,18 +181,22 @@ function initProv(sektion: HTMLElement): void {
   let svep = false;
   let fingret = false;
   const steg = () => (kort.length > 1 ? kort[1].offsetLeft - kort[0].offsetLeft : spar.clientWidth);
+  const narmast = () => Math.min(Math.max(Math.round(spar.scrollLeft / steg()), 0), kort.length - 1);
+  function vantaPaStilla(): void {
+    clearTimeout(stilla);
+    stilla = window.setTimeout(lagtill, 160);
+  }
   spar.addEventListener("touchstart", () => { fingret = true; }, { passive: true });
   spar.addEventListener("touchend", () => {
     fingret = false;
-    clearTimeout(stilla);
-    stilla = window.setTimeout(lagtill, 160);
+    vantaPaStilla();
   }, { passive: true });
   spar.addEventListener("touchcancel", () => { fingret = false; }, { passive: true });
 
   function lagtill(): void {
     // Ett tryck utan svep (till exempel på ljudknappen) ska inte starta om trailern.
     if (fingret || !svep) return;
-    const i = Math.min(Math.max(Math.round(spar.scrollLeft / steg()), 0), kort.length - 1);
+    const i = narmast();
     const mal = i * steg();
     if (Math.abs(spar.scrollLeft - mal) > 2) {
       spar.scrollTo({ left: mal, behavior: rorelseAv() ? "auto" : "smooth" });
@@ -221,12 +216,8 @@ function initProv(sektion: HTMLElement): void {
       for (const v of sektion.querySelectorAll<HTMLElement>("[data-video].spelar")) v.classList.remove("spelar");
     }
     cancelAnimationFrame(ram);
-    ram = requestAnimationFrame(() => {
-      const i = Math.round(spar.scrollLeft / steg());
-      valj(Math.min(Math.max(i, 0), kort.length - 1));
-    });
-    clearTimeout(stilla);
-    stilla = window.setTimeout(lagtill, 160);
+    ram = requestAnimationFrame(() => valj(narmast()));
+    vantaPaStilla();
   }, { passive: true });
 
   // Meddelanden från YouTube-spelaren: tona fram när den spelar, visa ljudknappen.
@@ -255,30 +246,23 @@ function initProv(sektion: HTMLElement): void {
     }, Math.max(0, stannade + VISA_MS - performance.now()));
   }, { signal });
 
-  function satt(ljud: HTMLButtonElement, pa: boolean): void {
-    ljud.setAttribute("aria-pressed", String(pa));
-    ljud.setAttribute("aria-label", pa ? "Stäng av ljudet" : "Slå på ljudet");
-  }
-
   // Trailern i helskärm: knappen bredvid högtalaren eller ett långtryck på kortet.
-  const bio = sektion.querySelector<HTMLDialogElement>("[data-bio]")!;
   function oppnaBio(k: HTMLElement, medLjud: boolean): void {
     const nyckel = k.dataset.trailer;
     if (!nyckel) return;
     // Filen ligger redan i kortet: iPhones egen helskärm direkt, och sedan fortsätter den på kortet.
-    const infoFil = lasKort(k);
-    const rutaFil = k.querySelector(".trailer-ruta");
-    if (infoFil && rutaFil && inbyggdHelskarm(rutaFil, infoFil.start, () => {
+    const info = lasKort(k);
+    const ruta = k.querySelector(".trailer-ruta");
+    if (info && ruta && inbyggdHelskarm(ruta, info.start, () => {
       if (spelare().ended) stoppaTrailer();
     })) return;
     stoppaTrailer();
     clearTimeout(stilla);
-    bio.querySelector("[data-bio-namn]")!.textContent = k.querySelector("h2")?.textContent?.trim() || k.querySelector<HTMLImageElement>(".logo")?.alt || "";
-    const info = lasKort(k);
+    const namn = k.querySelector("h2")?.textContent?.trim() || k.querySelector<HTMLImageElement>(".logo")?.alt || "";
+    bio.querySelector("[data-bio-namn]")!.textContent = namn;
     if (info) {
       // Samma spelare, stort och med Safaris egna knappar; fortsätter där den var. Stängs den
       // fortsätter trailern på kortet.
-      const namn = bio.querySelector("[data-bio-namn]")!.textContent ?? "";
       helskarm(info, namn, () => {
         // Slut i helskärm: affischen; annars fortsätter trailern på kortet.
         fortsatt = !spelare().ended;
@@ -299,7 +283,6 @@ function initProv(sektion: HTMLElement): void {
     bio.showModal();
   }
   bio.addEventListener("close", () => {
-    bio.querySelector<HTMLVideoElement>("[data-bio-ruta] video")?.pause();
     bio.querySelector("[data-bio-ruta]")!.replaceChildren();
     planera();
   }, { signal });
@@ -309,50 +292,52 @@ function initProv(sektion: HTMLElement): void {
     if (!k || !spar.contains(k)) return;
     e.preventDefault();
     // Helskärmen måste öppnas i ett tryck: när fingret släpps.
-    const slut = new AbortController();
+    const trycket = new AbortController();
     const slapp = () => {
-      slut.abort();
+      trycket.abort();
       oppnaBio(k, false);
     };
-    const lyss = { capture: true, signal: AbortSignal.any([signal, slut.signal]) };
+    const lyss = { capture: true, signal: AbortSignal.any([signal, trycket.signal]) };
     document.addEventListener("touchend", slapp, lyss);
     document.addEventListener("pointerup", (u) => { if (u.pointerType !== "touch") slapp(); }, lyss);
-    for (const t of ["touchcancel", "pointercancel"]) document.addEventListener(t, () => slut.abort(), lyss);
+    for (const t of ["touchcancel", "pointercancel"]) document.addEventListener(t, () => trycket.abort(), lyss);
   }, { signal });
 
   spar.addEventListener("click", (e) => {
+    const t = e.target as Element;
     // Den gemensamma övergången till titelsidan sätts först när man trycker på kortet.
     // Med ett fast namn ritades bilden ovanpå allt i full storlek när man kom från en
     // annan flik (sidan har då inget motsvarande element), och det såg ut som ett flimmer.
-    const lank = (e.target as Element).closest<HTMLAnchorElement>("a[href]");
+    const lank = t.closest<HTMLAnchorElement>("a[href]");
     const vt = lank?.closest(".kort")?.querySelector<HTMLElement>("[data-vt]");
     if (vt) vt.style.setProperty("view-transition-name", vt.dataset.vt!);
-    const helskarm = (e.target as Element).closest<HTMLElement>("[data-helskarm]");
-    if (helskarm) {
+    const helskarmKnapp = t.closest<HTMLElement>("[data-helskarm]");
+    if (helskarmKnapp) {
       e.preventDefault();
       e.stopPropagation();
-      oppnaBio(helskarm.closest<HTMLElement>(".kort")!, true);
+      oppnaBio(helskarmKnapp.closest<HTMLElement>(".kort")!, true);
       return;
     }
-    const knapp = (e.target as Element).closest<HTMLButtonElement>("[data-ljud]");
+    const knapp = t.closest<HTMLButtonElement>("[data-ljud]");
     if (!knapp) return;
     e.preventDefault();
     e.stopPropagation();
     const pa = knapp.getAttribute("aria-pressed") !== "true";
-    if (knapp.closest<HTMLElement>(".kort")?.dataset.fil) {
+    const k = knapp.closest<HTMLElement>(".kort");
+    if (k?.dataset.fil) {
       // Valet gäller alla trailers under besöket (även i högen).
       sattLjud(pa);
     } else {
-      const iframe = knapp.closest(".kort")?.querySelector("iframe");
-      iframe?.contentWindow?.postMessage(JSON.stringify({ event: "command", func: pa ? "unMute" : "mute", args: [] }), "*");
+      skickaYoutube(k?.querySelector("iframe"), pa ? "unMute" : "mute");
     }
-    satt(knapp, pa);
+    sattLjudknapp(knapp, pa);
   }, true);
 
   // Ljudet ändrat någon annanstans (högen, eller första trycket som låste upp ljudet).
   document.addEventListener("mobil:trailerljud", () => {
-    const knapp = kort[aktiv]?.querySelector<HTMLButtonElement>("[data-ljud]");
-    if (knapp && kort[aktiv].dataset.fil && ager(kort[aktiv])) satt(knapp, !spelare().muted);
+    const k = kort[aktiv];
+    const knapp = k?.querySelector<HTMLButtonElement>("[data-ljud]");
+    if (knapp && k.dataset.fil && ager(k)) sattLjudknapp(knapp, !spelare().muted);
   }, { signal });
 
   // Bara en trailer åt gången: högen i För dig tar över när den öppnas.
@@ -392,9 +377,8 @@ function kollaLogo(img: HTMLImageElement): void {
       img.src = annan;
       return;
     }
-    const h2 = img.closest("h2");
     img.closest("a")?.querySelector<HTMLElement>(".titeltext")?.removeAttribute("hidden");
-    h2?.classList.remove("har_logo");
+    img.closest("h2")?.classList.remove("har_logo");
     img.remove();
   };
   const mat = () => {
@@ -437,6 +421,6 @@ document.addEventListener("astro:page-load", () => {
   const sektion = document.querySelector<HTMLElement>("[data-utvalda-sektion]");
   if (sektion && !sektion.dataset.init) {
     sektion.dataset.init = "1";
-    initProv(sektion);
+    initUtvalda(sektion);
   }
 });

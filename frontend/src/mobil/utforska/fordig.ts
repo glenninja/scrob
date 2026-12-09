@@ -3,24 +3,26 @@
 // Ångra tar tillbaka det senaste, även en begäran. Trailern startar bara med Trailerknappen.
 // Spelaren för översta kortet spelar dold och tyst i bakgrunden, så att ett tryck visar den direkt
 // (iOS spelar bara upp med ljud efter ett tryck, och ett YouTube-fönster tar flera sekunder att ladda).
-// Bara en trailer spelar åt gången: medan den spelar står Utvalt still (mobil:fordig).
 // Finns trailern som fil på servern (data-fil) spelas den i den gemensamma spelaren (trailer.ts)
 // utan YouTubes knappar och titel. Den laddas i förväg för översta kortet och startar vid trycket,
 // eller av sig själv efter AUTO_MS om det är valt i inställningarna (data-autostart). Ljudet följer
 // valet (trailer.ts). Tryck på trailern visar kortet igen; långtryck på kortet visar den i helskärm.
-// Medan högen är öppen står Utvalt still (mobil:fordig), så att spelaren bara behövs här.
+// Bara en trailer spelar åt gången: medan högen är öppen står Utvalt still (mobil:fordig), så att
+// spelaren bara behövs här.
 // Går filen inte att spela tas YouTube-spelaren i stället.
 import { navigate } from "astro:transitions/client";
 import { angraBegaran, begarFranHog } from "../begaran";
 import { visaToast } from "../toast";
-import { ager, inbyggdHelskarm, helskarm, laddaIn, lasKort, sattLjud, spela, spelare, stoppa as stoppaFil } from "./trailer";
+import {
+  ager, inbyggdHelskarm, helskarm, laddaIn, lasKort, sattLjud, sattLjudknapp, skickaYoutube, spela, spelare,
+  stoppa as stoppaFil, youtubeSpelare, type Kort,
+} from "./trailer";
 
 type Handling = "vanster" | "upp" | "hoger";
 
 const GE_UPP_MS = 9000;
 const NY_HOG_MS = 1500; // paus efter sista kortet innan nya förslag hämtas (hinner ångra)
 const OPPNA = "mobil_oppna_hog";
-// YouTube visar titel och logga de första sekunderna av uppspelningen.
 const VARM_MS = 3000; // så länge YouTubes titel och logga syns efter start eller spolning
 const VISA_KORT_MS = 300; // från tryck till bild när spelaren redan rullar
 const VARV_MS = 15000; // den dolda spelaren spolar tillbaka hit, så att man missar högst så mycket
@@ -28,12 +30,16 @@ const VISA_MS = 2500; // från start till bild när den inte hann förvärmas
 const START_S = 2; // trailern börjar här (hoppar över bolagsloggor)
 const AUTO_MS = 1500; // autostart: så länge visas kortet innan trailern börjar
 const LANG_MS = 500; // långtryck
-// Ett snabbt svep räknas även om det är kort.
-const SNABB_PX = 40;
-const SNABB_FART = 0.5; // px per ms
-const rorelseAv = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+// Ett svep räknas när det är långt nog (GRANS_X/GRANS_Y), eller kort men snabbt.
 const GRANS_X = 90;
 const GRANS_Y = 80;
+const SNABB_PX = 40;
+const SNABB_FART = 0.5; // px per ms
+// Dit kortet åker (dx, dy) när det försvinner åt hållet, och därifrån det kommer tillbaka vid Ångra.
+const UT: Record<Handling, [number, number]> = { hoger: [520, 0], vanster: [-520, 0], upp: [0, -420] };
+const rorelseAv = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+const andel = (v: number) => Math.max(0, Math.min(1, v));
+const genrer = (el: HTMLElement) => (el.dataset.genrer ?? "").split(",").filter(Boolean).map(Number);
 
 async function anrop(url: string, init: RequestInit = {}): Promise<void> {
   const res = await fetch(url, { credentials: "same-origin", ...init });
@@ -44,10 +50,21 @@ async function anrop(url: string, init: RequestInit = {}): Promise<void> {
   }
 }
 
+function posta(url: string, data: unknown): Promise<void> {
+  return anrop(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+}
+
+/** Filen för ett kort. Utan uppmätt start (data-fil-start) börjar den på START_S. */
+function filKort(el: HTMLElement): Kort | null {
+  const info = lasKort(el);
+  return info && { ...info, start: el.dataset.filStart ? info.start : START_S };
+}
+
 function init(sektion: HTMLElement): void {
   const ingang = sektion.querySelector<HTMLButtonElement>("[data-ingang]");
   const hog = sektion.querySelector<HTMLElement>("[data-hog]");
   if (!ingang || !hog) return;
+  const ingangRubrik = ingang.querySelector<HTMLElement>("[data-ingang-rubrik]");
   const ytan = hog.querySelector<HTMLElement>("[data-ytan]")!;
   const kvarText = hog.querySelector<HTMLElement>("[data-kvar]")!;
   const klar = hog.querySelector<HTMLElement>("[data-klar]")!;
@@ -66,14 +83,14 @@ function init(sektion: HTMLElement): void {
 
   // ── Hur högen ser ut ───────────────────────────────────────────────────────
   function rita(): void {
+    const n = kvar.length;
     kvar.forEach((el, i) => {
       el.hidden = i > 2;
       el.classList.toggle("bakom1", i === 1);
       el.classList.toggle("bakom2", i === 2);
       el.setAttribute("aria-hidden", String(i !== 0));
     });
-    klar.hidden = kvar.length > 0;
-    const n = kvar.length;
+    klar.hidden = n > 0;
     kvarText.textContent = n ? `${n} av ${Math.max(totalt, n)} kvar` : "";
     const antal = (h: Handling) => logg.filter((l) => l.handling === h).length;
     klarText.textContent = logg.length
@@ -81,21 +98,20 @@ function init(sektion: HTMLElement): void {
       : "Hämtar nya förslag …";
     angraKnapp.disabled = !logg.length || upptagen;
     valKnappar.forEach((b) => (b.disabled = !n || upptagen));
-    const rubrik = ingang!.querySelector<HTMLElement>("[data-ingang-rubrik]");
-    if (rubrik) rubrik.textContent = n === 1 ? "1 nytt förslag" : `${n} nya förslag`;
+    if (ingangRubrik) ingangRubrik.textContent = n === 1 ? "1 nytt förslag" : `${n} nya förslag`;
   }
 
   function satt(el: HTMLElement, dx: number, dy: number): void {
     el.style.setProperty("--dx", String(dx));
     el.style.setProperty("--dy", String(dy));
-    el.style.setProperty("--hoger", String(Math.max(0, Math.min(1, dx / 80))));
-    el.style.setProperty("--vanster", String(Math.max(0, Math.min(1, -dx / 80))));
-    el.style.setProperty("--upp", String(Math.max(0, Math.min(1, -dy / 90 - Math.abs(dx) / 160))));
+    el.style.setProperty("--hoger", String(andel(dx / 80)));
+    el.style.setProperty("--vanster", String(andel(-dx / 80)));
+    el.style.setProperty("--upp", String(andel(-dy / 90 - Math.abs(dx) / 160)));
   }
 
   function ut(el: HTMLElement, h: Handling): Promise<void> {
     el.classList.remove("drar");
-    satt(el, h === "hoger" ? 520 : h === "vanster" ? -520 : 0, h === "upp" ? -420 : 0);
+    satt(el, ...UT[h]);
     el.style.opacity = "0";
     return new Promise((klart) => setTimeout(klart, rorelseAv() ? 0 : 280));
   }
@@ -113,15 +129,12 @@ function init(sektion: HTMLElement): void {
   // Gick förvärmningen inte (iOS kan vägra dold uppspelning) startar trycket spelaren och bilden
   // visas VISA_MS efter att den börjat spela.
   let geUpp = 0;
-  let spelar = false;
   let varv = 0;
+  let auto = 0;
+  let spelar = false;
   const senaste = new WeakMap<HTMLElement, number>();
   const varmStart = new WeakMap<HTMLElement, number>();
-  const skicka = (iframe: HTMLIFrameElement | null | undefined, func: string, args: unknown[] = []) =>
-    iframe?.contentWindow?.postMessage(JSON.stringify({ event: "command", func, args }), "*");
-
   const filSpelar = (el: HTMLElement | undefined) => Boolean(el && ager(el));
-  let auto = 0;
 
   function laddar(el: HTMLElement, pa: boolean): void {
     el.querySelector<HTMLButtonElement>("[data-spela]")?.toggleAttribute("data-laddar", pa);
@@ -144,24 +157,18 @@ function init(sektion: HTMLElement): void {
       senaste.delete(el);
       laddar(el, false);
       const ljud = el.querySelector<HTMLButtonElement>("[data-ljud]");
-      if (ljud) satt_ljud(ljud, false);
+      if (ljud) sattLjudknapp(ljud, false);
     }
-  }
-
-  function satt_ljud(ljud: HTMLButtonElement, pa: boolean): void {
-    ljud.setAttribute("aria-pressed", String(pa));
-    ljud.setAttribute("aria-label", pa ? "Stäng av ljudet" : "Slå på ljudet");
   }
 
   /** Filen i den gemensamma spelaren: laddas och står still tills den startas. */
   function laddaFil(el: HTMLElement, ruta: HTMLElement, fortsatt = false): void {
-    const info = lasKort(el)!;
-    laddaIn(ruta, { ...info, start: el.dataset.filStart ? info.start : START_S }, {
+    laddaIn(ruta, filKort(el)!, {
       playing: () => {
         if (kvar[0] !== el || !el.dataset.villSpela || el.dataset.startad) return;
         // Bilden visas när den faktiskt rullar; ingen YouTube-text att vänta ut.
         visa(el, 120);
-        satt_ljud(el.querySelector<HTMLButtonElement>("[data-ljud]")!, !spelare().muted);
+        sattLjudknapp(el.querySelector<HTMLButtonElement>("[data-ljud]")!, !spelare().muted);
       },
       ended: () => {
         if (kvar[0] !== el) return;
@@ -190,20 +197,7 @@ function init(sektion: HTMLElement): void {
       laddaFil(el, ruta);
       return;
     }
-    const q = new URLSearchParams({
-      autoplay: "1", mute: "1", controls: "0", playsinline: "1",
-      rel: "0", iv_load_policy: "3", disablekb: "1", fs: "0", modestbranding: "1",
-      enablejsapi: "1", origin: location.origin, start: String(START_S),
-    });
-    const iframe = document.createElement("iframe");
-    iframe.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(nyckel)}?${q}`;
-    iframe.allow = "autoplay; encrypted-media; picture-in-picture";
-    iframe.title = "Trailer";
-    iframe.tabIndex = -1;
-    iframe.addEventListener("load", () => {
-      iframe.contentWindow?.postMessage(JSON.stringify({ event: "listening", id: 1, channel: "widget" }), "*");
-    });
-    ruta.replaceChildren(iframe);
+    ruta.replaceChildren(youtubeSpelare(nyckel, START_S));
   }
 
   /** Startar spelaren för översta kortet, dold och utan ljud. */
@@ -238,7 +232,7 @@ function init(sektion: HTMLElement): void {
     clearTimeout(varv);
     el.dataset.villSpela = "1";
     laddar(el, true);
-    satt_ljud(el.querySelector<HTMLButtonElement>("[data-ljud]")!, true);
+    sattLjudknapp(el.querySelector<HTMLButtonElement>("[data-ljud]")!, true);
     if (el.dataset.fil) {
       // Gemensam spelare: ljud enligt valet (trailer.ts); vägrar Safari spelar den utan ljud.
       if (!filSpelar(el)) skapaSpelare(el);
@@ -248,11 +242,11 @@ function init(sektion: HTMLElement): void {
     const borjade = varmStart.get(el);
     if (iframe && el.dataset.redo && borjade !== undefined && senaste.get(el) === 1) {
       // Rullar redan: bara ljud på (inom trycket), ingen spolning som tar fram YouTubes knappar.
-      skicka(iframe, "unMute");
+      skickaYoutube(iframe, "unMute");
       visa(el, Math.max(VISA_KORT_MS, VARM_MS - (performance.now() - borjade)));
     } else if (iframe && el.dataset.redo) {
-      skicka(iframe, "playVideo");
-      skicka(iframe, "unMute");
+      skickaYoutube(iframe, "playVideo");
+      skickaYoutube(iframe, "unMute");
     } else if (!iframe && !el.dataset.fil) {
       skapaSpelare(el);
     }
@@ -279,8 +273,8 @@ function init(sektion: HTMLElement): void {
       el.dataset.redo = "1";
       // Trycket kom innan spelaren var klar: starta nu.
       if (el.dataset.villSpela && !el.dataset.startad) {
-        skicka(iframe, "playVideo");
-        skicka(iframe, "unMute");
+        skickaYoutube(iframe, "playVideo");
+        skickaYoutube(iframe, "unMute");
       }
     }
     if (d.event !== "infoDelivery" || typeof d.info?.playerState !== "number") return;
@@ -300,7 +294,7 @@ function init(sektion: HTMLElement): void {
         const runda = () => {
           varv = window.setTimeout(() => {
             if (el.dataset.villSpela || kvar[0] !== el || !iframe.isConnected) return;
-            skicka(iframe, "seekTo", [START_S, true]);
+            skickaYoutube(iframe, "seekTo", [START_S, true]);
             varmStart.set(el, performance.now());
             runda();
           }, VARV_MS);
@@ -311,7 +305,7 @@ function init(sektion: HTMLElement): void {
       return;
     }
     if (el.dataset.startad) return;
-    skicka(iframe, "unMute");
+    skickaYoutube(iframe, "unMute");
     visa(el, VISA_MS);
   }, { signal });
 
@@ -319,10 +313,8 @@ function init(sektion: HTMLElement): void {
   // Fas 3: varje svep sparas som en signal som formar nästa hög. Misslyckas det märks inget.
   const SIGNAL: Record<Handling, string> = { hoger: "att_se", upp: "begar", vanster: "nej" };
   function skickaSignal(el: HTMLElement, h: Handling): void {
-    const genrer = (el.dataset.genrer ?? "").split(",").filter(Boolean).map(Number);
-    void anrop("/api/proxy/mobil/fordig/signal", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ typ: el.dataset.typ, tmdb_id: Number(el.dataset.tmdb), handling: SIGNAL[h], titel: el.dataset.namn ?? "", genrer }),
+    void posta("/api/proxy/mobil/fordig/signal", {
+      typ: el.dataset.typ, tmdb_id: Number(el.dataset.tmdb), handling: SIGNAL[h], titel: el.dataset.namn ?? "", genrer: genrer(el),
     }).catch(() => { /* inget */ });
   }
   function glomSignal(el: HTMLElement): void {
@@ -350,16 +342,9 @@ function init(sektion: HTMLElement): void {
       } else {
         const fard = ut(el, h);
         if (h === "hoger") {
-          await anrop("/api/proxy/mobil/att-se", {
-            method: "POST", headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ typ, tmdb_id: Number(tmdb) }),
-          });
+          await posta("/api/proxy/mobil/att-se", { typ, tmdb_id: Number(tmdb) });
         } else {
-          const genrer = (el.dataset.genrer ?? "").split(",").filter(Boolean).map(Number);
-          await anrop("/api/proxy/mobil/ej-intresserad", {
-            method: "POST", headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ typ, tmdb_id: Number(tmdb), genrer }),
-          });
+          await posta("/api/proxy/mobil/ej-intresserad", { typ, tmdb_id: Number(tmdb), genrer: genrer(el) });
         }
         await fard;
       }
@@ -415,7 +400,7 @@ function init(sektion: HTMLElement): void {
       el.classList.add("drar");
       el.hidden = false;
       el.style.opacity = "0";
-      satt(el, handling === "hoger" ? 520 : handling === "vanster" ? -520 : 0, handling === "upp" ? -420 : 0);
+      satt(el, ...UT[handling]);
       void el.offsetWidth;
       tillbaka(el);
     } catch (e) {
@@ -430,11 +415,11 @@ function init(sektion: HTMLElement): void {
 
   // ── Svepet ─────────────────────────────────────────────────────────────────
   let start: { x: number; y: number; id: number } | null = null;
+  let startTid = 0;
   let flyttat = false;
   let dx = 0;
   let dy = 0;
 
-  let startTid = 0;
   ytan.addEventListener("pointerdown", (e) => {
     // Ett avslutat svep ger oftast inget klick på pekskärm; nollställ så att nästa tryck går fram.
     flyttat = false;
@@ -442,7 +427,6 @@ function init(sektion: HTMLElement): void {
     if (!svep || !el || upptagen || !el.contains(e.target as Node) || (e.target as Element).closest("button")) return;
     start = { x: e.clientX, y: e.clientY, id: e.pointerId };
     startTid = performance.now();
-    flyttat = false;
     dx = dy = 0;
     try { el.setPointerCapture(e.pointerId); } catch { /* pekaren redan släppt */ }
   }, { signal });
@@ -476,11 +460,11 @@ function init(sektion: HTMLElement): void {
     }
   };
   ytan.addEventListener("pointerup", slapp, { signal });
+  ytan.addEventListener("pointercancel", slapp, { signal });
   // Safari tar annars över ett svep uppåt som en rullning av sidan (och avbryter svepet).
   ytan.addEventListener("touchmove", (e) => {
     if (start) e.preventDefault();
   }, { passive: false, signal });
-  ytan.addEventListener("pointercancel", slapp, { signal });
   // Ett svep ska inte räknas som ett tryck på länken till titelsidan.
   ytan.addEventListener("click", (e) => {
     if (flyttat) {
@@ -517,7 +501,7 @@ function init(sektion: HTMLElement): void {
     if (t.closest("[data-spela]")) {
       e.preventDefault();
       if (!el.dataset.villSpela) startaTrailer(el);
-      spelare().muted = false; // helskärm med ljud (startaTrailer följer annars valet)
+      spelare().muted = false; // Trailerknappen ger ljud (startaTrailer följer annars valet)
       return;
     }
     const ljud = t.closest<HTMLButtonElement>("[data-ljud]");
@@ -525,8 +509,8 @@ function init(sektion: HTMLElement): void {
       e.preventDefault();
       const pa = ljud.getAttribute("aria-pressed") !== "true";
       if (filSpelar(el)) sattLjud(pa); // gäller alla trailers under besöket
-      else el.querySelector("iframe")?.contentWindow?.postMessage(JSON.stringify({ event: "command", func: pa ? "unMute" : "mute", args: [] }), "*");
-      satt_ljud(ljud, pa);
+      else skickaYoutube(el.querySelector("iframe"), pa ? "unMute" : "mute");
+      sattLjudknapp(ljud, pa);
       return;
     }
     // Tryck på trailern: tillbaka till kortet (och ingen ny autostart på det).
@@ -545,7 +529,7 @@ function init(sektion: HTMLElement): void {
   document.addEventListener("mobil:trailerljud", () => {
     const el = kvar[0];
     const knapp = el?.querySelector<HTMLButtonElement>("[data-ljud]");
-    if (knapp && filSpelar(el)) satt_ljud(knapp, !spelare().muted);
+    if (knapp && filSpelar(el)) sattLjudknapp(knapp, !spelare().muted);
   }, { signal });
 
   // ── Långtryck: trailern i helskärm ─────────────────────────────────────────
@@ -559,17 +543,17 @@ function init(sektion: HTMLElement): void {
     const x = e.clientX;
     const y = e.clientY;
     const flytta = (m: PointerEvent) => { if (Math.hypot(m.clientX - x, m.clientY - y) > 8) clearTimeout(lang); };
-    const slut = new AbortController();
-    const lyss = { signal: AbortSignal.any([signal, slut.signal]) };
-    const avbryt = () => { clearTimeout(lang); slut.abort(); };
+    const trycket = new AbortController();
+    const lyss = { signal: AbortSignal.any([signal, trycket.signal]) };
+    const avbryt = () => { clearTimeout(lang); trycket.abort(); };
     // Helskärmen måste öppnas i ett tryck: när fingret släpps efter långtrycket.
-    const slapp = () => {
+    const slappLang = () => {
       avbryt();
       if (langtryckt && kvar[0] === el) oppnaHelskarm(el);
     };
     ytan.addEventListener("pointermove", flytta, lyss);
-    ytan.addEventListener("touchend", slapp, lyss);
-    ytan.addEventListener("pointerup", (u) => { if (u.pointerType !== "touch") slapp(); }, lyss);
+    ytan.addEventListener("touchend", slappLang, lyss);
+    ytan.addEventListener("pointerup", (u) => { if (u.pointerType !== "touch") slappLang(); }, lyss);
     ytan.addEventListener("pointercancel", avbryt, lyss);
     ytan.addEventListener("touchcancel", avbryt, lyss);
     lang = window.setTimeout(() => {
@@ -587,12 +571,11 @@ function init(sektion: HTMLElement): void {
   }, { capture: true, signal });
 
   function oppnaHelskarm(el: HTMLElement): void {
-    const info = lasKort(el);
+    const info = filKort(el);
     if (!info) return;
     // Filen ligger redan i kortet: iPhones egen helskärm, och sedan fortsätter den på kortet.
     const ruta = el.querySelector<HTMLElement>("[data-ruta]");
-    const borjan = el.dataset.filStart ? info.start : START_S;
-    if (ruta && inbyggdHelskarm(ruta, borjan, () => {
+    if (ruta && inbyggdHelskarm(ruta, info.start, () => {
       if (kvar[0] !== el || spelare().ended) {
         el.dataset.avbruten = "1";
         stoppaTrailer();
@@ -608,7 +591,7 @@ function init(sektion: HTMLElement): void {
     clearTimeout(auto);
     clearTimeout(geUpp);
     spelar = true;
-    helskarm({ ...info, start: el.dataset.filStart ? info.start : START_S }, el.dataset.namn ?? "", () => {
+    helskarm(info, el.dataset.namn ?? "", () => {
       // Tillbaka på kortet: fortsätter där den var (om den inte tog slut).
       spelar = false;
       el.classList.remove("spelar");

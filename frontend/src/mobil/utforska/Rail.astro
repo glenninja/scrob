@@ -11,13 +11,16 @@ const { rubrik, id, kort, under } = Astro.props;
   <section class="rail-sektion" aria-labelledby={id}>
     <h2 id={id} class="serif">{rubrik}</h2>
     <ul class="spar">
-      {kort.map((k) => (
-        <li data-snabb-yta>
-          <Affisch kort={k} />
-          <span class="t" aria-hidden="true">{k.titel}</span>
-          {under?.(k) ? <span class="u" aria-hidden="true">{under(k)}</span> : <Kallor betyg={k.betyg} max={2} />}
-        </li>
-      ))}
+      {kort.map((k) => {
+        const text = under?.(k);
+        return (
+          <li data-snabb-yta>
+            <Affisch kort={k} />
+            <span class="t" aria-hidden="true">{k.titel}</span>
+            {text ? <span class="u" aria-hidden="true">{text}</span> : <Kallor betyg={k.betyg} max={2} />}
+          </li>
+        );
+      })}
     </ul>
   </section>
 )}
