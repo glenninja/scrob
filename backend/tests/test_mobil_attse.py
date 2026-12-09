@@ -7,7 +7,7 @@ from datetime import datetime
 os.environ.setdefault("SECRET_KEY", "test-secret")
 os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://test:test@localhost/test")
 
-from routers.mobil_attse import sedd_efter, serie_klar
+from routers.mobil_attse import sedd_efter, serie_avslutad, serie_klar
 
 
 class SerieKlarTests(unittest.TestCase):
@@ -47,12 +47,10 @@ class SeddEfterTests(unittest.TestCase):
 
 class SerieAvslutadTests(unittest.TestCase):
     def test_avslutade(self):
-        from routers.mobil_attse import serie_avslutad
         self.assertTrue(serie_avslutad("Ended"))
         self.assertTrue(serie_avslutad("Canceled"))
 
     def test_pagaende_och_okand(self):
-        from routers.mobil_attse import serie_avslutad
         self.assertFalse(serie_avslutad("Returning Series"))
         self.assertFalse(serie_avslutad("In Production"))
         self.assertFalse(serie_avslutad(None))

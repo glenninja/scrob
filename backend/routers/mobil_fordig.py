@@ -141,7 +141,11 @@ def fakta(detaljer: dict, typ: str, delar: list[dict] | None = None) -> list[str
     forlaga = next((FORLAGOR[o] for o in ord_ if o in FORLAGOR), None)
     if forlaga:
         av = _forfattare(detaljer) if forlaga in MED_FORFATTARE else None
-        ut.append(f"Bygger på {genitiv(av)} {forlaga}" if av else f"Bygger på {'ett' if forlaga == 'dataspel' else 'en'} {forlaga}")
+        if av:
+            ut.append(f"Bygger på {genitiv(av)} {forlaga}")
+        else:
+            artikel = "ett" if forlaga == "dataspel" else "en"
+            ut.append(f"Bygger på {artikel} {forlaga}")
     elif SANN_HISTORIA in ord_:
         ut.append("Bygger på en sann historia")
 
@@ -186,10 +190,26 @@ def genrer_text(ids: list[int], max_antal: int = 2) -> list[str]:
     return [GENRER_SV[g] for g in ids if g in GENRER_SV][:max_antal]
 
 
+# ── TMDB-språk och trailer (även Utvalt i mobil_utforska) ────────────────────
+
+def sprakkod(lang: str | None) -> str | None:
+    """"sv-SE" → "sv"."""
+    return (lang or "").split("-")[0].lower() or None
+
+
+def tmdb_sprak(lang: str | None) -> str:
+    """Språken att be TMDB om bilder och videor på: mitt, engelska och språklösa ("null")."""
+    return ",".join(dict.fromkeys(x for x in (sprakkod(lang), "en", "null") if x))
+
+
+def basta_trailer(videor: list[dict], lang: str | None) -> dict | None:
+    """Trailern på mitt språk om den finns, annars den officiella."""
+    return tmdb.pick_trailer(videor, lang) or tmdb.pick_trailer(videor)
+
+
 async def berika_hog(api_key: str | None, lang: str | None, kort: list[dict]) -> None:
     """Lägger till omfang, genrer_text, fakta, teman och trailer på korten (en gång per vecka)."""
-    kod = (lang or "").split("-")[0].lower() or None
-    videosprak = ",".join(dict.fromkeys(x for x in (kod, "en", "null") if x))
+    videosprak = tmdb_sprak(lang)
     samlingar: dict[int, list[dict]] = {}
 
     async def samling(sid: int) -> list[dict]:
@@ -213,9 +233,8 @@ async def berika_hog(api_key: str | None, lang: str | None, kort: list[dict]) ->
         delar = None
         if k["typ"] == "film" and (d.get("belongs_to_collection") or {}).get("id"):
             delar = await samling(d["belongs_to_collection"]["id"])
-        videor = (d.get("videos") or {}).get("results") or []
-        trailer = (tmdb.pick_trailer(videor, lang) if lang else None) or tmdb.pick_trailer(videor)
-        ids = [g.get("id") for g in (d.get("genres") or []) if isinstance(g.get("id"), int)] or k.get("genrer") or []
+        trailer = basta_trailer((d.get("videos") or {}).get("results") or [], lang)
+        ids =[g.get("id") for g in (d.get("genres") or []) if isinstance(g.get("id"), int)] or k.get("genrer") or []
         k.update({
             "omfang": omfang(d, k["typ"]),
             "genrer_text": genrer_text(ids),
@@ -258,7 +277,6 @@ GENRE_VAL: dict[str, tuple[str, set[int]]] = {
 }
 FRAN_AR = (None, 1990, 2000, 2010, 2020)
 TYPER = ("bada", "film", "serie")
-FORDIG_TAKT = ("dag", "vecka", "tvavecka")
 UTVALT_TAKT = ("dag", "vecka")
 FORDIG_STD = {"gillar": [], "undvik": [], "fran_ar": None, "typ": "bada", "utvalt_takt": "dag"}
 

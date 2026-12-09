@@ -36,9 +36,14 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import flag_modified
 
+from core.native_watchlist import get_watchlist
 from db import get_db
 from dependencies import get_current_user_or_api_key
+from models.base import MediaType
+from models.lists import ListItem
+from models.media import Media
 from models.users import User, UserSettings
+from routers.mobil_hem import _las_mobil, _settings, _skriv_mobil
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -189,8 +194,7 @@ async def skicka_till(enhet: dict, vapid: dict, nyttolast: dict, klient: httpx.A
 async def skicka_alla(db: AsyncSession, rad: UserSettings, nyttolast: dict) -> tuple[int, list[str]]:
     """Skickar till alla mina enheter och tar bort de som försvunnit. Returnerar hur många som tog emot,
     och vad varje enhet svarade."""
-    mobil = (rad.preferences or {}).get("mobil") or {}
-    push = mobil.get("push") or {}
+    push = _las_mobil(rad).get("push") or {}
     enheter = push.get("enheter") or []
     if not enheter or not push.get("vapid"):
         return 0, ["inga enheter är registrerade"]
@@ -220,25 +224,15 @@ class AvIn(BaseModel):
 
 
 async def _min_rad(db: AsyncSession, user: User) -> UserSettings:
-    rad = (await db.execute(select(UserSettings).where(UserSettings.user_id == user.id))).scalar_one_or_none()
+    rad = await _settings(db, user.id)
     if rad is None:
         raise HTTPException(status_code=409, detail="Inställningar saknas")
     return rad
 
 
-def _mobil(rad: UserSettings) -> dict:
-    prefs = dict(rad.preferences or {})
-    mobil = dict(prefs.get("mobil") or {})
-    prefs["mobil"] = mobil
-    rad.preferences = prefs
-    flag_modified(rad, "preferences")
-    return mobil
-
-
 @router.get("/push/status")
 async def status(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user_or_api_key)):
-    rad = await _min_rad(db, user)
-    mobil = _mobil(rad)
+    mobil = _skriv_mobil(await _min_rad(db, user))
     vapid, ny = vapid_for(mobil)
     if ny:
         await db.commit()
@@ -252,10 +246,9 @@ async def status(db: AsyncSession = Depends(get_db), user: User = Depends(get_cu
 
 @router.post("/push/prenumerera")
 async def prenumerera(body: PrenIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user_or_api_key)):
-    if not urlparse(body.endpoint).scheme == "https" or not body.keys.get("p256dh") or not body.keys.get("auth"):
+    if urlparse(body.endpoint).scheme != "https" or not body.keys.get("p256dh") or not body.keys.get("auth"):
         raise HTTPException(status_code=400, detail="Ogiltig prenumeration")
-    rad = await _min_rad(db, user)
-    mobil = _mobil(rad)
+    mobil = _skriv_mobil(await _min_rad(db, user))
     vapid_for(mobil)
     push = mobil["push"]
     enheter = [e for e in push.get("enheter") or [] if e["endpoint"] != body.endpoint]
@@ -267,8 +260,7 @@ async def prenumerera(body: PrenIn, db: AsyncSession = Depends(get_db), user: Us
 
 @router.post("/push/avprenumerera")
 async def avprenumerera(body: AvIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user_or_api_key)):
-    rad = await _min_rad(db, user)
-    mobil = _mobil(rad)
+    mobil = _skriv_mobil(await _min_rad(db, user))
     push = mobil.setdefault("push", {})
     push["enheter"] = [e for e in push.get("enheter") or [] if e["endpoint"] != body.endpoint]
     await db.commit()
@@ -289,10 +281,6 @@ _senast_notis: dict[tuple[int, str, int], float] = {}
 async def _i_att_se(db: AsyncSession, uid: int, typ: str, tmdb_id: int | None) -> bool:
     if not tmdb_id:
         return False
-    from core.native_watchlist import get_watchlist
-    from models.base import MediaType
-    from models.lists import ListItem
-    from models.media import Media
     lista = await get_watchlist(db, uid)
     if lista is None:
         return False
@@ -320,8 +308,7 @@ async def hook(hemlig: str, kropp: dict, db: AsyncSession = Depends(get_db)):
     h = tolka_hook("serie" if "series" in kropp else "film", kropp)
     if h is None:
         return {"notis": False}
-    mobil = (rad.preferences or {}).get("mobil") or {}
-    traff = hittad_i_begart(mobil, h["typ"], h["tmdb"], h["tvdb"])
+    traff = hittad_i_begart(_las_mobil(rad), h["typ"], h["tmdb"], h["tvdb"])
     if traff and not h["tmdb"]:
         h["tmdb"] = traff.get("tmdb")
     if not traff and not await _i_att_se(db, rad.user_id, h["typ"], h["tmdb"]):

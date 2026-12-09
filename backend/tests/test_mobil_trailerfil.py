@@ -12,6 +12,9 @@ os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://test:test@localhost/
 from routers import mobil_trailerfil as tf
 
 MB = 1024 * 1024
+# Låtsas-yt-dlp: skriver filen dit -o pekar (näst sista argumentet), eller misslyckas.
+YTDLP_OK = '#!/bin/sh\nfor a; do last="$o"; o="$a"; done\nf=$(echo "$last" | sed "s/%(ext)s/mp4/")\necho data > "$f"\n'
+YTDLP_FEL = "#!/bin/sh\necho fel >&2\nexit 1\n"
 
 
 class Bas(unittest.TestCase):
@@ -36,6 +39,12 @@ class Bas(unittest.TestCase):
         t = time.time() - alder
         os.utime(p, (t, t))
         return p
+
+    def ytdlp(self, skript=YTDLP_OK):
+        fil = tf.MAPP / "yt"
+        fil.write_text(skript)
+        fil.chmod(0o755)
+        tf.YTDLP = str(fil)
 
 
 class GiltigTests(Bas):
@@ -92,11 +101,7 @@ class ForberedTests(Bas):
         self.assertEqual(tf._pagar, set())
 
     def test_hamtar_med_verktyget_och_byter_namn(self):
-        # Ett låtsas-yt-dlp som skriver filen dit -o pekar.
-        skript = tf.MAPP / "yt"
-        skript.write_text('#!/bin/sh\nfor a; do last="$o"; o="$a"; done\nf=$(echo "$last" | sed "s/%(ext)s/mp4/")\necho data > "$f"\n')
-        skript.chmod(0o755)
-        tf.YTDLP = str(skript)
+        self.ytdlp()
 
         async def kor():
             tf.forbered(["aaaaaaaaaaa"])
@@ -107,10 +112,7 @@ class ForberedTests(Bas):
         self.assertEqual(tf._pagar, set())
 
     def test_misslyckad_forsoks_inte_genast_igen(self):
-        skript = tf.MAPP / "yt"
-        skript.write_text("#!/bin/sh\necho fel >&2\nexit 1\n")
-        skript.chmod(0o755)
-        tf.YTDLP = str(skript)
+        self.ytdlp(YTDLP_FEL)
 
         async def kor():
             tf.forbered(["aaaaaaaaaaa"])
@@ -122,10 +124,6 @@ class ForberedTests(Bas):
         asyncio.run(kor())
         self.assertIn("aaaaaaaaaaa", tf._misslyckad)
         self.assertFalse((tf.MAPP / "aaaaaaaaaaa.mp4").exists())
-
-
-if __name__ == "__main__":
-    unittest.main()
 
 
 class StatusTests(Bas):
@@ -193,12 +191,6 @@ class InfoTests(Bas):
 
 
 class TitelsidanTests(Bas):
-    def ytdlp(self):
-        skript = tf.MAPP / "yt"
-        skript.write_text('#!/bin/sh\nfor a; do last="$o"; o="$a"; done\nf=$(echo "$last" | sed "s/%(ext)s/mp4/")\necho data > "$f"\n')
-        skript.chmod(0o755)
-        tf.YTDLP = str(skript)
-
     def test_hamta_en_paverkar_inte_utvalt_och_tidmats(self):
         self.ytdlp()
         tf.FFMPEG = "/finns/inte/ffmpeg"
@@ -230,3 +222,7 @@ class TitelsidanTests(Bas):
         tf.hamta_en("ccccccccccc")
         self.assertEqual(tf._pagar, set())
         self.assertEqual(tf.lage("ogiltig"), {"klar": False, "hamtas": False})
+
+
+if __name__ == "__main__":
+    unittest.main()

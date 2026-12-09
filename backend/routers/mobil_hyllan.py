@@ -13,6 +13,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import re
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -54,22 +55,23 @@ def lokal(utc_naiv: datetime) -> datetime:
 VECKOR = 5
 
 
+def _las_datum(text: str) -> date:
+    """YYYY-MM-DD som datum; allt annat ger 422."""
+    m = re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})", text)
+    if m:
+        try:
+            return date(*map(int, m.groups()))
+        except ValueError:
+            pass
+    raise HTTPException(status_code=422, detail="till ska vara YYYY-MM-DD")
+
+
 def fonster(till: str | None, idag: date) -> tuple[date, date]:
     """Kalenderns fönster: från måndagen fyra veckor före tills vecka, till och med till.
 
     Utan till är det idag. Ett datum efter idag blir idag; framtiden har ingen historik.
     """
-    if till:
-        m = re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})", till)
-        try:
-            slut = date(int(m.group(1)), int(m.group(2)), int(m.group(3))) if m else None
-        except ValueError:
-            slut = None
-        if slut is None:
-            raise HTTPException(status_code=422, detail="till ska vara YYYY-MM-DD")
-        slut = min(slut, idag)
-    else:
-        slut = idag
+    slut = min(_las_datum(till), idag) if till else idag
     mandag = slut - timedelta(days=slut.weekday())
     return mandag - timedelta(weeks=VECKOR - 1), slut
 
@@ -118,11 +120,11 @@ def _iso(d: datetime | None) -> str | None:
 
 
 def _senast(a: str | None, b: str | None) -> str | None:
-    return max(x for x in (a, b) if x) if (a or b) else None
+    return max(filter(None, (a, b)), default=None)
 
 
 def _forst(a: str | None, b: str | None) -> str | None:
-    return min(x for x in (a, b) if x) if (a or b) else None
+    return min(filter(None, (a, b)), default=None)
 
 
 def att_se_kvar(p: dict) -> bool:
@@ -141,15 +143,22 @@ def bara_sett(p: dict) -> bool:
     return bool(p["senast_sett"] and not p["i_jellyfin"])
 
 
+def _betygsnyckel(p: dict) -> tuple[str, int] | None:
+    """(media_type, tmdb_id) i betygscachen för det som ligger kvar i Att se, annars None."""
+    if not att_se_kvar(p) or not p.get("tmdb_id"):
+        return None
+    return ("movie" if p["typ"] == "film" else "show", p["tmdb_id"])
+
+
 def satt_betyg(titlar: list[dict], cache: dict[tuple[str, int], dict | None]) -> list[tuple[str, int]]:
     """Lägger IMDb, kritiker och publik (cache: (media_type, tmdb_id) -> sanerade betyg) på det som
     ligger i Att se, så att Hyllan kan sorteras på dem. Returnerar det som saknas i cachen."""
     from routers.mobil_utforska import externa_betyg
     saknas: list[tuple[str, int]] = []
     for p in titlar:
-        if not att_se_kvar(p) or not p.get("tmdb_id"):
+        nyckel = _betygsnyckel(p)
+        if nyckel is None:
             continue
-        nyckel = ("movie" if p["typ"] == "film" else "show", p["tmdb_id"])
         rad = cache.get(nyckel)
         p["betyg"] = externa_betyg(rad)
         if rad is None and nyckel not in saknas:
@@ -157,21 +166,20 @@ def satt_betyg(titlar: list[dict], cache: dict[tuple[str, int], dict | None]) ->
     return saknas
 
 
+# Håller kvar bakgrundsuppgifterna tills de är klara, annars kan de städas bort halvvägs.
 _betygsuppgifter: set = set()
 
 
 async def _betyg_for_att_se(db: AsyncSession, uid: int, titlar: list[dict]) -> None:
     """Betygen för Att se ur cachen. Det som saknas hämtas i bakgrunden (några åt gången, MDBList har
     en dagskvot), så nästa besök har fler."""
-    import asyncio
     from core import external_ratings
     from models.external_rating import ExternalRating
     from routers.mobil_utforska import MAX_BETYG_HAMTNING, _hamta_betyg_i_bakgrunden
 
     id_per_typ: dict[str, list[int]] = {"movie": [], "show": []}
-    for p in titlar:
-        if att_se_kvar(p) and p.get("tmdb_id"):
-            id_per_typ["movie" if p["typ"] == "film" else "show"].append(p["tmdb_id"])
+    for mt, tmdb_id in filter(None, map(_betygsnyckel, titlar)):
+        id_per_typ[mt].append(tmdb_id)
     cache: dict[tuple[str, int], dict | None] = {}
     for mt, ids in id_per_typ.items():
         for i in range(0, len(ids), 2000):
@@ -181,7 +189,7 @@ async def _betyg_for_att_se(db: AsyncSession, uid: int, titlar: list[dict]) -> N
                 cache[(r.media_type, r.tmdb_id)] = external_ratings.sanitize(r.ratings)
     saknas = satt_betyg(titlar, cache)[:MAX_BETYG_HAMTNING]
     api_key = await external_ratings.resolve_api_key(db, uid) if saknas else None
-    if api_key and saknas:
+    if api_key:
         t = asyncio.get_running_loop().create_task(_hamta_betyg_i_bakgrunden(api_key, saknas))
         _betygsuppgifter.add(t)
         t.add_done_callback(_betygsuppgifter.discard)
@@ -210,13 +218,22 @@ async def historik_sett(
     return {"titlar": titlar}
 
 
+def _id_text(tmdb_id: int | None, tvdb_id: int | None) -> str:
+    """Det en titel slås ihop på: TMDB-id i första hand, annars TVDB-id."""
+    if tmdb_id:
+        return f"t{tmdb_id}"
+    if tvdb_id:
+        return f"v{tvdb_id}"
+    return ""
+
+
 async def _poster(db: AsyncSession, uid: int) -> list[dict]:
     """Allt jag sett, har i Jellyfin eller lagt i Att se, en post per titel."""
     lang = await get_user_metadata_language(db, uid)
     poster: dict[tuple[str, str], dict] = {}
 
     def post(typ: str, tmdb_id: int | None, tvdb_id: int | None, titel: str, ar: int | None, affisch: str | None) -> dict | None:
-        nyckel = (typ, f"t{tmdb_id}" if tmdb_id else f"v{tvdb_id}" if tvdb_id else "")
+        nyckel = (typ, _id_text(tmdb_id, tvdb_id))
         if not nyckel[1]:
             return None
         if nyckel not in poster:
@@ -290,7 +307,8 @@ async def _poster(db: AsyncSession, uid: int) -> list[dict]:
             if p:
                 p["att_se"] = True
                 p["att_se_tillagd"] = _senast(p["att_se_tillagd"], _iso(tillagd))
-                p["tillagd"] = _senast(p["tillagd"], _iso(tillagd)) if not p["senast_sett"] else p["tillagd"]
+                if not p["senast_sett"]:
+                    p["tillagd"] = _senast(p["tillagd"], _iso(tillagd))
 
     # Mina betyg på film och hela serier
     for mt, tmdb_id, tvdb_id, betyg in (await db.execute(
@@ -299,7 +317,7 @@ async def _poster(db: AsyncSession, uid: int) -> list[dict]:
         .where(Rating.user_id == uid, Rating.season_number.is_(None), Media.media_type.in_([MediaType.movie, MediaType.series]))
     )).all():
         typ = "film" if mt == MediaType.movie else "serie"
-        p = poster.get((typ, f"t{tmdb_id}" if tmdb_id else f"v{tvdb_id}"))
+        p = poster.get((typ, _id_text(tmdb_id, tvdb_id)))
         if p:
             p["mitt_betyg"] = betyg
 
@@ -307,6 +325,11 @@ async def _poster(db: AsyncSession, uid: int) -> list[dict]:
 
 
 # ── Historik ─────────────────────────────────────────────────────────────────
+
+def _utc_naiv(dag: date) -> datetime:
+    """Midnatt svensk tid den dagen, som naiv UTC (så som tiderna lagras)."""
+    return datetime(dag.year, dag.month, dag.day, tzinfo=TZ).astimezone(UTC).replace(tzinfo=None)
+
 
 @router.get("/historik")
 async def historik(
@@ -317,9 +340,6 @@ async def historik(
     uid = current_user.id
     idag = datetime.now(TZ).date()
     fran, sista = fonster(till, idag)
-    start = datetime(fran.year, fran.month, fran.day, tzinfo=TZ)
-    efter = sista + timedelta(days=1)
-    slut = datetime(efter.year, efter.month, efter.day, tzinfo=TZ)
     lang = await get_user_metadata_language(db, uid)
 
     rader = (await db.execute(
@@ -329,8 +349,8 @@ async def historik(
         .where(
             WatchEvent.user_id == uid,
             WatchEvent.completed == True,  # noqa: E712
-            WatchEvent.watched_at >= start.astimezone(UTC).replace(tzinfo=None),
-            WatchEvent.watched_at < slut.astimezone(UTC).replace(tzinfo=None),
+            WatchEvent.watched_at >= _utc_naiv(fran),
+            WatchEvent.watched_at < _utc_naiv(sista + timedelta(days=1)),
             Media.media_type.in_([MediaType.movie, MediaType.episode]),
         )
         .order_by(WatchEvent.watched_at.desc())

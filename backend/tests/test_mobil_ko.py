@@ -30,16 +30,15 @@ class ProcentTests(unittest.TestCase):
 
 
 class HemProcentTests(unittest.TestCase):
+    AVSNITT = {"id": 7, "seasonNumber": 1, "episodeNumber": 3, "airDateUtc": "2026-12-05T20:00:00Z",
+               "series": {"tmdbId": 1, "title": "X"}, "hasFile": False}
+
     def test_serie_far_procent(self):
-        e = {"id": 7, "seasonNumber": 1, "episodeNumber": 3, "airDateUtc": "2026-12-05T20:00:00Z",
-             "series": {"tmdbId": 1, "title": "X"}, "hasFile": False}
-        k = nytt_fran_sonarr([e], {7: (1000.0, 250.0)}, set(), None)[0]
+        k = nytt_fran_sonarr([dict(self.AVSNITT)], {7: (1000.0, 250.0)}, set(), None)[0]
         self.assertEqual((k["status"], k["procent"]), ("laddas", 75))
 
     def test_mangd_utan_storlek_ger_ingen_procent(self):
-        e = {"id": 7, "seasonNumber": 1, "episodeNumber": 3, "airDateUtc": "2026-12-05T20:00:00Z",
-             "series": {"tmdbId": 1, "title": "X"}, "hasFile": False}
-        k = nytt_fran_sonarr([e], {7}, set(), None)[0]
+        k = nytt_fran_sonarr([dict(self.AVSNITT)], {7}, set(), None)[0]
         self.assertEqual((k["status"], k["procent"]), ("laddas", None))
 
     def test_film_far_procent(self):

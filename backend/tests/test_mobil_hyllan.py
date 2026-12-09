@@ -8,7 +8,7 @@ os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://test:test@localhost/
 
 from fastapi import HTTPException
 
-from routers.mobil_hyllan import avsnitt_text, fonster, lokal, satt_betyg, sla_ihop
+from routers.mobil_hyllan import att_se_kvar, avsnitt_text, bara_sett, fonster, lokal, pa_hyllan, satt_betyg, sla_ihop
 
 
 def _ep(serie, s, e, tid):
@@ -68,50 +68,27 @@ class FonsterTests(unittest.TestCase):
         self.assertEqual(lokal(datetime(2026, 11, 21, 23, 30)).date(), date(2026, 11, 22))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class HyllanEllerSettTests(unittest.TestCase):
     def _p(self, sett=None, jf=False, att_se=False, typ="film"):
         return {"senast_sett": sett, "i_jellyfin": jf, "att_se": att_se, "typ": typ}
 
     def test_sedd_film_ar_inte_kvar_i_att_se(self):
-        from routers.mobil_hyllan import att_se_kvar, pa_hyllan
         self.assertTrue(att_se_kvar(self._p(att_se=True)))
         self.assertFalse(att_se_kvar(self._p(sett="2026-01-01", att_se=True)))
         self.assertTrue(att_se_kvar(self._p(sett="2026-01-01", att_se=True, typ="serie")))
         self.assertFalse(pa_hyllan(self._p(sett="2026-01-01", att_se=True)))
 
     def test_hyllan_ar_det_jag_har(self):
-        from routers.mobil_hyllan import pa_hyllan
         self.assertTrue(pa_hyllan(self._p(jf=True)))
         self.assertTrue(pa_hyllan(self._p(sett="2026-01-01", jf=True)))
         self.assertTrue(pa_hyllan(self._p(att_se=True)))
         self.assertFalse(pa_hyllan(self._p(sett="2026-01-01")))
 
     def test_sett_ar_det_jag_sett_men_inte_har(self):
-        from routers.mobil_hyllan import bara_sett
         self.assertTrue(bara_sett(self._p(sett="2026-01-01")))
         self.assertTrue(bara_sett(self._p(sett="2026-01-01", att_se=True)))
         self.assertFalse(bara_sett(self._p(sett="2026-01-01", jf=True)))
         self.assertFalse(bara_sett(self._p(jf=True)))
-
-
-class KallorValTests(unittest.TestCase):
-    def test_saknas_ger_alla(self):
-        from routers.mobil_hem import rensa_kallor
-        self.assertEqual(rensa_kallor(None), ["imdb", "rt", "publik"])
-
-    def test_okanda_bort_och_fast_ordning(self):
-        from routers.mobil_hem import rensa_kallor
-        self.assertEqual(rensa_kallor(["publik", "tmdb", "imdb"]), ["imdb", "publik"])
-
-    def test_tom_lista_betyder_inga(self):
-        from routers.mobil_hem import rensa_kallor, _installningar_ut
-        self.assertEqual(rensa_kallor([]), [])
-        ut = _installningar_ut({"tema": "x", "kallor": []})
-        self.assertEqual((ut["tema"], ut["kallor"]), ("biograf", []))
 
 
 class BetygForAttSeTests(unittest.TestCase):
@@ -133,3 +110,7 @@ class BetygForAttSeTests(unittest.TestCase):
     def test_sedd_film_ar_inte_i_att_se(self):
         titlar = [self._p("film", 1, sett="2026-01-01T00:00:00")]
         self.assertEqual(satt_betyg(titlar, {}), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

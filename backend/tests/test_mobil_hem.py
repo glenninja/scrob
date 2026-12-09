@@ -8,10 +8,10 @@ os.environ.setdefault("SECRET_KEY", "test-secret")
 os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://test:test@localhost/test")
 
 from routers.mobil_hem import (
-    HoppaIn, aktiva, film_fortsatt, kommande, nytt_fran_radarr, nytt_fran_sonarr, ordna_nytt, sen_sist, smart_ordning,
-    _sla_ihop,
+    HoppaIn, _installningar_ut, _sla_ihop, aktiva, film_fortsatt, kommande, nyckel_film, nyckel_sasong, nytt_fran_radarr,
+    nytt_fran_sonarr, ordna_nytt, rensa_kallor, sasong_fardigsand, sasong_klar, sen_sist, smart_ordning, sortera_ko,
+    styrning_for,
 )
-from routers.mobil_hem import nyckel_film, nyckel_sasong, sasong_fardigsand, sasong_klar, sortera_ko, styrning_for
 
 
 def _show(seasons, status="Ended", last=None, next_=None):
@@ -87,7 +87,6 @@ class KoTests(unittest.TestCase):
         for fel in ("film:", "sasong:3", "serie:1", "film:1;drop"):
             with self.assertRaises(Exception):
                 HoppaIn(nyckel=fel)
-
 
 
 class KommandeTests(unittest.TestCase):
@@ -205,12 +204,24 @@ class OrdningTests(unittest.TestCase):
         self.assertEqual((fortsatt[0]["ny"], fortsatt[0]["status"]), (True, "laddas"))
 
 
-
 class StyrningTests(unittest.TestCase):
     def test_standard_och_kanda_varden(self):
         self.assertEqual(styrning_for({}), "bada")
         self.assertEqual(styrning_for({"hog_styrning": "svep"}), "svep")
         self.assertEqual(styrning_for({"hog_styrning": "x"}), "bada")
+
+
+class KallorValTests(unittest.TestCase):
+    def test_saknas_ger_alla(self):
+        self.assertEqual(rensa_kallor(None), ["imdb", "rt", "publik"])
+
+    def test_okanda_bort_och_fast_ordning(self):
+        self.assertEqual(rensa_kallor(["publik", "tmdb", "imdb"]), ["imdb", "publik"])
+
+    def test_tom_lista_betyder_inga(self):
+        self.assertEqual(rensa_kallor([]), [])
+        ut = _installningar_ut({"tema": "x", "kallor": []})
+        self.assertEqual((ut["tema"], ut["kallor"]), ("biograf", []))
 
 
 if __name__ == "__main__":
