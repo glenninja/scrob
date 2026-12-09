@@ -162,8 +162,9 @@ def notistext(h: dict) -> dict:
 
 
 # ── Skicka ───────────────────────────────────────────────────────────────────
-async def skicka_till(enhet: dict, vapid: dict, nyttolast: dict, klient: httpx.AsyncClient) -> bool | None:
-    """True om det gick, None om enheten inte finns längre (ska tas bort), False vid annat fel."""
+async def skicka_till(enhet: dict, vapid: dict, nyttolast: dict, klient: httpx.AsyncClient) -> tuple[bool | None, str]:
+    """(True, ...) om det gick, (None, ...) om enheten inte finns längre (ska tas bort), (False, ...) vid annat fel.
+    Andra värdet säger vad som hände, till exempel vad push-tjänsten svarade."""
     try:
         r = await klient.post(
             enhet["endpoint"],
@@ -175,26 +176,29 @@ async def skicka_till(enhet: dict, vapid: dict, nyttolast: dict, klient: httpx.A
         )
     except Exception as e:  # noqa: BLE001
         logger.warning("[mobil] push: %s", e)
-        return False
+        return False, f"kom inte fram: {type(e).__name__}"
+    host = urlparse(enhet["endpoint"]).netloc
     if r.status_code in (404, 410):
-        return None
+        return None, f"{host}: {r.status_code}, enheten finns inte längre"
     if r.status_code >= 300:
-        logger.warning("[mobil] push nekades: %s %s", r.status_code, r.text[:200])
-        return False
-    return True
+        logger.warning("[mobil] push nekades: %s %s %s", host, r.status_code, r.text[:200])
+        return False, f"{host}: {r.status_code} {r.text[:80]}".strip()
+    return True, f"{host}: {r.status_code}"
 
 
-async def skicka_alla(db: AsyncSession, rad: UserSettings, nyttolast: dict) -> int:
-    """Skickar till alla mina enheter, tar bort de som försvunnit och returnerar hur många som tog emot."""
+async def skicka_alla(db: AsyncSession, rad: UserSettings, nyttolast: dict) -> tuple[int, list[str]]:
+    """Skickar till alla mina enheter och tar bort de som försvunnit. Returnerar hur många som tog emot,
+    och vad varje enhet svarade."""
     mobil = (rad.preferences or {}).get("mobil") or {}
     push = mobil.get("push") or {}
     enheter = push.get("enheter") or []
     if not enheter or not push.get("vapid"):
-        return 0
-    ok, kvar = 0, []
+        return 0, ["inga enheter är registrerade"]
+    ok, kvar, svar = 0, [], []
     async with httpx.AsyncClient(timeout=httpx.Timeout(10.0, connect=5.0)) as k:
         for e in enheter:
-            res = await skicka_till(e, push["vapid"], nyttolast, k)
+            res, detalj = await skicka_till(e, push["vapid"], nyttolast, k)
+            svar.append(detalj)
             ok += res is True
             if res is not None:
                 kvar.append(e)
@@ -202,7 +206,7 @@ async def skicka_alla(db: AsyncSession, rad: UserSettings, nyttolast: dict) -> i
         push["enheter"] = kvar
         flag_modified(rad, "preferences")
         await db.commit()
-    return ok
+    return ok, svar
 
 
 # ── Endpoints ────────────────────────────────────────────────────────────────
@@ -274,8 +278,8 @@ async def avprenumerera(body: AvIn, db: AsyncSession = Depends(get_db), user: Us
 @router.post("/push/test")
 async def test(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user_or_api_key)):
     rad = await _min_rad(db, user)
-    ok = await skicka_alla(db, rad, {"titel": "Scrob", "text": "Notiser fungerar.", "url": "/m/installningar"})
-    return {"skickade": ok}
+    ok, svar = await skicka_alla(db, rad, {"titel": "Scrob", "text": "Notiser fungerar.", "url": "/m/installningar"})
+    return {"skickade": ok, "svar": svar}
 
 
 # ── Webhook från Radarr och Sonarr ───────────────────────────────────────────
@@ -327,5 +331,6 @@ async def hook(hemlig: str, kropp: dict, db: AsyncSession = Depends(get_db)):
     if nu - _senast_notis.get(nyckel, 0) < SAMLA_SEK:
         return {"notis": False}
     _senast_notis[nyckel] = nu
-    skickade = await skicka_alla(db, rad, notistext(h))
-    return {"notis": True, "skickade": skickade}
+    skickade, svar = await skicka_alla(db, rad, notistext(h))
+    logger.info("[mobil] push för %s: %s", h["titel"], svar)
+    return {"notis": True, "skickade": skickade, "svar": svar}

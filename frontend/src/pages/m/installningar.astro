@@ -399,8 +399,8 @@ const namn = user?.display_name || user?.username || "";
       testa.disabled = true;
       try {
         const svar = await postJson("/api/proxy/mobil/push/test");
-        const d = (await svar.json()) as { skickade: number };
-        visaToast(d.skickade ? "Testnotis skickad." : "Ingen enhet tog emot den.");
+        const d = (await svar.json()) as { skickade: number; svar?: string[] };
+        visaToast(d.skickade ? "Testnotis skickad." : `Ingen tog emot den. ${(d.svar ?? []).join("; ")}`);
       } catch {
         visaToast("Testnotisen gick inte att skicka.");
       } finally {
