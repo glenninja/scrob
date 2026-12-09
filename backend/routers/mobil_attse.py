@@ -36,20 +36,19 @@ from models.users import User
 logger = logging.getLogger(__name__)
 
 INTERVALL_SEK = 10 * 60
+AVSLUTAD = {"ended", "canceled", "cancelled"}
 _senast: dict[int, float] = {}
 
 
 def serie_klar(per_sasong_antal: dict[int, int], sedda_per_sasong: dict[int, int]) -> bool:
     """Alla sända avsnitt sedda. Specialavsnitt (säsong 0) räknas inte, och en
     serie utan avsnittsdata räknas aldrig som klar."""
-    total = sum(n for s, n in per_sasong_antal.items() if s != 0)
+    vanliga = {s: n for s, n in per_sasong_antal.items() if s != 0}
+    total = sum(vanliga.values())
     if total <= 0:
         return False
-    sedda = sum(min(sedda_per_sasong.get(s, 0), n) for s, n in per_sasong_antal.items() if s != 0)
+    sedda = sum(min(sedda_per_sasong.get(s, 0), n) for s, n in vanliga.items())
     return sedda >= total
-
-
-AVSLUTAD = {"ended", "canceled", "cancelled"}
 
 
 def serie_avslutad(status: str | None) -> bool:

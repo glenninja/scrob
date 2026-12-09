@@ -8,7 +8,7 @@ os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://test:test@localhost/
 
 from routers.mobil_utforska import (
     basta_bild, betyg_text, bred_logo, blanda_rattvist, bra_forslag, externa_betyg, kort_fran_tmdb, motivering, nyckel_for, ovilja,
-    regissorens_filmer, sortera_bort_ovilja, status_for, _minns_visade,
+    regissorens_filmer, sortera_bort_ovilja, status_for, _minns_visade, _rensa_testlage,
 )
 
 
@@ -98,7 +98,6 @@ class StatusTests(unittest.TestCase):
         self.assertIsNone(status_for({}))
 
 
-
 class EjIntresseradTests(unittest.TestCase):
     def test_genrer_raknas(self):
         ej = [{"nyckel": "film:1", "genrer": [27, 53]}, {"nyckel": "film:2", "genrer": [27]}]
@@ -116,7 +115,6 @@ class EjIntresseradTests(unittest.TestCase):
         self.assertEqual(kort_fran_tmdb({"id": 1, "title": "X", "genre_ids": [27, 53]}, "film")["genrer"], [27, 53])
 
 
-
 class RegissorTests(unittest.TestCase):
     def test_bara_regi_kanda_och_inte_samma(self):
         crew = [
@@ -127,10 +125,6 @@ class RegissorTests(unittest.TestCase):
             {"id": 4, "job": "Director", "title": "Arrival", "vote_count": 12000, "poster_path": "/d"},
         ]
         self.assertEqual([k["titel"] for k in regissorens_filmer(crew, utom=1)], ["Arrival"])
-
-
-if __name__ == "__main__":
-    unittest.main()
 
 
 class BastaBildTests(unittest.TestCase):
@@ -175,10 +169,13 @@ class BredLogoTests(unittest.TestCase):
 
 class TestlageTests(unittest.TestCase):
     def test_gammalt_testlage_rensas_bort(self):
-        from routers import mobil_utforska as mu
         mobil = {"fordig_test": True, "fordig_testhog": [{"typ": "film", "tmdb_id": 1}], "tema": "biograf"}
-        self.assertTrue(mu._rensa_testlage(mobil))
+        self.assertTrue(_rensa_testlage(mobil))
         self.assertEqual(mobil, {"tema": "biograf"})
-        self.assertFalse(mu._rensa_testlage(mobil))
-        self.assertFalse(mu._rensa_testlage({}))
-        self.assertTrue(mu._rensa_testlage({"fordig_test": False}))
+        self.assertFalse(_rensa_testlage(mobil))
+        self.assertFalse(_rensa_testlage({}))
+        self.assertTrue(_rensa_testlage({"fordig_test": False}))
+
+
+if __name__ == "__main__":
+    unittest.main()

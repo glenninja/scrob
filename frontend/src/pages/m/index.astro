@@ -27,12 +27,14 @@ const lugnt = !!hem && !hem.nyss_sett.length && !hem.nytt.length && !hem.fortsat
   {hem ? (
     <>
       <NyssSett ko={hem.nyss_sett} />
-      {ordning.map((del) =>
-        del === "nytt" ? <NyttSenSist kort={hem.nytt} /> :
-        del === "fortsatt" ? <Fortsatt rader={hem.fortsatt} /> :
-        del === "redo" ? <RedoAttSe poster={hem.redo} ensam={lugnt} /> :
-        <KommerSnart kort={hem.kommer} />
-      )}
+      {ordning.map((del) => {
+        switch (del) {
+          case "nytt": return <NyttSenSist kort={hem.nytt} />;
+          case "fortsatt": return <Fortsatt rader={hem.fortsatt} />;
+          case "redo": return <RedoAttSe poster={hem.redo} ensam={lugnt} />;
+          default: return <KommerSnart kort={hem.kommer} />;
+        }
+      })}
     </>
   ) : (
     <section class="fel" role="alert">

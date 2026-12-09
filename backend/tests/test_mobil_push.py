@@ -1,5 +1,4 @@
 """Tester för pushnotiserna (routers/mobil_push.py). Krypteringen avkodas här enligt RFC 8291."""
-import base64
 import json
 import os
 import unittest

@@ -1,7 +1,7 @@
 ---
 // T4: säsonger med förlopp. Avsnitten bockas av av synken och kan inte
 // ändras här. Säsongsbyte och betyg sköts av titel/klient.ts och betyg.ts.
-import type { Sasong } from "../api";
+import type { Avsnitt, Sasong } from "../api";
 import BetygKnapp from "./BetygKnapp.astro";
 import { datumText } from "../format";
 
@@ -11,6 +11,12 @@ const { sasonger, tmdbId, namn, gammalLank } = Astro.props;
 const pagaende = sasonger.find((s) => s.sedda > 0 && s.sedda < s.avsnitt.filter((a) => a.sant).length);
 const senast = [...sasonger].reverse().find((s) => s.sedda > 0);
 const start = (pagaende ?? senast ?? sasonger[0])?.nummer;
+
+/** Avsnittets läge för skärmläsare. */
+function avsnittLage(a: Avsnitt): string {
+  if (a.sett) return ", sett";
+  return a.sant ? ", inte sett" : ", inte sänt än";
+}
 ---
 {sasonger.length > 0 && (
   <section class="sasonger" aria-labelledby="sasong-rubrik" data-sasonger>
@@ -62,7 +68,7 @@ const start = (pagaende ?? senast ?? sasonger[0])?.nummer;
                 <span class="bock" aria-hidden="true">{a.sett ? "✓" : ""}</span>
                 <span class="nr">{a.nummer}</span>
                 <span class="t">{a.titel}</span>
-                <span class="visuellt-dold">{a.sett ? ", sett" : a.sant ? ", inte sett" : ", inte sänt än"}</span>
+                <span class="visuellt-dold">{avsnittLage(a)}</span>
                 {!a.sant && <span class="nar" aria-hidden="true">{datumText(a.datum) || "kommer"}</span>}
               </li>
             ))}

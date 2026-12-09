@@ -282,8 +282,6 @@ textarea,
   font-weight: 700;
 }
 
-/* Statusmärke uppe till vänster på en affisch: I Jellyfin, Hämtas, Begärd,
-   Laddas ner, Saknas, Nytt. Samma utseende överallt. */
 /* Läget på en affisch (LageIkon.astro): frostat glas, färgad symbol uppe till
    höger. Nytt är en prick i accentfärg uppe till vänster. Fast storlek: de ska
    inte växa med textstorleken. */

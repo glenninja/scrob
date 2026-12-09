@@ -21,7 +21,39 @@ import MobilLayout from "../../mobil/MobilLayout.astro";
 
 <script>
   type TrailerRad = { nyckel: string; namn: string; lage: "klar" | "hamtas" | "vantar" | "fel"; mb?: number; sek?: number; fel?: string; nytt_forsok_min?: number };
-  const LAGE: Record<TrailerRad["lage"], string> = { klar: "Klar", hamtas: "Laddas ner", vantar: "I kö", fel: "Misslyckades" };
+  type Status = { verktyg: boolean; mapp_mb: number; tak_mb: number; trailers: TrailerRad[] };
+
+  function sammanfattning(d: Status): string {
+    if (!d.verktyg) return "Nedladdning saknas i den här installationen (yt-dlp).";
+    if (!d.trailers.length) return "Öppna Hem så börjar nedladdningen.";
+    const klara = d.trailers.filter((t) => t.lage === "klar").length;
+    return `${klara} av ${d.trailers.length} nedladdade · ${d.mapp_mb} MB av ${d.tak_mb} MB`;
+  }
+
+  function lageText(t: TrailerRad): string {
+    switch (t.lage) {
+      case "klar": return `${t.mb} MB${t.sek ? ` · ${Math.round(t.sek)} s` : ""}`;
+      case "fel": return `Fel · igen om ${t.nytt_forsok_min} min`;
+      case "hamtas": return "Laddas ner";
+      case "vantar": return "I kö";
+    }
+  }
+
+  function span(klass: string, text: string): HTMLSpanElement {
+    const s = document.createElement("span");
+    s.className = klass;
+    s.textContent = text;
+    return s;
+  }
+
+  function rad(t: TrailerRad): HTMLLIElement {
+    const li = document.createElement("li");
+    li.className = `ts-rad ${t.lage}`;
+    li.append(span("ts-namn", t.namn), span("ts-lage", lageText(t)));
+    if (t.fel) li.append(span("ts-fel", t.fel));
+    return li;
+  }
+
   async function initTrailerstatus(): Promise<void> {
     const ruta = document.querySelector<HTMLElement>("[data-trailerstatus]");
     if (!ruta || ruta.dataset.init) return;
@@ -33,31 +65,9 @@ import MobilLayout from "../../mobil/MobilLayout.astro";
       try {
         const svar = await fetch("/api/proxy/mobil/trailerfil-status", { credentials: "same-origin" });
         if (!svar.ok) throw new Error(String(svar.status));
-        const d = (await svar.json()) as { verktyg: boolean; mapp_mb: number; tak_mb: number; trailers: TrailerRad[] };
-        const klara = d.trailers.filter((t) => t.lage === "klar").length;
-        summa.textContent = !d.verktyg
-          ? "Nedladdning saknas i den här installationen (yt-dlp)."
-          : d.trailers.length
-            ? `${klara} av ${d.trailers.length} nedladdade · ${d.mapp_mb} MB av ${d.tak_mb} MB`
-            : "Öppna Hem så börjar nedladdningen.";
-        lista.replaceChildren(...d.trailers.map((t) => {
-          const li = document.createElement("li");
-          li.className = `ts-rad ${t.lage}`;
-          const namn = document.createElement("span");
-          namn.className = "ts-namn";
-          namn.textContent = t.namn;
-          const lage = document.createElement("span");
-          lage.className = "ts-lage";
-          lage.textContent = t.lage === "klar" ? `${t.mb} MB${t.sek ? ` · ${Math.round(t.sek)} s` : ""}` : t.lage === "fel" ? `Fel · igen om ${t.nytt_forsok_min} min` : LAGE[t.lage];
-          li.append(namn, lage);
-          if (t.fel) {
-            const fel = document.createElement("span");
-            fel.className = "ts-fel";
-            fel.textContent = t.fel;
-            li.append(fel);
-          }
-          return li;
-        }));
+        const d = (await svar.json()) as Status;
+        summa.textContent = sammanfattning(d);
+        lista.replaceChildren(...d.trailers.map(rad));
         // Uppdatera medan något laddas ner.
         if (d.trailers.some((t) => t.lage === "hamtas" || t.lage === "vantar")) timer = window.setTimeout(hamta, 5000);
       } catch {

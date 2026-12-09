@@ -28,7 +28,7 @@ from models.ratings import Rating
 from models.show import Show
 from models.users import User
 from routers.mobil_begaran import (
-    _arr, _far_begara, _film, _klient, _kolla_typ, _rensa_cache, _serie, _status, _tvdb_id,
+    _arr, _far_begara, _hamta_post, _klient, _kolla_typ, _rensa_cache, _status, _tjanst, _tvdb_id,
     sasonger_fran_sonarr,
 )
 from routers.mobil_hem import sasong_fardigsand, sasong_klar
@@ -75,7 +75,7 @@ async def _arr_lage(db: AsyncSession, user: User, typ: str, tmdb_id: int) -> dic
         return ut
     ut.update({
         "nare": True,
-        "finns": bool(post and post.get("id")),
+        "finns": post is not None,
         "status": status,
         "har_filer": har_filer(typ, post),
         "saknade_sasonger": saknade_sasonger(post) if typ == "serie" else [],
@@ -144,11 +144,12 @@ async def meny(
     }
 
 
-async def _post(db: AsyncSession, user: User, typ: str, tmdb_id: int):
+async def _arr_att_andra(db: AsyncSession, user: User, typ: str, tmdb_id: int):
+    """(Radarr/Sonarr, TheTVDB-id) för en ändring. Kräver att tjänsten är inställd och att jag får ändra i den."""
     _kolla_typ(typ)
     arr, settings = await _arr(db, user, typ)
     if not arr:
-        raise HTTPException(status_code=400, detail=f"{'Radarr' if typ == 'film' else 'Sonarr'} är inte inställt")
+        raise HTTPException(status_code=400, detail=f"{_tjanst(typ)} är inte inställt")
     _far_begara(user, arr, settings)
     tvdb = await _tvdb_id(db, user.id, tmdb_id) if typ == "serie" else None
     return arr, tvdb
@@ -161,18 +162,16 @@ async def sok_nu(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user_or_api_key),
 ):
-    arr, tvdb = await _post(db, current_user, typ, tmdb_id)
+    arr, tvdb = await _arr_att_andra(db, current_user, typ, tmdb_id)
     async with _klient() as k:
-        if typ == "film":
-            post = await _film(arr, k, tmdb_id)
-        else:
-            post = await _serie(arr, k, tvdb) if tvdb else None
-        if not post or not post.get("id"):
+        post = await _hamta_post(arr, k, typ, tmdb_id, tvdb)
+        if post is None:
             raise HTTPException(status_code=404, detail=f"Titeln finns inte i {arr.namn}")
         if typ == "film":
-            await arr.skicka(k, "POST", "command", json={"name": "MoviesSearch", "movieIds": [post["id"]]})
+            kommando = {"name": "MoviesSearch", "movieIds": [post["id"]]}
         else:
-            await arr.skicka(k, "POST", "command", json={"name": "SeriesSearch", "seriesId": post["id"]})
+            kommando = {"name": "SeriesSearch", "seriesId": post["id"]}
+        await arr.skicka(k, "POST", "command", json=kommando)
     return {"soker": True}
 
 
@@ -184,16 +183,15 @@ async def ta_bort_fran_nas(
     current_user: User = Depends(get_current_user_or_api_key),
 ):
     """Tar bort titeln ur Radarr/Sonarr och raderar dess filer."""
-    arr, tvdb = await _post(db, current_user, typ, tmdb_id)
+    arr, tvdb = await _arr_att_andra(db, current_user, typ, tmdb_id)
     async with _klient() as k:
+        post = await _hamta_post(arr, k, typ, tmdb_id, tvdb)
         if typ == "film":
-            post = await _film(arr, k, tmdb_id)
-            if not post or not post.get("id"):
+            if post is None:
                 raise HTTPException(status_code=404, detail="Filmen finns inte i Radarr")
             await arr.skicka(k, "DELETE", f"movie/{post['id']}", deleteFiles="true", addImportExclusion="false")
         else:
-            post = await _serie(arr, k, tvdb) if tvdb else None
-            if not post or not post.get("id"):
+            if post is None:
                 raise HTTPException(status_code=404, detail="Serien finns inte i Sonarr")
             await arr.skicka(k, "DELETE", f"series/{post['id']}", deleteFiles="true", addImportListExclusion="false")
     _rensa_cache()

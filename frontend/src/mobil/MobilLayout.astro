@@ -72,9 +72,6 @@ const startskarmar = [
   {flikrad && <div transition:persist="flikrad"><Flikrad /></div>}
 
   <script>
-    // Q4: scrollpositionen sparas per flik. Astro rullar till toppen vid
-    // framåtnavigering; för flikarna återställer vi i stället det sparade läget.
-    // Bakåt/framåt i historiken sköter Astro själv.
     import { aktivFlik } from "./flikar";
     import "./snabbmeny";
     import "./betyg";
@@ -82,6 +79,9 @@ const startskarmar = [
     import "./ejintresserad";
     import "./begaran";
 
+    // Q4: scrollpositionen sparas per flik. Astro rullar till toppen vid
+    // framåtnavigering; för flikarna återställer vi i stället det sparade läget.
+    // Bakåt/framåt i historiken sköter Astro själv.
     const nyckel = (p: string) => `mobil:scroll:${p.replace(/\/+$/, "") || "/"}`;
     let viaHistorik = false;
 

@@ -17,6 +17,7 @@ Resultatet sparas bredvid filen som {nyckel}.json och följer med korten (traile
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
 import os
@@ -105,6 +106,18 @@ def markera(kort: list[dict]) -> None:
                 k["trailer_crop"] = [*i["crop"], *i["storlek"]]
 
 
+def _ska_hamtas(nyckel: str, nu: float) -> bool:
+    """Inte hämtad, inte på väg och inte nyss misslyckad."""
+    return nyckel not in _pagar and not fil(nyckel).is_file() and nu - _misslyckad.get(nyckel, 0) > NY_CHANS
+
+
+def _starta(coro) -> None:
+    """Startar en bakgrundsuppgift och håller en referens till den tills den är klar."""
+    t = asyncio.create_task(coro)
+    _uppgifter.add(t)
+    t.add_done_callback(_uppgifter.discard)
+
+
 def forbered(nycklar: list[str | None], namn: dict[str, str] | None = None) -> None:
     """Hämtar trailers i bakgrunden och städar efteråt. Väntar inte."""
     giltiga = [n for n in dict.fromkeys(nycklar) if giltig(n)]
@@ -116,16 +129,10 @@ def forbered(nycklar: list[str | None], namn: dict[str, str] | None = None) -> N
     if not finns_verktyg():
         return
     nu = time.time()
-    saknas = [
-        n for n in giltiga
-        if n not in _pagar and not fil(n).is_file() and nu - _misslyckad.get(n, 0) > NY_CHANS
-    ]
-    for n in saknas:
-        _pagar.add(n)
+    saknas = [n for n in giltiga if _ska_hamtas(n, nu)]
+    _pagar.update(saknas)
     omata = [n for n in giltiga if n not in saknas and fil(n).is_file() and not info_fil(n).is_file()]
-    t = asyncio.create_task(_omgang(saknas, omata))
-    _uppgifter.add(t)
-    t.add_done_callback(_uppgifter.discard)
+    _starta(_omgang(saknas, omata))
 
 
 def hamta_en(nyckel: str | None, namn: str | None = None) -> None:
@@ -140,24 +147,19 @@ def hamta_en(nyckel: str | None, namn: str | None = None) -> None:
         _titlar.remove(nyckel)
     _titlar.insert(0, nyckel)
     del _titlar[MAX_TITLAR:]
-    if (not finns_verktyg() or nyckel in _pagar or fil(nyckel).is_file()
-            or time.time() - _misslyckad.get(nyckel, 0) <= NY_CHANS):
+    if not finns_verktyg() or not _ska_hamtas(nyckel, time.time()):
         return
     _pagar.add(nyckel)
-    t = asyncio.create_task(_omgang([nyckel], forst=True))
-    _uppgifter.add(t)
-    t.add_done_callback(_uppgifter.discard)
+    _starta(_omgang([nyckel], forst=True))
 
 
 def lage(nyckel: str | None) -> dict:
     """Läget för en trailer: klar (med start), laddas ner, eller inte."""
     if not giltig(nyckel):
         return {"klar": False, "hamtas": False}
-    klar = fil_klar(nyckel)
-    ut: dict = {"klar": klar, "hamtas": nyckel in _pagar}
-    if klar:
-        i = info(nyckel) or {}
-        ut["start"] = i.get("start")
+    ut: dict = {"klar": fil_klar(nyckel), "hamtas": nyckel in _pagar}
+    if ut["klar"]:
+        ut["start"] = (info(nyckel) or {}).get("start")
     return ut
 
 
@@ -174,23 +176,29 @@ async def _omgang(nycklar: list[str], omata: list[str] | None = None, forst: boo
             log.exception("Städningen av trailers misslyckades")
 
 
-class _Ingen:
-    async def __aenter__(self) -> None:
-        return None
-
-    async def __aexit__(self, *_: object) -> None:
-        return None
+async def _kor(*argv: str, tidsgrans: float, for_lang_tid: str) -> tuple[int | None, str]:
+    """Kör ett program och returnerar (slutkod, stderr). Dödas efter tidsgrans sekunder."""
+    proc = await asyncio.create_subprocess_exec(
+        *argv, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE,
+    )
+    try:
+        _, fel = await asyncio.wait_for(proc.communicate(), tidsgrans)
+    except asyncio.TimeoutError:
+        proc.kill()
+        await proc.wait()
+        raise RuntimeError(for_lang_tid)
+    return proc.returncode, (fel or b"").decode(errors="replace")
 
 
 async def _hamta(nyckel: str, forst: bool = False) -> None:
     """forst: väntar inte på kön (någon väntar på just den här, på titelsidan)."""
     assert _sem is not None
-    async with (_Ingen() if forst else _sem):
+    async with (contextlib.nullcontext() if forst else _sem):
         borjan = time.monotonic()
         try:
             MAPP.mkdir(parents=True, exist_ok=True)
             tmp = MAPP / f".tmp-{nyckel}"
-            proc = await asyncio.create_subprocess_exec(
+            kod, fel = await _kor(
                 YTDLP,
                 "--js-runtimes", "node",
                 "--no-playlist", "--no-progress", "--quiet", "--no-warnings",
@@ -202,18 +210,11 @@ async def _hamta(nyckel: str, forst: bool = False) -> None:
                 "--max-filesize", "150M",
                 "-o", f"{tmp}.%(ext)s",
                 f"https://www.youtube.com/watch?v={nyckel}",
-                stdout=asyncio.subprocess.DEVNULL,
-                stderr=asyncio.subprocess.PIPE,
+                tidsgrans=TIDSGRANS, for_lang_tid="tog för lång tid",
             )
-            try:
-                _, fel = await asyncio.wait_for(proc.communicate(), TIDSGRANS)
-            except asyncio.TimeoutError:
-                proc.kill()
-                await proc.wait()
-                raise RuntimeError("tog för lång tid")
             klar = Path(f"{tmp}.mp4")
-            if proc.returncode != 0 or not klar.is_file():
-                raise RuntimeError((fel or b"").decode(errors="replace").strip()[-300:] or f"kod {proc.returncode}")
+            if kod != 0 or not klar.is_file():
+                raise RuntimeError(fel.strip()[-300:] or f"kod {kod}")
             os.replace(klar, fil(nyckel))
             _tid[nyckel] = round(time.monotonic() - borjan, 1)
             _misslyckad.pop(nyckel, None)
@@ -266,17 +267,11 @@ def valj_start(svart: list[tuple[float, float]], standard: float = STANDARD_STAR
     return round(max(slut), 2) if slut else standard
 
 
-async def _kor(*argv: str, tidsgrans: float = 120) -> str:
-    proc = await asyncio.create_subprocess_exec(
-        *argv, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE,
-    )
-    try:
-        _, fel = await asyncio.wait_for(proc.communicate(), tidsgrans)
-    except asyncio.TimeoutError:
-        proc.kill()
-        await proc.wait()
-        raise RuntimeError("ffmpeg tog för lång tid")
-    return (fel or b"").decode(errors="replace")
+async def _ffmpeg(*argv: str) -> str:
+    """Kör ffmpeg utan utfil och returnerar stderr, där filtren skriver sina mätningar."""
+    _, fel = await _kor(FFMPEG, "-hide_banner", "-nostats", *argv, "-an", "-f", "null", "-",
+                        tidsgrans=120, for_lang_tid="ffmpeg tog för lång tid")
+    return fel
 
 
 async def analysera(nyckel: str) -> dict | None:
@@ -285,12 +280,11 @@ async def analysera(nyckel: str) -> dict | None:
     if not p.is_file():
         return None
     try:
-        borjan = await _kor(FFMPEG, "-hide_banner", "-nostats", "-t", str(MAX_START + 2), "-i", str(p),
-                            "-vf", "blackdetect=d=0.08:pix_th=0.10", "-an", "-f", "null", "-")
+        borjan = await _ffmpeg("-t", str(MAX_START + 2), "-i", str(p), "-vf", "blackdetect=d=0.08:pix_th=0.10")
         start = valj_start(tolka_svart(borjan))
         # Kanterna mäts efter bolagsloggorna (en logga kan fylla hela bilden).
-        kanter = await _kor(FFMPEG, "-hide_banner", "-nostats", "-ss", str(start + 0.5), "-skip_frame", "nokey",
-                            "-i", str(p), "-vf", "cropdetect=limit=24:round=2:reset=0", "-an", "-f", "null", "-")
+        kanter = await _ffmpeg("-ss", str(start + 0.5), "-skip_frame", "nokey", "-i", str(p),
+                               "-vf", "cropdetect=limit=24:round=2:reset=0")
     except (OSError, RuntimeError) as e:
         log.warning("Trailern %s gick inte att mäta: %s", nyckel, e)
         return None
@@ -319,18 +313,14 @@ def stada(nu: float | None = None) -> list[str]:
     for p in MAPP.iterdir():
         if not p.is_file():
             continue
-        st = p.stat()
         if p.name.startswith(".tmp-"):
-            if nu - st.st_mtime > HALV_ALDER and p.name[5:16] not in _pagar:
+            if nu - p.stat().st_mtime > HALV_ALDER and p.name[5:16] not in _pagar:
                 p.unlink(missing_ok=True)
                 borttagna.append(p.name)
             continue
-        if p.suffix == ".json":
-            if not fil(p.stem).is_file():
-                p.unlink(missing_ok=True)
-            continue
         if p.suffix != ".mp4":
-            continue
+            continue  # .json-filerna städas sist, när det är klart vilka mp4:or som finns kvar
+        st = p.stat()
         if p.stem not in _aktuella and p.stem not in _titlar and nu - st.st_mtime > MAX_ALDER:
             p.unlink(missing_ok=True)
             borttagna.append(p.name)
@@ -357,19 +347,19 @@ def status() -> dict:
     for n in [*_ordning, *(t for t in _titlar if t not in _ordning)]:
         p = fil(n)
         if p.is_file():
-            lage = "klar"
+            tillstand = "klar"
         elif n in _pagar:
-            lage = "hamtas"
+            tillstand = "hamtas"
         elif n in _misslyckad:
-            lage = "fel"
+            tillstand = "fel"
         else:
-            lage = "vantar"
-        rad = {"nyckel": n, "namn": _namn.get(n, n), "lage": lage}
-        if lage == "klar":
+            tillstand = "vantar"
+        rad = {"nyckel": n, "namn": _namn.get(n, n), "lage": tillstand}
+        if tillstand == "klar":
             rad["mb"] = round(p.stat().st_size / 1024**2, 1)
             if n in _tid:
                 rad["sek"] = _tid[n]
-        if lage == "fel":
+        if tillstand == "fel":
             rad["fel"] = _fel.get(n, "")
             rad["nytt_forsok_min"] = max(0, round((_misslyckad[n] + NY_CHANS - nu) / 60))
         rader.append(rad)

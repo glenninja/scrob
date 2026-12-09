@@ -21,9 +21,15 @@ async function anropa(metod: "POST" | "DELETE", mal: Mal, betyg?: number): Promi
   if (!res.ok) throw new Error(String(res.status));
 }
 
-function malFor(k: HTMLElement): Mal {
-  const mal: Mal = { media_type: k.dataset.mediaTyp!, tmdb_id: Number(k.dataset.tmdb) };
-  if (k.dataset.sasong) mal.season_number = Number(k.dataset.sasong);
+/** Sparar betyget, eller tar bort det när betyg är null. */
+async function spara(mal: Mal, betyg: number | null): Promise<void> {
+  if (betyg == null) await anropa("DELETE", mal);
+  else await anropa("POST", mal, betyg);
+}
+
+function malAv(mediaTyp: string, tmdb: string | undefined, sasong: string | undefined): Mal {
+  const mal: Mal = { media_type: mediaTyp, tmdb_id: Number(tmdb) };
+  if (sasong) mal.season_number = Number(sasong);
   return mal;
 }
 
@@ -78,11 +84,9 @@ export async function sparaBetyg(
   betyg: number | null,
   forra: number | null,
 ): Promise<boolean> {
-  const mal: Mal = { media_type: t.mediaTyp, tmdb_id: Number(t.tmdb) };
-  if (t.sasong) mal.season_number = Number(t.sasong);
+  const mal = malAv(t.mediaTyp, t.tmdb, t.sasong);
   try {
-    if (betyg == null) await anropa("DELETE", mal);
-    else await anropa("POST", mal, betyg);
+    await spara(mal, betyg);
   } catch {
     visaToast("Betyget sparades inte. Försök igen.");
     return false;
@@ -95,8 +99,7 @@ function klart(n: string, mal: Mal, namn: string, betyg: number | null, forra: n
   visa(n, betyg);
   visaToast(betyg == null ? `Betyget för ${namn} togs bort` : `${namn} fick ${betyg}`, async () => {
     try {
-      if (forra == null) await anropa("DELETE", mal);
-      else await anropa("POST", mal, forra);
+      await spara(mal, forra);
       visa(n, forra);
     } catch {
       visaToast("Det gick inte att ångra betyget.");
@@ -107,14 +110,13 @@ function klart(n: string, mal: Mal, namn: string, betyg: number | null, forra: n
 async function valj(panel: HTMLDialogElement, betyg: number | null): Promise<void> {
   const k = aktiv;
   if (!k) return;
-  const mal = malFor(k);
+  const mal = malAv(k.dataset.mediaTyp!, k.dataset.tmdb, k.dataset.sasong);
   const n = nyckel(k);
   const namn = k.dataset.namn ?? "";
   const forra = k.dataset.nuvarande ? Number(k.dataset.nuvarande) : null;
   panel.querySelectorAll<HTMLButtonElement>("button").forEach((b) => (b.disabled = true));
   try {
-    if (betyg == null) await anropa("DELETE", mal);
-    else await anropa("POST", mal, betyg);
+    await spara(mal, betyg);
   } catch {
     panel.querySelectorAll<HTMLButtonElement>("button").forEach((b) => (b.disabled = false));
     visaToast("Betyget sparades inte. Försök igen.");

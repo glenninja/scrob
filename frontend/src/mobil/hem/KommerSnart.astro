@@ -1,13 +1,17 @@
 ---
 // H5: kommande avsnitt och premiärer för serier jag följer, med veckodag.
 import type { Kommer } from "../api";
-import { bild, snabb, titelLank } from "../api";
+import { arMobil, bild, snabb, titelLank } from "../api";
 import { dagRubrik } from "../format";
 
 interface Props { kort: Kommer[] }
 const { kort } = Astro.props;
-const text = (k: Kommer) =>
-  k.premiar ? `Premiär för säsong ${k.sasong}` : `Säsong ${k.sasong}, avsnitt ${k.avsnitt}${k.antal > 1 ? ` och ${k.antal - 1} till` : ""}`;
+
+function text(k: Kommer): string {
+  if (k.premiar) return `Premiär för säsong ${k.sasong}`;
+  const fler = k.antal > 1 ? ` och ${k.antal - 1} till` : "";
+  return `Säsong ${k.sasong}, avsnitt ${k.avsnitt}${fler}`;
+}
 ---
 {kort.length > 0 && (
   <section class="kommer" aria-labelledby="kommer-rubrik">
@@ -16,14 +20,15 @@ const text = (k: Kommer) =>
       {kort.map((k) => {
         const src = bild(k.affisch, "w185");
         const lank = titelLank("serie", k.tmdb_id, k.tvdb_id);
+        const under = text(k);
         return (
           <li>
-            <a href={lank ?? undefined} data-astro-reload={lank?.startsWith("/m/") ? undefined : true} {...snabb("serie", k.tmdb_id, k.titel, text(k))}>
+            <a href={lank ?? undefined} data-astro-reload={!arMobil(lank) || undefined} {...snabb("serie", k.tmdb_id, k.titel, under)}>
               <span class="tumme">{src && <img src={src} alt="" loading="lazy" decoding="async" width="44" height="66" />}</span>
               <span class="meta">
                 <span class="nar">{dagRubrik(k.datum)}</span>
                 <span class="t">{k.titel}</span>
-                <span class="s">{text(k)}</span>
+                <span class="s">{under}</span>
               </span>
             </a>
           </li>

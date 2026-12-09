@@ -263,7 +263,7 @@ export interface HyllPost {
   /** När titeln lades i Att se (för sorteringen där). */
   att_se_tillagd?: string | null;
   /** IMDb (0–10), kritiker och publik (procent) för det som ligger i Att se. */
-  betyg?: { imdb: number | null; rt: number | null; rt_publik: number | null } | null;
+  betyg?: Externa | null;
 }
 
 export interface HistorikRad {
@@ -290,10 +290,6 @@ export interface Historik {
   summa: { filmer: number; avsnitt: number };
 }
 
-export function hamtaMer(token: string, typ: Typ, id: string): Promise<Mer> {
-  return hamta<Mer>(token, `/mobil/titel/${typ}/${id}/mer`);
-}
-
 async function hamta<T>(token: string, sokvag: string): Promise<T> {
   const res = await fetch(`${BAS}${sokvag}`, { headers: { Authorization: `Bearer ${token}` } });
   if (!res.ok) throw new Error(`${sokvag} ${res.status}`);
@@ -308,6 +304,7 @@ export const hamtaSett = (token: string) => hamta<{ titlar: HyllPost[] }>(token,
 export const hamtaHistorik = (token: string, till?: string) =>
   hamta<Historik>(token, `/mobil/historik${till ? `?till=${encodeURIComponent(till)}` : ""}`);
 export const hamtaTitel = (token: string, typ: Typ, id: number) => hamta<Titel>(token, `/mobil/titel/${typ}/${id}`);
+export const hamtaMer = (token: string, typ: Typ, id: string) => hamta<Mer>(token, `/mobil/titel/${typ}/${id}/mer`);
 
 /** Bild via backendens bildproxy (samma som tmdbImageUrl i lib/api.ts). */
 export function bild(path: string | null | undefined, storlek = "w342"): string | null {
@@ -348,9 +345,10 @@ export const KALLOR: { id: KallaId; namn: string; beskrivning: string }[] = [
 ];
 /** Kakan mobil_kallor: "imdb,rt", eller "-" för inga. Saknas den visas alla. */
 export function lasKallor(kaka: string | undefined | null): KallaId[] {
-  if (kaka == null || kaka === "") return KALLOR.map((k) => k.id);
+  const alla = KALLOR.map((k) => k.id);
+  if (!kaka) return alla;
   const valda = kaka.split(",");
-  return KALLOR.map((k) => k.id).filter((id) => valda.includes(id));
+  return alla.filter((id) => valda.includes(id));
 }
 export function kallorKaka(valda: KallaId[]): string {
   return valda.length ? valda.join(",") : "-";

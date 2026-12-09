@@ -31,14 +31,12 @@ function initNyssSett(sektion: HTMLElement): void {
   const raknare = sektion.querySelector<HTMLElement>("[data-raknare]");
   let upptagen = false;
 
-  const kvar = () => kort.filter((k) => !k.dataset.klar);
-
   function visaAktuellt(animera: boolean): void {
-    const aktiv = kvar()[0];
+    const kvar = kort.filter((k) => !k.dataset.klar);
+    const aktiv = kvar[0];
     kort.forEach((k) => (k.hidden = k !== aktiv));
     if (raknare) {
-      const gjorda = totalt - kvar().length;
-      raknare.textContent = aktiv && totalt > 1 ? `${gjorda + 1} av ${totalt}` : "";
+      raknare.textContent = aktiv && totalt > 1 ? `${totalt - kvar.length + 1} av ${totalt}` : "";
       raknare.hidden = !raknare.textContent;
     }
     if (!aktiv) {
@@ -82,67 +80,70 @@ function initNyssSett(sektion: HTMLElement): void {
     visaAktuellt(true);
   }
 
-  sektion.addEventListener("click", async (e) => {
+  async function betygsatt(k: HTMLElement, knapp: HTMLButtonElement): Promise<void> {
+    const namn = k.dataset.namn ?? "";
+    const mal = JSON.parse(k.dataset.betygFor ?? "{}") as Kropp;
+    const betyg = Number(knapp.dataset.betyg);
+    upptagen = true;
+    knapp.setAttribute("aria-pressed", "true");
+    k.querySelectorAll<HTMLButtonElement>("button").forEach((b) => (b.disabled = true));
+    try {
+      await anropa("POST", "/ratings", { ...mal, rating: betyg });
+    } catch {
+      upptagen = false;
+      visaAktuellt(false);
+      visaToast("Betyget sparades inte. Försök igen.");
+      return;
+    }
+    await vanta(220);
+    await lamna(k);
+    upptagen = false;
+    const film = mal.media_type === "movie";
+    visaToast(`${namn} fick ${betyg}`, async () => {
+      try {
+        await anropa("DELETE", `/ratings?${fragestrang({
+          media_type: mal.media_type,
+          media_id: film ? mal.media_id : undefined,
+          tmdb_id: film ? undefined : mal.tmdb_id,
+          tvdb_id: film ? undefined : mal.tvdb_id,
+          season_number: mal.season_number,
+        })}`);
+        aterstall(k);
+      } catch {
+        visaToast("Det gick inte att ångra betyget.");
+      }
+    });
+  }
+
+  async function hoppaOver(k: HTMLElement): Promise<void> {
+    const namn = k.dataset.namn ?? "";
+    const nyckel = k.dataset.nyckel!;
+    upptagen = true;
+    try {
+      await anropa("POST", "/mobil/betygsko/hoppa", { nyckel });
+    } catch {
+      upptagen = false;
+      visaToast("Det gick inte att hoppa över. Försök igen.");
+      return;
+    }
+    await lamna(k);
+    upptagen = false;
+    visaToast(`Hoppade över ${namn}`, async () => {
+      try {
+        await anropa("DELETE", `/mobil/betygsko/hoppa?${fragestrang({ nyckel })}`);
+        aterstall(k);
+      } catch {
+        visaToast("Det gick inte att ångra.");
+      }
+    });
+  }
+
+  sektion.addEventListener("click", (e) => {
     const knapp = (e.target as Element).closest<HTMLButtonElement>("button");
     const k = knapp?.closest<HTMLElement>("[data-kort]");
     if (!knapp || !k || upptagen) return;
-    const namn = k.dataset.namn ?? "";
-    const mal = JSON.parse(k.dataset.betygFor ?? "{}") as Kropp;
-
-    if (knapp.dataset.betyg) {
-      const betyg = Number(knapp.dataset.betyg);
-      upptagen = true;
-      knapp.setAttribute("aria-pressed", "true");
-      k.querySelectorAll<HTMLButtonElement>("button").forEach((b) => (b.disabled = true));
-      try {
-        await anropa("POST", "/ratings", { ...mal, rating: betyg });
-      } catch {
-        upptagen = false;
-        visaAktuellt(false);
-        visaToast("Betyget sparades inte. Försök igen.");
-        return;
-      }
-      await vanta(220);
-      await lamna(k);
-      upptagen = false;
-      visaToast(`${namn} fick ${betyg}`, async () => {
-        try {
-          await anropa("DELETE", `/ratings?${fragestrang({
-            media_type: mal.media_type,
-            media_id: mal.media_type === "movie" ? mal.media_id : undefined,
-            tmdb_id: mal.media_type === "movie" ? undefined : mal.tmdb_id,
-            tvdb_id: mal.media_type === "movie" ? undefined : mal.tvdb_id,
-            season_number: mal.season_number,
-          })}`);
-          aterstall(k);
-        } catch {
-          visaToast("Det gick inte att ångra betyget.");
-        }
-      });
-      return;
-    }
-
-    if (knapp.hasAttribute("data-hoppa")) {
-      const nyckel = k.dataset.nyckel!;
-      upptagen = true;
-      try {
-        await anropa("POST", "/mobil/betygsko/hoppa", { nyckel });
-      } catch {
-        upptagen = false;
-        visaToast("Det gick inte att hoppa över. Försök igen.");
-        return;
-      }
-      await lamna(k);
-      upptagen = false;
-      visaToast(`Hoppade över ${namn}`, async () => {
-        try {
-          await anropa("DELETE", `/mobil/betygsko/hoppa?${fragestrang({ nyckel })}`);
-          aterstall(k);
-        } catch {
-          visaToast("Det gick inte att ångra.");
-        }
-      });
-    }
+    if (knapp.dataset.betyg) void betygsatt(k, knapp);
+    else if (knapp.hasAttribute("data-hoppa")) void hoppaOver(k);
   });
 }
 
@@ -195,12 +196,13 @@ function initSvep(lista: HTMLElement): void {
       if (e.pointerId !== id || lage === "nej") return;
       const ddx = e.clientX - x0, ddy = e.clientY - y0;
       if (lage === "kanske") {
-        if (Math.abs(ddy) > 8 && Math.abs(ddy) > Math.abs(ddx)) { lage = "nej"; return; }
-        if (ddx < -8 && Math.abs(ddx) > Math.abs(ddy)) {
-          lage = "drar";
-          rad.classList.add("drar");
-          rad.setPointerCapture(e.pointerId);
-        } else return;
+        const rullar = Math.abs(ddy) > 8 && Math.abs(ddy) > Math.abs(ddx);
+        const sveper = ddx < -8 && Math.abs(ddx) > Math.abs(ddy);
+        if (rullar) { lage = "nej"; return; }
+        if (!sveper) return;
+        lage = "drar";
+        rad.classList.add("drar");
+        rad.setPointerCapture(e.pointerId);
       }
       dx = Math.min(0, ddx);
       over.style.transform = `translateX(${dx}px)`;
@@ -232,15 +234,14 @@ function initSvep(lista: HTMLElement): void {
 
 // ── Start ────────────────────────────────────────────────────────────────────
 
+function initEnGang(valjare: string, init: (el: HTMLElement) => void): void {
+  const el = document.querySelector<HTMLElement>(valjare);
+  if (!el || el.dataset.init) return;
+  el.dataset.init = "1";
+  init(el);
+}
+
 document.addEventListener("astro:page-load", () => {
-  const nyss = document.querySelector<HTMLElement>("[data-nyss]");
-  if (nyss && !nyss.dataset.init) {
-    nyss.dataset.init = "1";
-    initNyssSett(nyss);
-  }
-  const lista = document.querySelector<HTMLElement>("[data-fortsatt]");
-  if (lista && !lista.dataset.init) {
-    lista.dataset.init = "1";
-    initSvep(lista);
-  }
+  initEnGang("[data-nyss]", initNyssSett);
+  initEnGang("[data-fortsatt]", initSvep);
 });

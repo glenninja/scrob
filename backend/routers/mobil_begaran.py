@@ -20,18 +20,20 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from typing import Any, Literal, Optional
+from typing import Any, Literal
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm.attributes import flag_modified
 
+from core.mobil_kallor import procent
 from db import get_db
 from dependencies import get_current_user_or_api_key
 from models.users import User, UserSettings
+from routers.mobil_hem import _las_mobil, _settings, _skriv_mobil
+from routers.mobil_push import lagg_till_begart
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -64,9 +66,7 @@ def tid_kvar(timeleft: str | None) -> str | None:
 def _procent(poster: list[dict]) -> int | None:
     storlek = sum(float(p.get("size") or 0) for p in poster)
     kvar = sum(float(p.get("sizeleft") or 0) for p in poster)
-    if storlek <= 0:
-        return None
-    return max(0, min(100, int((storlek - kvar) * 100 / storlek)))
+    return procent(storlek, kvar)
 
 
 def _hamtas(poster: list[dict]) -> dict:
@@ -148,22 +148,21 @@ def forval(sparat: dict | None, profiler: list[dict], rotmappar: list[dict],
     """B2: mitt senaste val om det fortfarande finns, annars inställningens
     standard, annars det första Radarr/Sonarr har."""
     sparat = sparat or {}
-    pid = {p["id"] for p in profiler}
-    rot = {r["sokvag"] for r in rotmappar}
-
-    def forsta(*kandidater, giltiga):
-        for k in kandidater:
-            if k is not None and k in giltiga:
-                return k
-        return None
-
-    profil = forsta(sparat.get("profil"), _int(standard_profil), giltiga=pid)
-    rotmapp = forsta(sparat.get("rotmapp"), standard_rot, giltiga=rot)
+    sasonger = sparat.get("sasonger")
     return {
-        "profil": profil if profil is not None else (profiler[0]["id"] if profiler else None),
-        "rotmapp": rotmapp if rotmapp is not None else (rotmappar[0]["sokvag"] if rotmappar else None),
-        "sasonger": sparat.get("sasonger") if sparat.get("sasonger") in ("alla", "kommande", "valda") else "alla",
+        "profil": _forsta_giltiga((sparat.get("profil"), _int(standard_profil)), [p["id"] for p in profiler]),
+        "rotmapp": _forsta_giltiga((sparat.get("rotmapp"), standard_rot), [r["sokvag"] for r in rotmappar]),
+        "sasonger": sasonger if sasonger in ("alla", "kommande", "valda") else "alla",
     }
+
+
+def _forsta_giltiga(kandidater: tuple, giltiga: list) -> Any:
+    """Första kandidaten som finns bland giltiga, annars den första giltiga (None om inga finns)."""
+    finns = set(giltiga)
+    for k in kandidater:
+        if k is not None and k in finns:
+            return k
+    return giltiga[0] if giltiga else None
 
 
 def _int(v: Any) -> int | None:
@@ -216,22 +215,22 @@ def _klient() -> httpx.AsyncClient:
     return httpx.AsyncClient(timeout=TIDSGRANS, follow_redirects=False)
 
 
-async def _installningar(db: AsyncSession, user_id: int) -> Optional[UserSettings]:
-    return (await db.execute(select(UserSettings).where(UserSettings.user_id == user_id))).scalar_one_or_none()
+def _tjanst(typ: str) -> str:
+    return "Radarr" if typ == "film" else "Sonarr"
 
 
-async def _arr(db: AsyncSession, user: User, typ: str) -> tuple[Optional[Arr], Optional[UserSettings]]:
+async def _arr(db: AsyncSession, user: User, typ: str) -> tuple[Arr | None, UserSettings | None]:
     """Radarr (film) eller Sonarr (serie): mina egna inställningar först, sedan
     de globala. Bara url och nyckel krävs; profil och rotmapp väljs i panelen."""
     from routers.media import _get_global_settings
-    settings = await _installningar(db, user.id)
+    settings = await _settings(db, user.id)
     gs = await _get_global_settings(db)
     pre = "radarr" if typ == "film" else "sonarr"
     for k in (settings, gs):
-        if k is not None and getattr(k, f"{pre}_url", None) and getattr(k, f"{pre}_token", None):
-            arr = Arr("Radarr" if typ == "film" else "Sonarr", getattr(k, f"{pre}_url"), getattr(k, f"{pre}_token"),
-                      getattr(k, f"{pre}_quality_profile", None), getattr(k, f"{pre}_root_folder", None), k)
-            return arr, settings
+        url, token = getattr(k, f"{pre}_url", None), getattr(k, f"{pre}_token", None)
+        if url and token:
+            profil, rot = getattr(k, f"{pre}_quality_profile", None), getattr(k, f"{pre}_root_folder", None)
+            return Arr(_tjanst(typ), url, token, profil, rot, k), settings
     return None, settings
 
 
@@ -248,6 +247,16 @@ async def _tvdb_id(db: AsyncSession, user_id: int, tmdb_id: int) -> int | None:
     ext = await tmdb.get_external_ids(tmdb_id, "tv", api_key=nyckel)
     tv = (ext or {}).get("tvdb_id")
     return int(tv) if tv else None
+
+
+async def _tvdb_for_sonarr(db: AsyncSession, user_id: int, typ: str, tmdb_id: int) -> int | None:
+    """TheTVDB-id för en serie (det Sonarr lägger till med), None för film. 404 om serien saknas där."""
+    if typ != "serie":
+        return None
+    tvdb = await _tvdb_id(db, user_id, tmdb_id)
+    if not tvdb:
+        raise HTTPException(status_code=404, detail="Serien finns inte hos TheTVDB, så Sonarr kan inte lägga till den")
+    return tvdb
 
 
 async def _film(arr: Arr, klient: httpx.AsyncClient, tmdb_id: int) -> dict | None:
@@ -269,17 +278,25 @@ async def _ko(arr: Arr, klient: httpx.AsyncClient, falt: str, id_: int) -> list[
     return [p for p in poster if isinstance(p, dict)] if isinstance(poster, list) else []
 
 
+async def _hamta_post(arr: Arr, klient: httpx.AsyncClient, typ: str, tmdb_id: int, tvdb_id: int | None) -> dict | None:
+    """Radarrs eller Sonarrs post för titeln, eller None om den inte finns där."""
+    if typ == "film":
+        post = await _film(arr, klient, tmdb_id)
+    elif tvdb_id:
+        post = await _serie(arr, klient, tvdb_id)
+    else:
+        post = None
+    return post if post and post.get("id") else None
+
+
 async def _status(arr: Arr, klient: httpx.AsyncClient, typ: str, tmdb_id: int, tvdb_id: int | None) -> tuple[dict, dict | None]:
     """(status, Radarr/Sonarrs post) för titeln."""
+    post = await _hamta_post(arr, klient, typ, tmdb_id, tvdb_id)
     if typ == "film":
-        film = await _film(arr, klient, tmdb_id)
-        ko = await _ko(arr, klient, "movieId", film["id"]) if film and film.get("id") else []
-        return film_status(film, ko), film
-    if not tvdb_id:
-        return {"steg": "ingen"}, None
-    serie = await _serie(arr, klient, tvdb_id)
-    ko = await _ko(arr, klient, "seriesId", serie["id"]) if serie and serie.get("id") else []
-    return serie_status(serie, ko), serie
+        ko = await _ko(arr, klient, "movieId", post["id"]) if post else []
+        return film_status(post, ko), post
+    ko = await _ko(arr, klient, "seriesId", post["id"]) if post else []
+    return serie_status(post, ko), post
 
 
 def _rensa_cache() -> None:
@@ -295,7 +312,7 @@ def _kolla_typ(typ: str) -> None:
         raise HTTPException(status_code=400, detail="typ ska vara film eller serie")
 
 
-def _far_begara(user: User, arr: Arr, settings: Optional[UserSettings]) -> None:
+def _far_begara(user: User, arr: Arr, settings: UserSettings | None) -> None:
     # Upstream låter bara administratören välja profil och rotmapp på serverns
     # gemensamma Radarr/Sonarr. Egna inställningar får man alltid använda.
     if arr.kalla is not settings and not user.is_admin:
@@ -335,10 +352,8 @@ async def begaran_panel(
     _kolla_typ(typ)
     arr, settings = await _arr(db, current_user, typ)
     if not arr:
-        return {"konfigurerad": False, "tjanst": "Radarr" if typ == "film" else "Sonarr"}
-    tvdb = await _tvdb_id(db, current_user.id, tmdb_id) if typ == "serie" else None
-    if typ == "serie" and not tvdb:
-        raise HTTPException(status_code=404, detail="Serien finns inte hos TheTVDB, så Sonarr kan inte lägga till den")
+        return {"konfigurerad": False, "tjanst": _tjanst(typ)}
+    tvdb = await _tvdb_for_sonarr(db, current_user.id, typ, tmdb_id)
 
     try:
         async with _klient() as k:
@@ -349,7 +364,7 @@ async def begaran_panel(
             )
             sasonger: list[dict] = []
             if typ == "serie":
-                if post and post.get("id"):
+                if post:
                     sasonger = sasonger_fran_sonarr(post.get("seasons") or [])
                 else:
                     hittade = await arr.get(k, "series/lookup", term=f"tvdb:{tvdb}")
@@ -363,11 +378,11 @@ async def begaran_panel(
 
     p = profiler_ut(profiler or [])
     r = rotmappar_ut(rotmappar or [])
-    sparat = (((settings.preferences or {}) if settings else {}).get("mobil") or {}).get("begaran", {}).get(typ)
+    sparat = _las_mobil(settings).get("begaran", {}).get(typ)
     return {
         "konfigurerad": True,
         "tjanst": arr.namn,
-        "finns": bool(post and post.get("id")),
+        "finns": post is not None,
         "status": status,
         "profiler": p,
         "rotmappar": r,
@@ -385,18 +400,12 @@ class BegaranIn(BaseModel):
     valda: list[int] = Field(default_factory=list, max_length=200)
 
 
-def _spara_val(settings: UserSettings, body: BegaranIn) -> None:
-    prefs = dict(settings.preferences or {})
-    mobil = dict(prefs.get("mobil") or {})
-    begaran = dict(mobil.get("begaran") or {})
+def _spara_val(mobil: dict, body: BegaranIn) -> None:
+    """Mitt val blir förval nästa gång (B2)."""
     val = {"profil": body.profil, "rotmapp": body.rotmapp}
     if body.typ == "serie":
         val["sasonger"] = body.sasonger
-    begaran[body.typ] = val
-    mobil["begaran"] = begaran
-    prefs["mobil"] = mobil
-    settings.preferences = prefs
-    flag_modified(settings, "preferences")
+    mobil["begaran"] = {**(mobil.get("begaran") or {}), body.typ: val}
 
 
 @router.post("/begaran")
@@ -407,13 +416,10 @@ async def begar(
 ):
     arr, settings = await _arr(db, current_user, body.typ)
     if not arr:
-        raise HTTPException(status_code=400, detail=f"{'Radarr' if body.typ == 'film' else 'Sonarr'} är inte inställt")
+        raise HTTPException(status_code=400, detail=f"{_tjanst(body.typ)} är inte inställt")
     _far_begara(current_user, arr, settings)
-    tvdb = await _tvdb_id(db, current_user.id, body.tmdb_id) if body.typ == "serie" else None
-    if body.typ == "serie" and not tvdb:
-        raise HTTPException(status_code=404, detail="Serien finns inte hos TheTVDB, så Sonarr kan inte lägga till den")
+    tvdb = await _tvdb_for_sonarr(db, current_user.id, body.typ, body.tmdb_id)
 
-    ny = False
     try:
         async with _klient() as k:
             profiler, rotmappar = await asyncio.gather(arr.get(k, "qualityprofile"), arr.get(k, "rootfolder"))
@@ -439,16 +445,16 @@ async def begar(
         raise HTTPException(status_code=502, detail=f"{arr.namn} svarar inte")
 
     if settings is not None:
-        _spara_val(settings, body)
-        from routers.mobil_push import lagg_till_begart  # så att jag får en notis när det är nedladdat
-        prefs = dict(settings.preferences or {})
-        mobil = dict(prefs.get("mobil") or {})
-        lagg_till_begart(mobil, body.typ, body.tmdb_id, tvdb)
-        prefs["mobil"] = mobil
-        settings.preferences = prefs
-        flag_modified(settings, "preferences")
+        mobil = _skriv_mobil(settings)
+        _spara_val(mobil, body)
+        lagg_till_begart(mobil, body.typ, body.tmdb_id, tvdb)  # så att jag får en notis när det är nedladdat
         await db.commit()
     return {"ny": ny, "status": status}
+
+
+def _sasongsnummer(post: dict) -> list[int]:
+    """Säsongernas nummer i Sonarrs post, utan specialavsnitten (säsong 0)."""
+    return [s["seasonNumber"] for s in post.get("seasons") or [] if s.get("seasonNumber")]
 
 
 async def _begar_film(arr: Arr, k: httpx.AsyncClient, body: BegaranIn) -> bool:
@@ -464,14 +470,13 @@ async def _begar_film(arr: Arr, k: httpx.AsyncClient, body: BegaranIn) -> bool:
     if not hittade:
         raise HTTPException(status_code=404, detail="Radarr hittar inte filmen")
     post = hittade[0] if isinstance(hittade, list) else hittade
-    tags = (getattr(arr.kalla, "radarr_tags", None) or [])
     await arr.skicka(k, "POST", "movie", json={
         **post,
         "rootFolderPath": body.rotmapp,
         "qualityProfileId": body.profil,
         "monitored": True,
         "minimumAvailability": post.get("minimumAvailability") or "released",
-        "tags": tags,
+        "tags": getattr(arr.kalla, "radarr_tags", None) or [],
         "addOptions": {"searchForMovie": True},
     })
     return True
@@ -480,11 +485,10 @@ async def _begar_film(arr: Arr, k: httpx.AsyncClient, body: BegaranIn) -> bool:
 async def _begar_serie(arr: Arr, k: httpx.AsyncClient, body: BegaranIn, tvdb: int) -> bool:
     serie = await _serie(arr, k, tvdb)
     if serie and serie.get("id"):
-        alla = [s["seasonNumber"] for s in serie.get("seasons") or [] if s.get("seasonNumber")]
-        redan = {s["seasonNumber"] for s in serie.get("seasons") or [] if s.get("monitored") and s.get("seasonNumber")}
-        if not serie.get("monitored"):
-            redan = set()
-        bevaka = valda_sasonger(alla, body.sasonger, body.valda, redan)
+        redan: set[int] = set()
+        if serie.get("monitored"):
+            redan = {s["seasonNumber"] for s in serie.get("seasons") or [] if s.get("monitored") and s.get("seasonNumber")}
+        bevaka = valda_sasonger(_sasongsnummer(serie), body.sasonger, body.valda, redan)
         nya = sorted(bevaka - redan)
         uppdaterad = {
             **serie,
@@ -504,8 +508,7 @@ async def _begar_serie(arr: Arr, k: httpx.AsyncClient, body: BegaranIn, tvdb: in
     if not hittade:
         raise HTTPException(status_code=404, detail="Sonarr hittar inte serien")
     post = dict(hittade[0])
-    alla = [s["seasonNumber"] for s in post.get("seasons") or [] if s.get("seasonNumber")]
-    bevaka = valda_sasonger(alla, body.sasonger, body.valda)
+    bevaka = valda_sasonger(_sasongsnummer(post), body.sasonger, body.valda)
     if "languageProfileId" in post and not post["languageProfileId"]:
         # Sonarr v3: lookup ger 0, som inte går att lägga till med.
         try:
@@ -514,13 +517,13 @@ async def _begar_serie(arr: Arr, k: httpx.AsyncClient, body: BegaranIn, tvdb: in
                 post["languageProfileId"] = lp[0]["id"]
         except Exception:
             pass
-    kalla = arr.kalla
+    sasongsmappar = getattr(arr.kalla, "sonarr_season_folder", None)
     await arr.skicka(k, "POST", "series", json={
         **post,
         "rootFolderPath": body.rotmapp,
         "qualityProfileId": body.profil,
-        "seasonFolder": getattr(kalla, "sonarr_season_folder", True) if getattr(kalla, "sonarr_season_folder", None) is not None else True,
-        "tags": getattr(kalla, "sonarr_tags", None) or [],
+        "seasonFolder": True if sasongsmappar is None else sasongsmappar,
+        "tags": getattr(arr.kalla, "sonarr_tags", None) or [],
         "monitored": True,
         "monitorNewItems": bevaka_nya(body.sasonger),
         "seasons": [{**s, "monitored": s.get("seasonNumber") in bevaka} for s in post.get("seasons") or []],
@@ -544,17 +547,14 @@ async def angra_begaran(
     _far_begara(current_user, arr, settings)
     tvdb = await _tvdb_id(db, current_user.id, tmdb_id) if typ == "serie" else None
     async with _klient() as k:
+        post = await _hamta_post(arr, k, typ, tmdb_id, tvdb)
+        if post is None:
+            return {"borttagen": False}
         if typ == "film":
-            post = await _film(arr, k, tmdb_id)
-            if not post or not post.get("id"):
-                return {"borttagen": False}
             if post.get("hasFile") or await _ko(arr, k, "movieId", post["id"]):
                 raise HTTPException(status_code=409, detail="Filmen laddas redan ner och kan inte ångras")
             await arr.skicka(k, "DELETE", f"movie/{post['id']}", deleteFiles="false", addImportExclusion="false")
         else:
-            post = await _serie(arr, k, tvdb) if tvdb else None
-            if not post or not post.get("id"):
-                return {"borttagen": False}
             if int((post.get("statistics") or {}).get("episodeFileCount") or 0) or await _ko(arr, k, "seriesId", post["id"]):
                 raise HTTPException(status_code=409, detail="Serien har redan avsnitt och kan inte ångras")
             await arr.skicka(k, "DELETE", f"series/{post['id']}", deleteFiles="false", addImportListExclusion="false")

@@ -26,7 +26,11 @@ export function lasKort(k: HTMLElement): Kort | null {
   if (!fil) return null;
   const start = Number(k.dataset.filStart);
   const crop = (k.dataset.filCrop ?? "").split(",").map(Number);
-  return { fil, start: Number.isFinite(start) && start > 0 ? start : 2, crop: crop.length === 6 && crop.every((v) => v >= 0) ? crop : null };
+  return {
+    fil,
+    start: Number.isFinite(start) && start > 0 ? start : 2,
+    crop: crop.length === 6 && crop.every((v) => v >= 0) ? crop : null,
+  };
 }
 
 function standardLjud(): boolean {
@@ -46,9 +50,10 @@ export function sattLjud(pa: boolean): void {
   document.dispatchEvent(new CustomEvent("mobil:trailerljud", { detail: { pa: el ? !el.muted : pa } }));
 }
 
-/** Om det som spelar hörs. */
-export function hors(): boolean {
-  return Boolean(el && !el.muted && !el.paused);
+/** Visar på en ljudknapp (data-ljud) om ljudet är på. */
+export function sattLjudknapp(knapp: HTMLButtonElement, pa: boolean): void {
+  knapp.setAttribute("aria-pressed", String(pa));
+  knapp.setAttribute("aria-label", pa ? "Stäng av ljudet" : "Slå på ljudet");
 }
 
 export function spelare(): HTMLVideoElement {
@@ -171,6 +176,34 @@ export function stoppa(behallare?: Element): void {
   el.controls = false;
   el.parentElement?.classList.remove("beskuren");
   el.remove();
+}
+
+// ── YouTube ───────────────────────────────────────────────────────────────────
+// Finns trailern inte som fil spelar Utvalt och högen den från YouTube i stället.
+
+/** Ljudlös YouTube-spelare utan knappar som startar själv vid start (sekunder). */
+export function youtubeSpelare(nyckel: string, start: number): HTMLIFrameElement {
+  const q = new URLSearchParams({
+    // Ingen loop/playlist: då visar YouTubes mobilspelare knappar för föregående och nästa.
+    autoplay: "1", mute: "1", controls: "0", playsinline: "1",
+    rel: "0", iv_load_policy: "3", disablekb: "1", fs: "0", modestbranding: "1",
+    enablejsapi: "1", origin: location.origin, start: String(start),
+  });
+  const iframe = document.createElement("iframe");
+  iframe.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(nyckel)}?${q}`;
+  iframe.allow = "autoplay; encrypted-media; picture-in-picture";
+  iframe.title = "Trailer";
+  iframe.tabIndex = -1;
+  iframe.addEventListener("load", () => {
+    // Be spelaren berätta när den spelar (YouTubes postMessage-protokoll).
+    iframe.contentWindow?.postMessage(JSON.stringify({ event: "listening", id: 1, channel: "widget" }), "*");
+  });
+  return iframe;
+}
+
+/** Skickar ett kommando (playVideo, unMute, mute, seekTo …) till en YouTube-spelare. */
+export function skickaYoutube(iframe: HTMLIFrameElement | null | undefined, func: string, args: unknown[] = []): void {
+  iframe?.contentWindow?.postMessage(JSON.stringify({ event: "command", func, args }), "*");
 }
 
 // ── Helskärm ──────────────────────────────────────────────────────────────────

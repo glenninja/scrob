@@ -17,6 +17,7 @@ interface PersonTraff { id: number; namn: string; bild: string | null; kand_for:
 
 const NYCKEL = "mobil:sok:senaste";
 const MAX_SENASTE = 8;
+const MAX_FORSLAG = 8;
 
 const senaste = (): string[] => {
   try { return JSON.parse(localStorage.getItem(NYCKEL) || "[]"); } catch { return []; }
@@ -66,8 +67,8 @@ function rad(href: string, tum: HTMLElement, titel: string, under: (string | HTM
 }
 
 function titelRad(t: Traff): HTMLLIElement {
-  const under: (string | HTMLElement)[] = [t.typ === "film" ? "Film" : "Serie"];
-  if (t.ar) under[0] = `${under[0]} ${t.ar}`;
+  const typNamn = t.typ === "film" ? "Film" : "Serie";
+  const under: (string | HTMLElement)[] = [t.ar ? `${typNamn} ${t.ar}` : typNamn];
   const st = statusText(t.status);
   if (st) under.push(el("span", t.status === "jellyfin" ? "jf" : "", st.charAt(0).toLowerCase() + st.slice(1)));
   else if (t.sett) under.push("sedd");
@@ -77,20 +78,21 @@ function titelRad(t: Traff): HTMLLIElement {
   const a = li.querySelector<HTMLAnchorElement>("a")!;
   Object.assign(a.dataset, {
     snabb: "", typ: t.typ, tmdb: String(t.tmdb_id), namn: t.titel,
-    under: [t.typ === "film" ? "Film" : "Serie", t.ar].filter(Boolean).join(", "),
+    under: [typNamn, t.ar].filter(Boolean).join(", "),
   });
   return li;
 }
 
+function personRad(p: PersonTraff): HTMLLIElement {
+  const under = [YRKE[p.yrke ?? ""] ?? "Person"];
+  if (p.kand_for.length) under.push(`känd för ${p.kand_for.slice(0, 2).join(" och ")}`);
+  return rad(`/m/person/${p.id}`, tumme(bild(p.bild, "w185"), true), p.namn, under);
+}
+
 function visaTraffar(lista: HTMLElement, titlar: Traff[], personer: PersonTraff[], personerForst: boolean): void {
-  lista.replaceChildren();
-  const personRader = personer.map((p) => {
-    const under = [YRKE[p.yrke ?? ""] ?? "Person", ...(p.kand_for.length ? [`känd för ${p.kand_for.slice(0, 2).join(" och ")}`] : [])];
-    return rad(`/m/person/${p.id}`, tumme(bild(p.bild, "w185"), true), p.namn, under);
-  });
-  if (personerForst) lista.append(...personRader);
-  for (const t of titlar) lista.append(titelRad(t));
-  if (!personerForst) lista.append(...personRader);
+  const titelRader = titlar.map((t) => titelRad(t));
+  const personRader = personer.map((p) => personRad(p));
+  lista.replaceChildren(...(personerForst ? [...personRader, ...titelRader] : [...titelRader, ...personRader]));
 }
 
 function init(): void {
@@ -118,9 +120,9 @@ function init(): void {
       const d = (await res.json()) as { filmer?: Traff[]; serier?: Traff[] };
       const f = d.filmer ?? [], s = d.serier ?? [];
       const blandat: Traff[] = [];
-      for (let i = 0; blandat.length < 8 && (i < f.length || i < s.length); i++) {
+      for (let i = 0; blandat.length < MAX_FORSLAG && (i < f.length || i < s.length); i++) {
         if (f[i]) blandat.push(f[i]);
-        if (s[i] && blandat.length < 8) blandat.push(s[i]);
+        if (s[i] && blandat.length < MAX_FORSLAG) blandat.push(s[i]);
       }
       forslagLista.replaceChildren(...blandat.map((t, i) => {
         const li = titelRad(t);
@@ -183,7 +185,10 @@ function init(): void {
     }
   });
   // En träff man öppnar räknas som en sökning värd att spara.
-  traffar.addEventListener("click", () => falt.value.trim().length >= 2 && sparaSenaste(falt.value.trim()));
+  traffar.addEventListener("click", () => {
+    const q = falt.value.trim();
+    if (q.length >= 2) sparaSenaste(q);
+  });
   document.querySelector("[data-rensa]")?.addEventListener("click", () => {
     localStorage.removeItem(NYCKEL);
     visaSenaste();

@@ -14,16 +14,28 @@ const { rader } = Astro.props;
 const [forsta, ...ovriga] = rader;
 const LEVERANS = { jellyfin: "", laddas: "Laddas ner", saknas: "Saknas än" } as const;
 
+function leveransText(r: Fortsatt): string {
+  if (r.status === "laddas" && r.ladd_procent != null) return `Laddas ner ${r.ladd_procent} %`;
+  return r.status ? LEVERANS[r.status] : "";
+}
+
 function info(r: Fortsatt) {
-  const film = r.typ === "film";
-  const andel = film ? (r.procent ?? 0) : forlopp(r.avsnitt ?? null, r.antal_i_sasong ?? null);
+  const lank = titelLank(r.typ, r.tmdb_id);
+  const leverans = leveransText(r);
+  if (r.typ === "film") {
+    const procent = r.procent ?? 0;
+    const kvar = r.kvar_min ? `${langdText(r.kvar_min)} kvar` : "";
+    return { lank, leverans, rad: "Film", kvar, andel: procent, visaForlopp: procent > 0 };
+  }
+  const avsnitt = r.avsnitt ?? null;
+  const antal = r.antal_i_sasong ?? null;
   return {
-    lank: titelLank(r.typ, r.tmdb_id),
-    rad: film ? "Film" : avsnittText(r.sasong ?? null, r.avsnitt ?? null, r.avsnitt_titel),
-    kvar: film ? (r.kvar_min ? `${langdText(r.kvar_min)} kvar` : "") : kvarText(r.avsnitt ?? null, r.antal_i_sasong ?? null),
-    andel,
-    visaForlopp: film ? (r.procent ?? 0) > 0 : !!r.antal_i_sasong,
-    leverans: r.status === "laddas" && r.ladd_procent != null ? `Laddas ner ${r.ladd_procent} %` : r.status ? LEVERANS[r.status] : "",
+    lank,
+    leverans,
+    rad: avsnittText(r.sasong ?? null, avsnitt, r.avsnitt_titel),
+    kvar: kvarText(avsnitt, antal),
+    andel: forlopp(avsnitt, antal),
+    visaForlopp: !!r.antal_i_sasong,
   };
 }
 const f = forsta ? info(forsta) : null;

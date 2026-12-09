@@ -7,6 +7,7 @@
 import "./drapanel";
 import { sparaBetyg } from "./betyg";
 import { visaToast } from "./toast";
+
 const VANTA_MS = 450;
 const RORELSE_PX = 10;
 
@@ -116,7 +117,8 @@ function visaVal(meny: HTMLElement, typ: string, m: MenyLage | null): void {
   const nyBegaran = far && !a!.finns && !iBibliotek;
   const flerSasonger = far && typ === "serie" && !!a!.finns && saknade.length > 0 && steg !== "hamtas";
   begar.hidden = !(nyBegaran || flerSasonger);
-  const tom = flerSasonger ? (saknade.length === 1 ? `Begär säsong ${saknade[0]}` : "Begär fler säsonger") : "Begär";
+  let tom = "Begär";
+  if (flerSasonger) tom = saknade.length === 1 ? `Begär säsong ${saknade[0]}` : "Begär fler säsonger";
   begar.dataset.tom = tom;
   begar.dataset.steg = "ingen";
   q(begar, "[data-etikett]").textContent = tom;
@@ -243,10 +245,17 @@ async function anropa(metod: string, url: string): Promise<void> {
   }
 }
 
+/** Alla affischer på sidan för en titel. */
+function affischer(typ: string, tmdb: string): NodeListOf<HTMLElement> {
+  return document.querySelectorAll<HTMLElement>(`[data-snabb][data-typ="${typ}"][data-tmdb="${tmdb}"]`);
+}
+
 /** Efter Ångra/Ta bort: affischernas hörnikon och begärknappar stämmer inte längre. */
 function glomLage(typ: string, tmdb: string): void {
-  document.querySelectorAll<HTMLElement>(`[data-snabb][data-typ="${typ}"][data-tmdb="${tmdb}"] .lage-ikon`).forEach((i) => i.remove());
-  document.querySelectorAll<HTMLElement>(`[data-snabb][data-typ="${typ}"][data-tmdb="${tmdb}"]`).forEach((el) => (el.dataset.har = "0"));
+  for (const el of affischer(typ, tmdb)) {
+    el.querySelectorAll(".lage-ikon").forEach((i) => i.remove());
+    el.dataset.har = "0";
+  }
   document.dispatchEvent(new CustomEvent("mobil:begaran", { detail: { typ, tmdb, status: { steg: "ingen" } } }));
 }
 
@@ -303,9 +312,10 @@ document.addEventListener("click", async (e) => {
   }
 
   if (t.closest("[data-snabb-ta-bort]")) {
+    const vad = typ === "film" ? "Filmen och filen" : "Serien och alla filer";
     q(meny, "[data-bekrafta-fraga]").textContent = `Ta bort ${namn} från NAS:en?`;
     q(meny, "[data-bekrafta-text]").textContent =
-      `${typ === "film" ? "Filmen" : "Serien"} och ${typ === "film" ? "filen" : "alla filer"} raderas via ${tjanst}. Det går inte att ångra. Det du sett och dina betyg finns kvar.`;
+      `${vad} raderas via ${tjanst}. Det går inte att ångra. Det du sett och dina betyg finns kvar.`;
     q(meny, "[data-snabb-ta-bort-ja]").disabled = false;
     visaVy(meny, "bekrafta");
     q(meny, "[data-snabb-ta-bort-nej]").focus();
@@ -376,7 +386,11 @@ const iAffisch = (e: Event) => e.target instanceof Element && !!e.target.closest
 document.addEventListener("contextmenu", (e) => { if (iAffisch(e)) e.preventDefault(); });
 // Markering stoppas utanför fält (tema.css gör samma sak för Safari).
 document.addEventListener("selectstart", (e) => {
-  const mal = e.target instanceof Node ? (e.target instanceof Element ? e.target : e.target.parentElement) : null;
+  // Markeringen kan börja i en textnod; då gäller elementet runt den.
+  const t = e.target;
+  let mal: Element | null = null;
+  if (t instanceof Element) mal = t;
+  else if (t instanceof Node) mal = t.parentElement;
   if (!mal?.closest("input, textarea, [contenteditable='true']")) e.preventDefault();
 });
 document.addEventListener("scroll", avbryt, { passive: true, capture: true });
@@ -393,14 +407,13 @@ document.addEventListener("click", (e) => {
 // Håll affischerna i takt med det man ändrat (Att se och betyg), även via Ångra.
 document.addEventListener("mobil:att-se", (e) => {
   const { typ, tmdb, pa } = (e as CustomEvent).detail;
-  document.querySelectorAll<HTMLElement>(`[data-snabb][data-typ="${typ}"][data-tmdb="${tmdb}"]`)
-    .forEach((el) => (el.dataset.attSe = pa ? "1" : "0"));
+  affischer(typ, tmdb).forEach((el) => (el.dataset.attSe = pa ? "1" : "0"));
 });
 document.addEventListener("mobil:betyg", (e) => {
   const { mediaTyp, tmdb, sasong, betyg } = (e as CustomEvent).detail;
   if (sasong) return;
   const typ = mediaTyp === "movie" ? "film" : "serie";
-  document.querySelectorAll<HTMLElement>(`[data-snabb][data-typ="${typ}"][data-tmdb="${tmdb}"]`).forEach((el) => {
+  affischer(typ, tmdb).forEach((el) => {
     if (betyg == null) delete el.dataset.betyg; else el.dataset.betyg = String(betyg);
     const bricka = el.querySelector<HTMLElement>("[data-bricka]");
     if (bricka) {
