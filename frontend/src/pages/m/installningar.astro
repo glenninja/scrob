@@ -350,7 +350,15 @@ const namn = user?.display_name || user?.username || "";
       text.textContent = "Notiserna gick inte att hämta just nu.";
       return;
     }
-    const reg = await navigator.serviceWorker.ready;
+    // Den mobila layouten registrerar ingen service worker själv, så det görs här (ofarligt om den redan finns).
+    let reg: ServiceWorkerRegistration;
+    try {
+      reg = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+      await navigator.serviceWorker.ready;
+    } catch {
+      text.textContent = "Notiserna gick inte att starta i den här webbläsaren.";
+      return;
+    }
     const visaLage = async (): Promise<void> => {
       const sub = await reg.pushManager.getSubscription();
       vaxel.checked = !!sub && Notification.permission === "granted";
@@ -471,6 +479,10 @@ const namn = user?.display_name || user?.username || "";
     border-radius: var(--radie-m);
     background: var(--yta);
     overflow: hidden;
+  }
+  /* En rad vars enda innehåll är en dold knapp ska inte synas som en tom ruta. */
+  .grupp li:has(> [hidden]) {
+    display: none;
   }
   .grupp li + li {
     border-top: 1px solid var(--linje-2);
