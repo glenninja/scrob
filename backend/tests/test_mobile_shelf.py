@@ -116,3 +116,22 @@ class RatingsForWatchlistTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_mark_season_finale(monkeypatch):
+    from types import SimpleNamespace
+    from routers import mobile_home, mobile_shelf
+    monkeypatch.setattr(mobile_home, "season_fully_aired", lambda show, season: 12 if season == 2 else 0)
+    show = SimpleNamespace(tmdb_id=83867)
+    finale = {"type": "episode", "season": 2, "episodes": [10, 11, 12]}
+    mobile_shelf.mark_season_finale(finale, show, {(83867, 2): 8.0})
+    assert finale["season_finale"] is True and finale["season_rating"] == 8.0
+    middle = {"type": "episode", "season": 2, "episodes": [9]}
+    mobile_shelf.mark_season_finale(middle, show, {})
+    assert "season_finale" not in middle
+    running = {"type": "episode", "season": 3, "episodes": [1]}
+    mobile_shelf.mark_season_finale(running, show, {})
+    assert "season_finale" not in running
+    unrated = {"type": "episode", "season": 2, "episodes": [12]}
+    mobile_shelf.mark_season_finale(unrated, show, {})
+    assert unrated["season_rating"] is None

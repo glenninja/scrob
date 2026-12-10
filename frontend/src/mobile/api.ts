@@ -278,6 +278,10 @@ export interface HistoryRow {
   first_time: string;
   text?: string;
   my_rating?: number | null;
+  season?: number | null;
+  /** The row holds the last episode of a season that has fully aired: the season can be rated. */
+  season_finale?: boolean;
+  season_rating?: number | null;
 }
 
 export interface History {
@@ -288,7 +292,7 @@ export interface History {
   next: string | null;
   days: { date: string; rows: HistoryRow[] }[];
   calendar: Record<string, string | null>;
-  totals: { movies: number; episodes: number };
+  totals: { movies: number; episodes: number; minutes?: number; top?: string | null };
 }
 
 async function fetchJson<T>(token: string, path: string): Promise<T> {
