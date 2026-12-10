@@ -112,8 +112,12 @@ for (const d of h?.days ?? []) titlesPerDay[d.date] = new Set(d.rows.map((r) => 
       </nav>
       <p class="lede">{lede}</p>
 
+      <div class="weekdays" aria-hidden="true">
+        {t("home.history.weekdays").split(" ").map((d) => <span class="weekday">{d}</span>)}
+      </div>
+      <div class="calendar-box">
+      <div class="calendar-scroll" data-calendar-scroll>
       <div class="calendar" role="group" aria-label={t("home.history.calendarLabel", { heading })}>
-        {t("home.history.weekdays").split(" ").map((d) => <span class="weekday" aria-hidden="true">{d}</span>)}
         {calendarCells(h.from, h.until).map((day, i) => {
           if (!day) return <span class="cell blank" aria-hidden="true" />;
           const first = h!.days.find((d) => d.date === day)?.rows[0];
@@ -134,6 +138,8 @@ for (const d of h?.days ?? []) titlesPerDay[d.date] = new Set(d.rows.map((r) => 
             <span class:list={["cell", cls]} aria-hidden="true"><span class="nr">{nr}</span></span>
           );
         })}
+      </div>
+      </div>
       </div>
 
       {h.days.length === 0 ? (
@@ -217,9 +223,19 @@ for (const d of h?.days ?? []) titlesPerDay[d.date] = new Set(d.rows.map((r) => 
     }
   }
 
+  // Fade the top edge of the calendar while there are earlier weeks above.
+  function calendarFade(): void {
+    const box = document.querySelector<HTMLElement>("[data-calendar-scroll]");
+    if (!box) return;
+    const update = () => box.classList.toggle("more-above", box.scrollHeight - box.clientHeight + box.scrollTop > 2 && box.scrollHeight > box.clientHeight);
+    box.addEventListener("scroll", update, { passive: true });
+    update();
+  }
+
   document.addEventListener("astro:page-load", () => {
     swipePeriods();
     dayLinks();
+    calendarFade();
   });
 
   // Watched: All, Movies or Series, without reloading.
@@ -333,11 +349,40 @@ for (const d of h?.days ?? []) titlesPerDay[d.date] = new Set(d.rows.map((r) => 
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 6px;
   }
+  /* The calendar shows the last two weeks and a glimpse of the one before; scrolling
+     inside it brings up the earlier weeks of the five. column-reverse makes it start
+     at the bottom (today) without any script. */
+  .weekdays,
   .calendar {
     display: grid;
     grid-template-columns: repeat(7, minmax(0, 1fr));
     gap: 3px;
+  }
+  .weekdays {
+    margin-bottom: 3px;
+  }
+  .calendar-box {
+    container-type: inline-size;
     margin-bottom: 26px;
+  }
+  .calendar-scroll {
+    --row: calc((100cqw - 18px) / 7 * 1.5);
+    display: flex;
+    flex-direction: column-reverse;
+    max-height: calc(var(--row) * 2.3 + 6px);
+    overflow-y: auto;
+    scrollbar-width: none;
+    scroll-snap-type: y proximity;
+    border-radius: var(--radius-s);
+  }
+  .calendar-scroll::-webkit-scrollbar {
+    display: none;
+  }
+  .calendar-scroll.more-above {
+    mask-image: linear-gradient(to bottom, transparent 0, #000 calc(var(--row) * 0.35));
+  }
+  .calendar .cell {
+    scroll-snap-align: end;
   }
   .weekday {
     text-align: center;
