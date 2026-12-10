@@ -9,6 +9,7 @@ import QuickMenu from "./QuickMenu.astro";
 import RatingPanel from "./title/RatingPanel.astro";
 import RequestPanel from "./title/RequestPanel.astro";
 import { THEMES, isTheme } from "./api";
+import { langOf } from "./i18n";
 
 interface Props {
   title: string;
@@ -16,6 +17,8 @@ interface Props {
   tabBar?: boolean;
 }
 const { title, tabBar = true } = Astro.props;
+// The language (sv/en) is read by client scripts from <html lang> (t() in i18n.ts).
+const lang = langOf(Astro.cookies);
 // The theme (S2) is in a cookie so that the page is drawn right at once; Settings
 // also saves it in preferences and sets the cookie.
 const cookie = Astro.cookies.get("mobile_theme")?.value;
@@ -35,7 +38,7 @@ const splashScreens = [
 ] as const;
 ---
 <!doctype html>
-<html lang="sv" data-theme={theme} transition:animate="none">
+<html lang={lang} data-theme={theme} transition:animate="none">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />

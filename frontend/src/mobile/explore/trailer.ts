@@ -11,6 +11,8 @@
 // where the trailer starts after the studio logos, data-file-crop the picture area inside the
 // black borders. The player is cropped exactly to that area and fills the frame it is shown in.
 
+import { t } from "../i18n";
+
 const SOUND = "mobile:trailer-sound";
 
 let el: HTMLVideoElement | null = null;
@@ -54,7 +56,7 @@ export function setSound(on: boolean): void {
 /** Shows on a sound button (data-sound) whether the sound is on. */
 export function setSoundButton(button: HTMLButtonElement, on: boolean): void {
   button.setAttribute("aria-pressed", String(on));
-  button.setAttribute("aria-label", on ? "Stäng av ljudet" : "Slå på ljudet");
+  button.setAttribute("aria-label", on ? t("explore.sound.off") : t("explore.sound.on"));
 }
 
 export function player(): HTMLVideoElement {
@@ -266,7 +268,7 @@ function createDialog(): HTMLDialogElement {
   dialog = document.createElement("dialog");
   dialog.className = "trailer-fullscreen";
   dialog.setAttribute("aria-label", "Trailer");
-  dialog.innerHTML = `<div class="th-top"><p class="th-name"></p><button type="button" class="th-close" aria-label="Stäng trailern">
+  dialog.innerHTML = `<div class="th-top"><p class="th-name"></p><button type="button" class="th-close" aria-label="${t("explore.trailer.close")}">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div class="th-frame"></div>`;
   dialog.querySelector(".th-close")!.addEventListener("click", () => dialog!.close());
   document.body.append(dialog);

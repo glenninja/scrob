@@ -2,6 +2,7 @@
 // The Att se button (T5, U1). The client is in watchlist.ts and updates every
 // button for the same title on the page.
 import type { MediaKind } from "./api";
+import { langOf, tFor } from "./i18n";
 
 interface Props {
   type: MediaKind;
@@ -12,6 +13,7 @@ interface Props {
   class?: string;
 }
 const { type, tmdbId, name, on, variant = "outline", class: className } = Astro.props;
+const t = tFor(langOf(Astro.cookies));
 ---
 <button
   type="button"
@@ -24,11 +26,11 @@ const { type, tmdbId, name, on, variant = "outline", class: className } = Astro.
 >
   <span class="on" aria-hidden={on ? undefined : "true"}>
     <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-    I Att se
+    {t("common.watchlist.on")}
   </span>
   <span class="off" aria-hidden={on ? "true" : undefined}>
     <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>
-    Att se
+    {t("common.watchlist.off")}
   </span>
 </button>
 

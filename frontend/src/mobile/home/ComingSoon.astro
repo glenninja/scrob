@@ -3,19 +3,21 @@
 import type { UpcomingItem } from "../api";
 import { isMobile, image, quick, titleLink } from "../api";
 import { dayHeading } from "../format";
+import { langOf, tFor } from "../i18n";
 
 interface Props { cards: UpcomingItem[] }
 const { cards } = Astro.props;
+const lang = langOf(Astro.cookies);
+const t = tFor(lang);
 
 function text(k: UpcomingItem): string {
-  if (k.premiere) return `Premiär för säsong ${k.season}`;
-  const more = k.count > 1 ? ` och ${k.count - 1} till` : "";
-  return `Säsong ${k.season}, avsnitt ${k.episode}${more}`;
+  if (k.premiere) return t("home.comingSoon.premiere", { season: k.season });
+  return t("home.comingSoon.episodes", { season: k.season, episode: k.episode, count: k.count });
 }
 ---
 {cards.length > 0 && (
   <section class="upcoming" aria-labelledby="upcoming-heading">
-    <h2 id="upcoming-heading" class="serif">Kommer snart</h2>
+    <h2 id="upcoming-heading" class="serif">{t("home.comingSoon.heading")}</h2>
     <ul class="track">
       {cards.map((k) => {
         const src = image(k.poster, "w185");
@@ -26,7 +28,7 @@ function text(k: UpcomingItem): string {
             <a href={link ?? undefined} data-astro-reload={!isMobile(link) || undefined} {...quick("series", k.tmdb_id, k.title, subtitle)}>
               <span class="thumb">{src && <img src={src} alt="" loading="lazy" decoding="async" width="44" height="66" />}</span>
               <span class="meta">
-                <span class="when">{dayHeading(k.date)}</span>
+                <span class="when">{dayHeading(k.date, undefined, lang)}</span>
                 <span class="t">{k.title}</span>
                 <span class="s">{subtitle}</span>
               </span>

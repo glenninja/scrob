@@ -22,6 +22,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from core.mobile_i18n import pick, user_language
 from core.native_watchlist import get_watchlist
 from core.translations import get_media_translations, get_show_translations, get_user_metadata_language
 from db import get_db
@@ -55,7 +56,7 @@ def local(utc_naive: datetime) -> datetime:
 WEEKS = 5
 
 
-def _parse_date(text: str) -> date:
+def _parse_date(text: str, lang: str = "sv") -> date:
     """YYYY-MM-DD as a date; anything else gives 422."""
     m = re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})", text)
     if m:
@@ -63,22 +64,32 @@ def _parse_date(text: str) -> date:
             return date(*map(int, m.groups()))
         except ValueError:
             pass
-    raise HTTPException(status_code=422, detail="till ska vara YYYY-MM-DD")
+    raise HTTPException(status_code=422, detail=pick(lang, "till ska vara YYYY-MM-DD", "until must be YYYY-MM-DD"))
 
 
-def window(until: str | None, today: date) -> tuple[date, date]:
+def window(until: str | None, today: date, lang: str = "sv") -> tuple[date, date]:
     """The calendar's window: from the Monday four weeks before until's week, up to and including until.
 
     Without until it is today. A date after today becomes today; the future has no history.
     """
-    end = min(_parse_date(until), today) if until else today
+    end = min(_parse_date(until, lang), today) if until else today
     monday = end - timedelta(days=end.weekday())
     return monday - timedelta(weeks=WEEKS - 1), end
 
 
-def episode_text(season: int | None, numbers: list[int]) -> str:
-    """[5, 6, 7, 8] -> "Säsong 2, avsnitt 5–8"; [3] -> "Säsong 2, avsnitt 3"; [1, 3] -> "avsnitt 1 och 3"."""
+def episode_text(season: int | None, numbers: list[int], lang: str = "sv") -> str:
+    """[5, 6, 7, 8] -> "Säsong 2, avsnitt 5–8"; [3] -> "Säsong 2, avsnitt 3"; [1, 3] -> "avsnitt 1 och 3".
+    English: "Season 2, episodes 5–8", "Season 2, episode 3", "episodes 1 and 3"."""
     n = sorted(set(numbers))
+    if lang == "en":
+        base = f"Season {season}, " if season is not None else ""
+        if not n:
+            return base.rstrip(", ")
+        if len(n) == 1:
+            return f"{base}episode {n[0]}"
+        if n == list(range(n[0], n[-1] + 1)):
+            return f"{base}episodes {n[0]}–{n[-1]}"
+        return f"{base}episodes {', '.join(map(str, n[:-1]))} and {n[-1]}"
     base = f"Säsong {season}, " if season is not None else ""
     if not n:
         return base.rstrip(", ")
@@ -89,7 +100,7 @@ def episode_text(season: int | None, numbers: list[int]) -> str:
     return f"{base}avsnitt {', '.join(map(str, n[:-1]))} och {n[-1]}"
 
 
-def merge_rows(events: list[dict]) -> list[dict]:
+def merge_rows(events: list[dict], lang: str = "sv") -> list[dict]:
     """D1: events in time order (most recent first) -> rows where consecutive episodes
     of the same series and season become one row."""
     rows: list[dict] = []
@@ -109,7 +120,7 @@ def merge_rows(events: list[dict]) -> list[dict]:
         rows.append(row)
     for r in rows:
         if r["type"] == "episode":
-            r["text"] = episode_text(r["season"], r["episodes"])
+            r["text"] = episode_text(r["season"], r["episodes"], lang)
     return rows
 
 
@@ -339,7 +350,8 @@ async def history(
 ):
     uid = current_user.id
     today = datetime.now(TZ).date()
-    start, last = window(until, today)
+    ui = await user_language(db, uid)  # the app's language (lang below is TMDB's metadata language)
+    start, last = window(until, today, ui)
     lang = await get_user_metadata_language(db, uid)
 
     rows = (await db.execute(
@@ -389,10 +401,10 @@ async def history(
             }
         else:
             continue
-        h["time"] = lt.strftime("%H.%M")
+        h["time"] = lt.strftime("%H:%M" if ui == "en" else "%H.%M")
         per_day.setdefault(lt.date().isoformat(), []).append(h)
 
-    days = [{"date": d, "rows": merge_rows(h)} for d, h in sorted(per_day.items(), reverse=True)]
+    days = [{"date": d, "rows": merge_rows(h, ui)} for d, h in sorted(per_day.items(), reverse=True)]
     # D2: the poster of the most recently watched title per day
     calendar = {d["date"]: d["rows"][0]["poster"] for d in days if d["rows"]}
     # Paging: five weeks back, or forward but never past today.

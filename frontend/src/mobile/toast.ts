@@ -1,5 +1,6 @@
 // Scrob Mobile – message at the bottom with Undo (principle 6: everything can be undone).
 // One message at a time; a new one replaces the old.
+import { t as tr } from "./i18n";
 
 let el: HTMLDivElement | null = null;
 let timer: number | undefined;
@@ -20,7 +21,7 @@ export function showToast(text: string, undo?: () => void | Promise<void>, ms = 
   t.querySelector(".toast-text")!.textContent = text;
   const button = t.querySelector<HTMLButtonElement>(".toast-button")!;
   button.hidden = !undo;
-  button.textContent = "Ångra";
+  button.textContent = tr("common.undo");
   button.onclick = undo
     ? async () => {
         hideToast();

@@ -13,9 +13,12 @@ import RatingSources from "../RatingSources.astro";
 import { dateText } from "../format";
 import WatchlistButton from "../WatchlistButton.astro";
 import RequestButton from "../RequestButton.astro";
+import { langOf, tFor } from "../i18n";
 
 interface Props { cards: Card[]; sound?: boolean }
 const { cards, sound = false } = Astro.props;
+const lang = langOf(Astro.cookies);
+const t = tFor(lang);
 
 /**
  * Portrait image in high resolution: the textless poster if there is one, otherwise the regular poster
@@ -43,14 +46,15 @@ function premiere(k: Card): string | null {
   const d = k.date?.slice(0, 10);
   if (!d || d <= todayIso) return null;
   const days = Math.round((Date.parse(d) - Date.parse(todayIso)) / 86_400_000);
-  const until = days === 1 ? "i morgon" : days < 60 ? `om ${days} dagar` : null;
-  return [`Premiär ${dateText(d)}`, until].filter(Boolean).join(" · ");
+  const until = days === 1 ? t("explore.featured.tomorrow") : days < 60 ? t("explore.featured.inDays", { days }) : null;
+  return [t("explore.premiere", { date: dateText(d, lang) }), until].filter(Boolean).join(" · ");
 }
 // Why the card is featured is not shown on the card (it takes focus from the image) but on the title page.
 function linkWithReason(k: Card): string | undefined {
   const link = titleLink(k.type, k.tmdb_id);
   if (!link) return undefined;
-  return k.reason && !k.reason.startsWith("Premiär") ? `${link}?reason=${encodeURIComponent(k.reason)}` : link;
+  // The backend's reason is in the user's language ("Premiär …" / "Premiere …").
+  return k.reason && !/^Premi(är|ere)/.test(k.reason) ? `${link}?reason=${encodeURIComponent(k.reason)}` : link;
 }
 ---
 {cards.length > 0 && (
@@ -60,7 +64,7 @@ function linkWithReason(k: Card): string | undefined {
   <link rel="preconnect" href="https://www.youtube.com" />
   <link rel="preconnect" href="https://i.ytimg.com" />
   <link rel="preconnect" href="https://www.google.com" />
-  <section class="featured" aria-roledescription="karusell" aria-label="Utvalt" data-featured-section data-trailer-sound={sound ? "1" : "0"}>
+  <section class="featured" aria-roledescription={t("explore.featured.roleCarousel")} aria-label={t("explore.featured.label")} data-featured-section data-trailer-sound={sound ? "1" : "0"}>
     <div class="ambient" aria-hidden="true">
       {cards.map((k, i) => {
         const b = image(k.textless_poster ?? k.poster ?? k.backdrop, "w342");
@@ -81,8 +85,8 @@ function linkWithReason(k: Card): string | undefined {
         return (
           <li
             class:list={["card", { active: i === 0 }]}
-            aria-roledescription="bild"
-            aria-label={`${i + 1} av ${cards.length}: ${k.title}`}
+            aria-roledescription={t("explore.featured.roleSlide")}
+            aria-label={t("explore.featured.slideLabel", { index: i + 1, count: cards.length, title: k.title })}
             data-trailer={k.trailer ?? undefined}
             data-file={k.trailer && k.trailer_file ? `/api/proxy/mobile/trailer-files/${k.trailer}.mp4` : undefined}
             data-file-start={k.trailer_file ? k.trailer_start ?? undefined : undefined}
@@ -107,23 +111,23 @@ function linkWithReason(k: Card): string | undefined {
             <div class="video" data-video aria-hidden="true"></div>
             {k.trailer && (
               <div class="corner">
-                <button type="button" class="round" data-fullscreen aria-label={`Spela trailern för ${k.title} i helskärm`}>
+                <button type="button" class="round" data-fullscreen aria-label={t("explore.featured.fullscreen", { title: k.title })}>
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" /></svg>
                 </button>
-                <button type="button" class="round sound" data-sound aria-label="Slå på ljudet" aria-pressed="false" hidden>
+                <button type="button" class="round sound" data-sound aria-label={t("explore.sound.on")} aria-pressed="false" hidden>
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path class="speaker" d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" /><path class="off" d="m16 9.5 5 5m0-5-5 5" /><path class="on" d="M16 9a4.5 4.5 0 0 1 0 6m2.5-8.5a8 8 0 0 1 0 11" /></svg>
                 </button>
               </div>
             )}
             <div class="shade">
               <h2 class:list={["serif", { "has-logo": k.logo }]}>
-                <a href={link ?? undefined} {...quickData(k)} data-can-dismiss="0">
+                <a href={link ?? undefined} {...quickData(k, lang)} data-can-dismiss="0">
                   {k.logo && <img class="logo" src={logoUrl(k.logo)} alt={k.title} decoding="async" data-logo data-fallback={logoFallback(k.logo)} />}
                   <span class="title-text" hidden={!!k.logo}>{k.title}</span>
                 </a>
               </h2>
               <p class="meta">
-                <span>{k.type === "movie" ? "Film" : "Serie"}{k.year ? `, ${k.year}` : ""}</span>
+                <span>{k.type === "movie" ? t("explore.type.movie") : t("explore.type.series")}{k.year ? `, ${k.year}` : ""}</span>
               </p>
               {upcoming && <p class="premiere">{upcoming}</p>}
               <RatingSources ratings={k.ratings} size="medium" />
@@ -131,11 +135,11 @@ function linkWithReason(k: Card): string | undefined {
                 {k.status === "jellyfin" || k.watched ? (
                   <>
                     <WatchlistButton type={k.type} tmdbId={k.tmdb_id} name={k.title} on={k.in_watchlist} variant="filled" class="main" />
-                    <a class="more" href={link ?? undefined}>Om {k.type === "movie" ? "filmen" : "serien"}</a>
+                    <a class="more" href={link ?? undefined}>{k.type === "movie" ? t("explore.featured.aboutMovie") : t("explore.featured.aboutSeries")}</a>
                   </>
                 ) : (
                   <>
-                    <RequestButton type={k.type} tmdbId={k.tmdb_id} name={k.title} status={k.status} class="main" emptyLabel={upcoming ? "Begär i förväg" : "Begär"} waitingLabel="✓ Begärd" />
+                    <RequestButton type={k.type} tmdbId={k.tmdb_id} name={k.title} status={k.status} class="main" emptyLabel={upcoming ? t("explore.featured.requestEarly") : t("explore.featured.request")} waitingLabel={t("explore.featured.requested")} />
                     <WatchlistButton type={k.type} tmdbId={k.tmdb_id} name={k.title} on={k.in_watchlist} variant="glass" />
                   </>
                 )}
@@ -149,7 +153,7 @@ function linkWithReason(k: Card): string | undefined {
     <dialog class="theater" data-theater aria-label="Trailer">
       <div class="theater-top">
         <p class="theater-name" data-theater-name></p>
-        <form method="dialog"><button class="round" aria-label="Stäng trailern">
+        <form method="dialog"><button class="round" aria-label={t("explore.trailer.close")}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
         </button></form>
       </div>

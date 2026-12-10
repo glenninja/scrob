@@ -2,6 +2,7 @@
 // the recent searches in localStorage on the phone.
 import { image, titleLink } from "./api";
 import { statusText } from "./format";
+import { currentLang, t } from "./i18n";
 
 interface TitleHit {
   type: "movie" | "series";
@@ -47,19 +48,21 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: 
 }
 
 function thumb(src: string | null, round = false): HTMLElement {
-  const t = el("span", round ? "thumb round" : "thumb");
+  const box = el("span", round ? "thumb round" : "thumb");
   if (src) {
     const img = el("img");
     img.src = src;
     img.alt = "";
     img.loading = "lazy";
     img.decoding = "async";
-    t.append(img);
+    box.append(img);
   }
-  return t;
+  return box;
 }
 
-const DEPARTMENT: Record<string, string> = { Acting: "Skådespelare", Directing: "Regissör", Writing: "Manus", Production: "Producent" };
+const DEPARTMENTS = ["Acting", "Directing", "Writing", "Production"];
+const department = (d: string | null): string =>
+  d && DEPARTMENTS.includes(d) ? t(`shelf.search.department.${d.toLowerCase()}`) : t("shelf.search.person");
 
 function row(href: string, th: HTMLElement, title: string, subtitle: (string | HTMLElement)[]): HTMLLIElement {
   const li = el("li");
@@ -78,31 +81,31 @@ function row(href: string, th: HTMLElement, title: string, subtitle: (string | H
   return li;
 }
 
-function titleRow(t: TitleHit): HTMLLIElement {
-  const typeName = t.type === "movie" ? "Film" : "Serie";
-  const subtitle: (string | HTMLElement)[] = [t.year ? `${typeName} ${t.year}` : typeName];
-  const st = statusText(t.status);
-  if (st) subtitle.push(el("span", t.status === "jellyfin" ? "jf" : "", st.charAt(0).toLowerCase() + st.slice(1)));
-  else if (t.watched) subtitle.push("sedd");
-  if (t.in_watchlist) subtitle.push("i Att se");
-  const li = row(titleLink(t.type, t.tmdb_id) ?? "#", thumb(image(t.poster, "w185")), t.title, subtitle);
+function titleRow(hit: TitleHit): HTMLLIElement {
+  const typeName = t(hit.type === "movie" ? "shelf.search.movie" : "shelf.search.series");
+  const subtitle: (string | HTMLElement)[] = [hit.year ? `${typeName} ${hit.year}` : typeName];
+  const st = statusText(hit.status, currentLang());
+  if (st) subtitle.push(el("span", hit.status === "jellyfin" ? "jf" : "", st.charAt(0).toLowerCase() + st.slice(1)));
+  else if (hit.watched) subtitle.push(t("shelf.search.watched"));
+  if (hit.in_watchlist) subtitle.push(t("shelf.search.inWatchlist"));
+  const li = row(titleLink(hit.type, hit.tmdb_id) ?? "#", thumb(image(hit.poster, "w185")), hit.title, subtitle);
   // Long press opens the quick menu, as on the posters; the rating is fetched when it opens.
   const a = li.querySelector<HTMLAnchorElement>("a")!;
   Object.assign(a.dataset, {
-    quick: "", type: t.type, tmdb: String(t.tmdb_id), name: t.title,
-    subtitle: [typeName, t.year].filter(Boolean).join(", "),
+    quick: "", type: hit.type, tmdb: String(hit.tmdb_id), name: hit.title,
+    subtitle: [typeName, hit.year].filter(Boolean).join(", "),
   });
   return li;
 }
 
 function personRow(p: PersonHit): HTMLLIElement {
-  const subtitle = [DEPARTMENT[p.department ?? ""] ?? "Person"];
-  if (p.known_for.length) subtitle.push(`känd för ${p.known_for.slice(0, 2).join(" och ")}`);
+  const subtitle = [department(p.department)];
+  if (p.known_for.length) subtitle.push(t("shelf.search.knownFor", { titles: p.known_for.slice(0, 2).join(` ${t("shelf.search.and")} `) }));
   return row(`/m/person/${p.id}`, thumb(image(p.image, "w185"), true), p.name, subtitle);
 }
 
 function showResults(list: HTMLElement, titles: TitleHit[], people: PersonHit[], peopleFirst: boolean): void {
-  const titleRows = titles.map((t) => titleRow(t));
+  const titleRows = titles.map((hit) => titleRow(hit));
   const personRows = people.map((p) => personRow(p));
   list.replaceChildren(...(peopleFirst ? [...personRows, ...titleRows] : [...titleRows, ...personRows]));
 }
@@ -137,8 +140,8 @@ function init(): void {
         if (m[i]) mixed.push(m[i]);
         if (s[i] && mixed.length < MAX_SUGGESTIONS) mixed.push(s[i]);
       }
-      suggestionsList.replaceChildren(...mixed.map((t, i) => {
-        const li = titleRow(t);
+      suggestionsList.replaceChildren(...mixed.map((hit, i) => {
+        const li = titleRow(hit);
         li.querySelector("a")!.prepend(el("span", "nr", String(i + 1)));
         return li;
       }));
@@ -178,11 +181,11 @@ function init(): void {
       if (!res.ok) throw new Error(String(res.status));
       const d = (await res.json()) as { titles: TitleHit[]; people: PersonHit[]; people_first?: boolean };
       showResults(results, d.titles, d.people, !!d.people_first);
-      message.textContent = d.titles.length + d.people.length ? "" : `Inget hittades för "${q}". Prova originaltiteln.`;
+      message.textContent = d.titles.length + d.people.length ? "" : t("shelf.search.noHits", { q });
       if (save) saveRecent(q);
     } catch (e) {
       if ((e as Error).name === "AbortError") return;
-      message.textContent = "Sökningen gick inte att göra. Kontrollera anslutningen och försök igen.";
+      message.textContent = t("shelf.search.error");
     }
   }
 

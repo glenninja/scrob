@@ -4,36 +4,39 @@
 // otherwise empty it stands alone, with a line saying nothing new has arrived.
 import type { ReadyItem } from "../api";
 import { isMobile, image, titleLink } from "../api";
+import { langOf, tFor } from "../i18n";
 
 interface Props { items: ReadyItem[]; alone?: boolean }
 const { items, alone = false } = Astro.props;
+const lang = langOf(Astro.cookies);
+const t = tFor(lang);
 ---
 {(items.length > 0 || alone) && (
   <section class="ready" aria-labelledby="ready-heading">
-    {alone && <p class="calm">Inget nytt sen sist, och inget du är mitt i.</p>}
+    {alone && <p class="calm">{t("home.ready.calm")}</p>}
     <div class="heading-row">
-      <h2 id="ready-heading" class="serif">Redo att se</h2>
-      <a class="all" href="/m/shelf?show=watchlist">Hela Att se</a>
+      <h2 id="ready-heading" class="serif">{t("home.ready.heading")}</h2>
+      <a class="all" href="/m/shelf?show=watchlist">{t("home.ready.all")}</a>
     </div>
     {items.length === 0 ? (
-      <p class="empty">Inget i Att se finns i Jellyfin just nu.</p>
+      <p class="empty">{t("home.ready.empty")}</p>
     ) : (
       <ul class="rail">
         {items.map((p) => {
           const link = titleLink(p.type, p.tmdb_id, p.tvdb_id);
-          const name = [p.year ? `${p.title} (${p.year})` : p.title, p.is_new ? "nytt" : ""].filter(Boolean).join(", ");
+          const name = [p.year ? `${p.title} (${p.year})` : p.title, p.is_new ? t("home.ready.new") : ""].filter(Boolean).join(", ");
           const src = image(p.poster, "w342");
           return (
             <li>
               <a
                 href={link ?? undefined}
                 data-astro-reload={!isMobile(link) || undefined}
-                aria-label={p.is_new ? `${name}, nytt` : name}
+                aria-label={p.is_new ? `${name}, ${t("home.ready.new")}` : name}
                 data-quick
                 data-type={p.type}
                 data-tmdb={p.tmdb_id ?? undefined}
                 data-name={p.title}
-                data-subtitle={[p.type === "movie" ? "Film" : "Serie", p.year].filter(Boolean).join(", ")}
+                data-subtitle={[p.type === "movie" ? t("home.ready.movie") : t("home.ready.series"), p.year].filter(Boolean).join(", ")}
                 data-watchlist="1"
               >
                 {src ? <img src={src} alt="" loading="lazy" decoding="async" width="112" height="168" /> : <span class="no-image">{p.title}</span>}

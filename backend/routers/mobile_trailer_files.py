@@ -29,8 +29,12 @@ from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from core.mobile_i18n import resolve, user_language
 
 from core.config import settings
+from db import get_db
 from dependencies import get_current_user_or_api_key
 from models.users import User
 
@@ -59,7 +63,7 @@ _current: set[str] = set()        # what is shown right now (always kept during 
 _in_progress: set[str] = set()
 _failed: dict[str, float] = {}
 _errors: dict[str, str] = {}      # latest error per key (shown in Settings)
-_names: dict[str, str] = {}       # where the trailer is shown, for example "Utvalt · Dune"
+_names: dict[str, str | dict] = {}  # where the trailer is shown, "Utvalt · Dune" or {"sv": ..., "en": ...}
 _sem: asyncio.Semaphore | None = None
 _tasks: set[asyncio.Task] = set()
 _order: list[str] = []            # _current in display order
@@ -122,7 +126,7 @@ def _start(coro) -> None:
     t.add_done_callback(_tasks.discard)
 
 
-def prepare(keys: list[str | None], names: dict[str, str] | None = None) -> None:
+def prepare(keys: list[str | None], names: dict[str, str | dict] | None = None) -> None:
     """Fetches trailers in the background and cleans up afterwards. Does not wait."""
     valid = [k for k in dict.fromkeys(keys) if is_valid(k)]
     _current.clear()
@@ -139,7 +143,7 @@ def prepare(keys: list[str | None], names: dict[str, str] | None = None) -> None
     _start(_round(missing, unmeasured))
 
 
-def fetch_one(key: str | None, name: str | None = None) -> None:
+def fetch_one(key: str | None, name: str | dict | None = None) -> None:
     """Fetches a trailer right away, ahead of the queue (title page). Does not wait, and does not
     affect what Featured and For You show."""
     if not is_valid(key):
@@ -214,12 +218,12 @@ async def _fetch(key: str, first: bool = False) -> None:
                 "--max-filesize", "150M",
                 "-o", f"{tmp}.%(ext)s",
                 f"https://www.youtube.com/watch?v={key}",
-                # The error text is shown in Settings, so it stays Swedish.
-                timeout=TIMEOUT, too_long="tog för lång tid",
+                # The error text is shown in Settings; error_text() translates it to English.
+                timeout=TIMEOUT, too_long=TOO_LONG,
             )
             done = Path(f"{tmp}.mp4")
             if code != 0 or not done.is_file():
-                raise RuntimeError(err.strip()[-300:] or f"kod {code}")
+                raise RuntimeError(err.strip()[-300:] or f"{CODE} {code}")
             os.replace(done, file_path(key))
             _durations[key] = round(time.monotonic() - began, 1)
             _failed.pop(key, None)
@@ -346,7 +350,22 @@ def clean_up(now: float | None = None) -> list[str]:
     return removed
 
 
-def status() -> dict:
+TOO_LONG = "tog för lång tid"
+CODE = "kod"
+
+
+def error_text(error: str, lang: str = "sv") -> str:
+    """Our own error texts in my language (yt-dlp's own messages are shown as they are)."""
+    if lang != "en":
+        return error
+    if error == TOO_LONG:
+        return "took too long"
+    if re.fullmatch(rf"{CODE} -?\d+", error):
+        return "code" + error[len(CODE):]
+    return error
+
+
+def status(lang: str = "sv") -> dict:
     """The state of the trailers shown right now (Settings, For You · test)."""
     now = time.time()
     rows = []
@@ -360,13 +379,13 @@ def status() -> dict:
             st = "failed"
         else:
             st = "queued"
-        row = {"key": k, "name": _names.get(k, k), "state": st}
+        row = {"key": k, "name": resolve(_names.get(k, k), lang), "state": st}
         if st == "ready":
             row["mb"] = round(p.stat().st_size / 1024**2, 1)
             if k in _durations:
                 row["seconds"] = _durations[k]
         if st == "failed":
-            row["error"] = _errors.get(k, "")
+            row["error"] = error_text(_errors.get(k, ""), lang)
             row["retry_in_min"] = max(0, round((_failed[k] + RETRY_AFTER - now) / 60))
         rows.append(row)
     folder_mb = round(sum(p.stat().st_size for p in FOLDER.glob("*.mp4")) / 1024**2) if FOLDER.is_dir() else 0
@@ -374,8 +393,11 @@ def status() -> dict:
 
 
 @router.get("/trailer-status")
-async def trailer_status(current_user: User = Depends(get_current_user_or_api_key)):
-    return status()
+async def trailer_status(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user_or_api_key),
+):
+    return status(await user_language(db, current_user.id))
 
 
 @router.get("/trailer-state/{key}")

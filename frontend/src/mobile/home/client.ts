@@ -1,6 +1,7 @@
 // Scrob Mobile – Home in the browser: rating, skip, swipe to hide and Undo.
 // Runs on every astro:page-load (ClientRouter) but only does something on Home.
 import { showToast } from "../toast";
+import { t } from "../i18n";
 
 type Body = Record<string, unknown>;
 
@@ -36,7 +37,7 @@ function initJustWatched(section: HTMLElement): void {
     const active = remaining[0];
     cards.forEach((c) => (c.hidden = c !== active));
     if (counter) {
-      counter.textContent = active && total > 1 ? `${total - remaining.length + 1} av ${total}` : "";
+      counter.textContent = active && total > 1 ? t("home.justWatched.counter", { n: total - remaining.length + 1, total }) : "";
       counter.hidden = !counter.textContent;
     }
     if (!active) {
@@ -45,7 +46,7 @@ function initJustWatched(section: HTMLElement): void {
         allDone = document.createElement("p");
         allDone.dataset.allDone = "";
         allDone.className = "just-watched-done";
-        allDone.textContent = "Allt du sett den senaste veckan har betyg.";
+        allDone.textContent = t("home.justWatched.allDone");
         section.append(allDone);
       }
       allDone.hidden = false;
@@ -92,14 +93,14 @@ function initJustWatched(section: HTMLElement): void {
     } catch {
       busy = false;
       showCurrent(false);
-      showToast("Betyget sparades inte. Försök igen.");
+      showToast(t("home.justWatched.rateFailed"));
       return;
     }
     await wait(220);
     await leave(c);
     busy = false;
     const movie = target.media_type === "movie";
-    showToast(`${name} fick ${rating}`, async () => {
+    showToast(t("home.justWatched.rated", { name, rating }), async () => {
       try {
         await call("DELETE", `/ratings?${queryString({
           media_type: target.media_type,
@@ -110,7 +111,7 @@ function initJustWatched(section: HTMLElement): void {
         })}`);
         restore(c);
       } catch {
-        showToast("Det gick inte att ångra betyget.");
+        showToast(t("home.justWatched.undoRatingFailed"));
       }
     });
   }
@@ -123,17 +124,17 @@ function initJustWatched(section: HTMLElement): void {
       await call("POST", "/mobile/rating-queue/skip", { key });
     } catch {
       busy = false;
-      showToast("Det gick inte att hoppa över. Försök igen.");
+      showToast(t("home.justWatched.skipFailed"));
       return;
     }
     await leave(c);
     busy = false;
-    showToast(`Hoppade över ${name}`, async () => {
+    showToast(t("home.justWatched.skipped", { name }), async () => {
       try {
         await call("DELETE", `/mobile/rating-queue/skip?${queryString({ key })}`);
         restore(c);
       } catch {
-        showToast("Det gick inte att ångra.");
+        showToast(t("home.undoFailed"));
       }
     });
   }
@@ -160,7 +161,7 @@ async function hide(row: HTMLElement): Promise<void> {
     await call("POST", "/history/next-up/hide", { show_id: showId });
   } catch {
     front.style.transform = "";
-    showToast("Serien kunde inte döljas. Försök igen.");
+    showToast(t("home.continue.hideFailed"));
     return;
   }
   await wait(200);
@@ -170,7 +171,7 @@ async function hide(row: HTMLElement): Promise<void> {
   row.style.height = "0px";
   await wait(260);
   row.hidden = true;
-  showToast(`${name} dold`, async () => {
+  showToast(t("home.continue.hidden", { name }), async () => {
     try {
       await call("DELETE", `/history/next-up/hide?${queryString({ show_id: showId })}`);
       row.hidden = false;
@@ -178,7 +179,7 @@ async function hide(row: HTMLElement): Promise<void> {
       row.style.height = "";
       front.style.transform = "";
     } catch {
-      showToast("Det gick inte att ångra.");
+      showToast(t("home.undoFailed"));
     }
   });
 }

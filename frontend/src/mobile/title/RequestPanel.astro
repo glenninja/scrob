@@ -1,15 +1,17 @@
 ---
 // The request panel from below (B1, B2). One per page; requests.ts fetches profiles,
 // folders and seasons from Radarr/Sonarr and fills in the content.
+import { langOf, tFor } from "../i18n";
+const t = tFor(langOf(Astro.cookies));
 ---
 <dialog class="request-panel" data-request-panel data-draggable aria-labelledby="request-heading">
   <form method="dialog" class="content">
     <span class="grabber" aria-hidden="true"></span>
-    <h2 id="request-heading" class="serif" data-request-name>Begär</h2>
+    <h2 id="request-heading" class="serif" data-request-name>{t("title.request.heading")}</h2>
     <div data-request-body aria-live="polite"></div>
     <div class="bottom">
-      <button value="close" class="close">Avbryt</button>
-      <button type="button" class="submit" data-request-submit disabled>Begär</button>
+      <button value="close" class="close">{t("title.request.cancel")}</button>
+      <button type="button" class="submit" data-request-submit disabled>{t("title.request.submit")}</button>
     </div>
   </form>
 </dialog>

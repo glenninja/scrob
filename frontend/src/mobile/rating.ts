@@ -3,6 +3,7 @@
 import "./dragPanel";
 import { showToast } from "./toast";
 import { decimal } from "./format";
+import { currentLang, t } from "./i18n";
 
 interface Target { media_type: string; tmdb_id: number; season_number?: number }
 
@@ -48,7 +49,7 @@ function show(key: string, rating: number | null): void {
       k.querySelector(".star")?.remove();
     } else {
       k.dataset.current = String(rating);
-      if (label) label.textContent = `${k.dataset.setLabel ?? ""} ${decimal(rating)}`.trim();
+      if (label) label.textContent = `${k.dataset.setLabel ?? ""} ${decimal(rating, undefined, currentLang())}`.trim();
       if (!k.querySelector(".star")) {
         const s = document.createElement("span");
         s.className = "star";
@@ -80,29 +81,29 @@ function open(k: HTMLElement): void {
 
 /** Save a rating directly (the quick menu's numbers), with Undo. Returns false if it failed. */
 export async function saveRating(
-  t: { mediaType: string; tmdb: string; season?: string; name: string },
+  title: { mediaType: string; tmdb: string; season?: string; name: string },
   rating: number | null,
   previous: number | null,
 ): Promise<boolean> {
-  const target = targetOf(t.mediaType, t.tmdb, t.season);
+  const target = targetOf(title.mediaType, title.tmdb, title.season);
   try {
     await save(target, rating);
   } catch {
-    showToast("Betyget sparades inte. Försök igen.");
+    showToast(t("common.rating.saveFailed"));
     return false;
   }
-  done(`${t.mediaType}:${t.tmdb}:${t.season ?? ""}`, target, t.name, rating, previous);
+  done(`${title.mediaType}:${title.tmdb}:${title.season ?? ""}`, target, title.name, rating, previous);
   return true;
 }
 
 function done(key: string, target: Target, name: string, rating: number | null, previous: number | null): void {
   show(key, rating);
-  showToast(rating == null ? `Betyget för ${name} togs bort` : `${name} fick ${rating}`, async () => {
+  showToast(rating == null ? t("common.rating.removed", { name }) : t("common.rating.saved", { name, rating }), async () => {
     try {
       await save(target, previous);
       show(key, previous);
     } catch {
-      showToast("Det gick inte att ångra betyget.");
+      showToast(t("common.rating.undoFailed"));
     }
   });
 }
@@ -119,7 +120,7 @@ async function choose(panel: HTMLDialogElement, rating: number | null): Promise<
     await save(target, rating);
   } catch {
     panel.querySelectorAll<HTMLButtonElement>("button").forEach((b) => (b.disabled = false));
-    showToast("Betyget sparades inte. Försök igen.");
+    showToast(t("common.rating.saveFailed"));
     return;
   }
   panel.close();

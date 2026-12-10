@@ -2,6 +2,7 @@
 // Opens the rating panel (R4). Shows my rating if there is one.
 // media_type as the backend wants it: "movie" or "series" (season = series + season).
 import { decimal } from "../format";
+import { langOf, tFor } from "../i18n";
 
 interface Props {
   mediaType: "movie" | "series";
@@ -14,8 +15,10 @@ interface Props {
   class?: string;
 }
 const { mediaType, tmdbId, season = null, name, current, small = false, class: className } = Astro.props;
-const emptyLabel = small ? "Betyg" : "Sätt betyg";
-const setLabel = small ? "" : "Ditt betyg";
+const lang = langOf(Astro.cookies);
+const t = tFor(lang);
+const emptyLabel = small ? t("title.rating.emptySmall") : t("title.rating.emptyLarge");
+const setLabel = small ? "" : t("title.rating.yours");
 ---
 <button
   type="button"
@@ -30,7 +33,7 @@ const setLabel = small ? "" : "Ditt betyg";
   data-set-label={setLabel}
   aria-haspopup="dialog"
 >
-  <span data-label>{current != null ? `${setLabel} ${decimal(current)}`.trim() : emptyLabel}</span>
+  <span data-label>{current != null ? `${setLabel} ${decimal(current, undefined, lang)}`.trim() : emptyLabel}</span>
   {current != null && <span class="star" aria-hidden="true">★</span>}
 </button>
 

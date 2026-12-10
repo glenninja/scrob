@@ -1,5 +1,7 @@
 // Scrob Mobile – the Shelf in the browser: filter and sort (Y2).
 // The choices are saved, so the Shelf looks the same next time.
+import { currentLang, t } from "./i18n";
+
 type Filter = "all" | "movie" | "series" | "watchlist";
 type Sort = "watched" | "added" | "title" | "rating" | "year" | "watchlist-added" | "imdb" | "rt" | "audience";
 type WatchlistType = "all" | "movie" | "series";
@@ -43,43 +45,31 @@ function migrateOldState(): void {
 
 // The sort options follow the tab. Under the watchlist nothing is watched or rated yet, so there it
 // sorts by when it was added, ratings from the sources I chose to show (Settings), release year and name.
+// The second value is the key of the option's text (shelf.sort.*).
 const SORT_ALL: [Sort, string][] = [
-  ["watched", "Senast sedda"], ["added", "Senast tillagda"], ["title", "A–Ö"], ["rating", "Mitt betyg"], ["year", "Utgivningsår"],
+  ["watched", "watched"], ["added", "added"], ["title", "title"], ["rating", "rating"], ["year", "year"],
 ];
 const SORT_WATCHLIST: [Sort, string][] = [
-  ["watchlist-added", "Senast tillagda"], ["imdb", "IMDb"], ["audience", "Publik (popcorn)"], ["rt", "Kritiker (tomat)"],
-  ["year", "Utgivningsår"], ["title", "A–Ö"],
+  ["watchlist-added", "added"], ["imdb", "imdb"], ["audience", "audience"], ["rt", "rt"],
+  ["year", "year"], ["title", "title"],
 ];
 const isSource = (s: Sort): s is "imdb" | "rt" | "audience" => s === "imdb" || s === "rt" || s === "audience";
 const num = (v: string | undefined): number => (v === undefined || v === "" ? -1 : Number(v));
 
-const EMPTY: Record<Filter, string> = {
-  all: "Hyllan är tom. Det som finns i Jellyfin hamnar här.",
-  movie: "Inga filmer än.",
-  series: "Inga serier än.",
-  watchlist: "Att se är tom. Håll inne på en affisch för att lägga till.",
-};
-// Under the watchlist, when limited to movies or series.
-const EMPTY_WATCHLIST: Record<"movie" | "series", string> = {
-  movie: "Inga filmer i Att se.",
-  series: "Inga serier i Att se.",
-};
-const NAMES_WATCHLIST: Record<"movie" | "series", [string, string]> = {
-  movie: ["film i Att se", "filmer i Att se"], series: ["serie i Att se", "serier i Att se"],
-};
-const NAMES: Record<Filter, [string, string]> = {
-  all: ["titel", "titlar"], movie: ["film", "filmer"], series: ["serie", "serier"], watchlist: ["titel i Att se", "titlar i Att se"],
-};
+// The texts per tab are shelf.empty.<filter> and shelf.count.<filter>; under the watchlist,
+// when limited to movies or series, shelf.empty.watchlistMovie and so on.
+const FILTERS: readonly Filter[] = ["all", "movie", "series", "watchlist"];
+const SUBSET_KEY: Record<"movie" | "series", string> = { movie: "watchlistMovie", series: "watchlistSeries" };
 
 // The rating and watchlist state are read from the link, which the quick menu keeps current when they change.
 const linkData = (p: HTMLElement) => p.querySelector<HTMLElement>("[data-quick]")?.dataset;
 const myRating = (p: HTMLElement): number => Number(linkData(p)?.rating ?? -1);
 
 function compare(s: Sort) {
-  const sv = new Intl.Collator("sv");
+  const collator = new Intl.Collator(currentLang());
   return (a: HTMLElement, b: HTMLElement): number => {
     const A = a.dataset, B = b.dataset;
-    if (s === "title") return sv.compare(A.title ?? "", B.title ?? "");
+    if (s === "title") return collator.compare(A.title ?? "", B.title ?? "");
     // Highest first; anything without a value last, and equal values by when it was added to the watchlist.
     if ((isSource(s) || s === "year") && num(A[s]) !== num(B[s])) return num(B[s]) - num(A[s]);
     if (s === "watchlist-added" || isSource(s)) return (B.watchlistAdded ?? "").localeCompare(A.watchlistAdded ?? "");
@@ -113,7 +103,7 @@ function init(): void {
   try { state = { ...state, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch { /* first time */ }
   // The "Hela Att se" link on Home opens the Shelf with the watchlist selected.
   const requested = new URLSearchParams(location.search).get("show");
-  if (requested && requested in NAMES) state.filter = requested as Filter;
+  if (requested && (FILTERS as readonly string[]).includes(requested)) state.filter = requested as Filter;
 
   function show(): void {
     const { filter } = state;
@@ -125,7 +115,7 @@ function init(): void {
     const saved = watchlistTab ? state.watchlistSort : state.sort;
     const sort = options.some(([id]) => id === saved) ? saved : options[0][0];
     if (select.dataset.state !== selectState) {
-      select.replaceChildren(...options.map(([id, name]) => new Option(name, id)));
+      select.replaceChildren(...options.map(([id, key]) => new Option(t(`shelf.sort.${key}`), id)));
       select.dataset.state = selectState;
     }
     select.value = sort;
@@ -163,11 +153,11 @@ function init(): void {
       b.querySelector<HTMLElement>("[data-n]")!.textContent = String(inWatchlist[id]);
     }
     const subset = watchlistTab && watchlistType !== "all" ? watchlistType : null;
-    const [one, many] = subset ? NAMES_WATCHLIST[subset] : NAMES[filter];
-    count.textContent = `${n} ${n === 1 ? one : many}`;
+    const textKey = subset ? SUBSET_KEY[subset] : filter;
+    count.textContent = t(`shelf.count.${textKey}`, { n });
     empty.hidden = n > 0;
-    if (query || onlyUnrated) empty.textContent = "Inget matchar.";
-    else empty.textContent = subset ? EMPTY_WATCHLIST[subset] : EMPTY[filter];
+    if (query || onlyUnrated) empty.textContent = t("shelf.empty.noMatch");
+    else empty.textContent = t(`shelf.empty.${textKey}`);
     localStorage.setItem(KEY, JSON.stringify(state));
   }
 

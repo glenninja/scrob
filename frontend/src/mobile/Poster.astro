@@ -4,6 +4,7 @@
 import { image, quickData, titleLink, type Card } from "./api";
 import { statusText } from "./format";
 import StatusIcon from "./StatusIcon.astro";
+import { langOf, tFor } from "./i18n";
 
 interface Props {
   card: Card;
@@ -12,16 +13,18 @@ interface Props {
   fill?: boolean;
 }
 const { card, width = 112, fill = false } = Astro.props;
+const lang = langOf(Astro.cookies);
+const t = tFor(lang);
 const src = image(card.poster, width > 150 ? "w500" : "w342");
-const status = card.status === "downloading" && card.percent != null ? `Hämtas, ${card.percent} %` : statusText(card.status);
-const label = [card.title, card.year, status, card.in_watchlist ? "i Att se" : ""].filter(Boolean).join(", ");
+const status = card.status === "downloading" && card.percent != null ? t("common.poster.downloading", { percent: card.percent }) : statusText(card.status, lang);
+const label = [card.title, card.year, status, card.in_watchlist ? t("common.poster.inWatchlist") : ""].filter(Boolean).join(", ");
 ---
 <a
   class:list={["poster", { fill }]}
   href={titleLink(card.type, card.tmdb_id) ?? undefined}
   aria-label={label}
   style={fill ? undefined : `width:${width}px`}
-  {...quickData(card)}
+  {...quickData(card, lang)}
 >
   {src ? (
     <img src={src} alt="" loading="lazy" decoding="async" width={width} height={Math.round(width * 1.5)} />

@@ -5,6 +5,7 @@
 import { ratingSources } from "./format";
 import { readSources, type ExternalRatings } from "./api";
 import RatingSourceIcon from "./RatingSourceIcon.astro";
+import { langOf } from "./i18n";
 
 interface Props {
   ratings: ExternalRatings | null;
@@ -15,7 +16,7 @@ interface Props {
 }
 const { ratings, size = "small", max = 3 } = Astro.props;
 const selected = readSources(Astro.cookies.get("mobile_sources")?.value);
-const list = ratingSources(ratings).filter((k) => selected.includes(k.key)).slice(0, max);
+const list = ratingSources(ratings, langOf(Astro.cookies)).filter((k) => selected.includes(k.key)).slice(0, max);
 ---
 {list.length > 0 && (
   <p class:list={["row", size]}>

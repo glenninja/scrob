@@ -9,6 +9,10 @@ import RatingButton from "../../mobile/title/RatingButton.astro";
 import GridPoster from "../../mobile/GridPoster.astro";
 import { isMobile, image, fetchHistory, fetchWatched, quick, titleLink, type History, type HistoryRow, type ShelfItem, type MediaKind } from "../../mobile/api";
 import { dayHeading, dateText, calendarCells, periodHeading } from "../../mobile/format";
+import { langOf, tFor } from "../../mobile/i18n";
+
+const lang = langOf(Astro.cookies);
+const t = tFor(lang);
 
 const view = Astro.url.searchParams.get("view") === "watched" ? "watched" : "calendar";
 const until = Astro.url.searchParams.get("until") ?? undefined;
@@ -24,11 +28,6 @@ try {
 const today = h?.today ?? "";
 const now = !!h && h.until === h.today;
 
-/** "1 film", "3 filmer"; empty for zero. */
-function countText(n: number, one: string, many: string): string {
-  return n ? `${n} ${n === 1 ? one : many}` : "";
-}
-
 // Watched grouped per year (last watched); per month gets too sparse.
 const watchedByYear: [string, ShelfItem[]][] = [];
 for (const t of watched ?? []) {
@@ -39,20 +38,21 @@ for (const t of watched ?? []) {
 }
 const movieCount = (watched ?? []).filter((t) => t.type === "movie").length;
 const seriesCount = (watched ?? []).length - movieCount;
-const watchedCount = [countText(movieCount, "film", "filmer"), countText(seriesCount, "serie", "serier")].filter(Boolean).join(" och ");
-const watchedLede = watched?.length ? `${watchedCount} som du sett men inte har på NAS:en.` : "Allt du sett finns på NAS:en.";
+const watchedLede = watched?.length
+  ? t("home.history.watchedLede", { movies: movieCount, series: seriesCount })
+  : t("home.history.allOnNas");
 
 function rowType(r: HistoryRow): MediaKind {
   return r.type === "movie" ? "movie" : "series";
 }
 function rowText(r: HistoryRow): string | undefined {
   if (r.type !== "movie") return r.text;
-  return r.year ? `Film från ${r.year}` : "Film";
+  return r.year ? t("home.history.movieFrom", { year: r.year }) : t("home.history.movie");
 }
 // Long press on a row or a day in the calendar opens the quick menu for the title.
 function rowQuick(r: HistoryRow): Record<string, string> {
   const type = rowType(r);
-  const attr = quick(type, r.tmdb_id, r.title, rowText(r) ?? "Serie");
+  const attr = quick(type, r.tmdb_id, r.title, rowText(r) ?? t("home.history.seriesOne"));
   const link = titleLink(type, r.tmdb_id, r.tvdb_id);
   if (attr["data-quick"] !== undefined && link) attr["data-href"] = link;
   return attr;
@@ -61,17 +61,15 @@ function rowQuick(r: HistoryRow): Record<string, string> {
 let heading = "";
 let lede = "";
 if (h) {
-  heading = now ? "Senaste fem veckorna" : periodHeading(h.from, h.until);
-  const period = now ? "de senaste fem veckorna" : "de här veckorna";
-  const summary = [countText(h.totals.movies, "film", "filmer"), countText(h.totals.episodes, "avsnitt", "avsnitt")].filter(Boolean).join(" och ");
-  lede = h.totals.movies + h.totals.episodes === 0 ? `Inget sett ${period}.` : `${summary} ${period}.`;
+  heading = now ? t("home.history.lastFiveWeeks") : periodHeading(h.from, h.until, undefined, lang);
+  lede = t("home.history.lede", { movies: h.totals.movies, episodes: h.totals.episodes, now: now ? 1 : 0 });
 }
 ---
-<MobileLayout title="Historik">
-  <PageHeader title="Historik" />
-  <nav class="switcher" aria-label="Visa">
-    <a href="/m/history" aria-current={view === "calendar" ? "page" : undefined}>Kalender</a>
-    <a href="/m/history?view=watched" aria-current={view === "watched" ? "page" : undefined}>Sett</a>
+<MobileLayout title={t("home.history.title")}>
+  <PageHeader title={t("home.history.title")} />
+  <nav class="switcher" aria-label={t("home.history.viewLabel")}>
+    <a href="/m/history" aria-current={view === "calendar" ? "page" : undefined}>{t("home.history.calendar")}</a>
+    <a href="/m/history?view=watched" aria-current={view === "watched" ? "page" : undefined}>{t("home.history.watched")}</a>
   </nav>
   {view === "watched" ? (
     watched ? (
@@ -79,50 +77,50 @@ if (h) {
         <div class="watched-header">
           <p class="lede left-aligned">{watchedLede}</p>
           {movieCount > 0 && seriesCount > 0 && (
-            <div class="type-filter" role="group" aria-label="Visa">
-              <button type="button" data-watched-filter="all" aria-pressed="true">Allt</button>
-              <button type="button" data-watched-filter="movie" aria-pressed="false">Filmer</button>
-              <button type="button" data-watched-filter="series" aria-pressed="false">Serier</button>
+            <div class="type-filter" role="group" aria-label={t("home.history.filterLabel")}>
+              <button type="button" data-watched-filter="all" aria-pressed="true">{t("home.history.all")}</button>
+              <button type="button" data-watched-filter="movie" aria-pressed="false">{t("home.history.movies")}</button>
+              <button type="button" data-watched-filter="series" aria-pressed="false">{t("home.history.series")}</button>
             </div>
           )}
         </div>
         {watchedByYear.map(([year, titles]) => (
           <section class="watched-group" data-watched-group aria-labelledby={`wy-${year}`}>
-            <h3 id={`wy-${year}`}>{year || "Okänt datum"}</h3>
+            <h3 id={`wy-${year}`}>{year || t("home.history.unknownDate")}</h3>
             <ul class="grid">{titles.map((t) => <GridPoster item={t} />)}</ul>
           </section>
         ))}
       </>
     ) : (
-      <p class="empty" role="alert">Det gick inte att hämta det du sett. Försök igen om en stund.</p>
+      <p class="empty" role="alert">{t("home.history.watchedError")}</p>
     )
   ) : h ? (
     <>
-      <nav class="period" aria-label="Period">
-        <a href={`/m/history?until=${h.previous}`} aria-label="Fem veckor bakåt" class="arrow">
+      <nav class="period" aria-label={t("home.history.periodLabel")}>
+        <a href={`/m/history?until=${h.previous}`} aria-label={t("home.history.back")} class="arrow">
           <svg width="10" height="16" viewBox="0 0 12 20" aria-hidden="true"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </a>
         <h2 class="serif" aria-live="polite">{heading}</h2>
         {h.next ? (
-          <a href={h.next === h.today ? "/m/history" : `/m/history?until=${h.next}`} aria-label="Fem veckor framåt" class="arrow">
+          <a href={h.next === h.today ? "/m/history" : `/m/history?until=${h.next}`} aria-label={t("home.history.forward")} class="arrow">
             <svg width="10" height="16" viewBox="0 0 12 20" aria-hidden="true"><path d="M2 2l8 8-8 8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </a>
         ) : <span class="arrow" aria-hidden="true" />}
       </nav>
       <p class="lede">{lede}</p>
 
-      <div class="calendar" role="group" aria-label={`Kalender för ${heading}`}>
-        {["M", "T", "O", "T", "F", "L", "S"].map((d) => <span class="weekday" aria-hidden="true">{d}</span>)}
+      <div class="calendar" role="group" aria-label={t("home.history.calendarLabel", { heading })}>
+        {t("home.history.weekdays").split(" ").map((d) => <span class="weekday" aria-hidden="true">{d}</span>)}
         {calendarCells(h.from, h.until).map((day, i) => {
           if (!day) return <span class="cell blank" aria-hidden="true" />;
           const first = h!.days.find((d) => d.date === day)?.rows[0];
           // The month is written out on the first of the month and in the first cell.
-          const nr = day.endsWith("-01") || i === 0 ? dateText(day) : Number(day.slice(8));
+          const nr = day.endsWith("-01") || i === 0 ? dateText(day, lang) : Number(day.slice(8));
           const hasDay = day in h!.calendar;
           const src = hasDay ? image(h!.calendar[day], "w185") : null;
           const cls = { today: day === today };
           return hasDay ? (
-            <a class:list={["cell has-watched", cls]} href={`#day-${day}`} aria-label={`${dayHeading(day)}, sett något`} {...(first ? rowQuick(first) : {})}>
+            <a class:list={["cell has-watched", cls]} href={`#day-${day}`} aria-label={t("home.history.dayWatched", { day: dayHeading(day, undefined, lang) })} {...(first ? rowQuick(first) : {})}>
               {src && <img src={src} alt="" loading="lazy" decoding="async" />}
               <span class="nr">{nr}</span>
             </a>
@@ -134,13 +132,13 @@ if (h) {
 
       {h.days.length === 0 ? (
         <p class="empty">
-          Det du ser i Jellyfin och Infuse dyker upp här av sig själv.
-          {" "}<a href={`/m/history?until=${h.previous}`}>Visa veckorna före</a>
+          {t("home.history.empty")}
+          {" "}<a href={`/m/history?until=${h.previous}`}>{t("home.history.weeksBefore")}</a>
         </p>
       ) : (
         h.days.map((d) => (
           <section class="day" id={`day-${d.date}`} aria-labelledby={`h-${d.date}`}>
-            <h3 id={`h-${d.date}`}>{dayHeading(d.date)}</h3>
+            <h3 id={`h-${d.date}`}>{dayHeading(d.date, undefined, lang)}</h3>
             <ul>
               {d.rows.map((r) => {
                 const link = titleLink(rowType(r), r.tmdb_id, r.tvdb_id);
@@ -167,7 +165,7 @@ if (h) {
       )}
     </>
   ) : (
-    <p class="empty" role="alert">Historiken gick inte att hämta. Försök igen om en stund.</p>
+    <p class="empty" role="alert">{t("home.history.error")}</p>
   )}
 </MobileLayout>
 

@@ -3,17 +3,19 @@
 // YouTube. youtube-nocookie sets no cookies until you press play.
 // trailer.ts fills in the video when the panel opens and empties it when it closes,
 // so that the sound stops.
+import { langOf, tFor } from "../i18n";
+const t = tFor(langOf(Astro.cookies));
 ---
 <dialog class="trailer-player" data-trailer-player aria-labelledby="trailer-heading">
   <div class="content">
     <div class="heading-row">
-      <h2 id="trailer-heading" data-trailer-name>Trailer</h2>
-      <form method="dialog"><button class="close" aria-label="Stäng trailern">
+      <h2 id="trailer-heading" data-trailer-name>{t("title.trailer.name")}</h2>
+      <form method="dialog"><button class="close" aria-label={t("title.trailer.close")}>
         <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 2l10 10M12 2 2 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
       </button></form>
     </div>
     <div class="frame" data-trailer-frame></div>
-    <a class="external" data-trailer-external href="https://www.youtube.com" target="_blank" rel="noopener">Öppna i YouTube</a>
+    <a class="external" data-trailer-external href="https://www.youtube.com" target="_blank" rel="noopener">{t("title.trailer.openYouTube")}</a>
   </div>
 </dialog>
 

@@ -1,11 +1,13 @@
 ---
 // Page header for a tab: large serif heading and the account button at the top right,
 // which leads to Settings.
+import { langOf, tFor } from "./i18n";
 interface Props {
   title: string;
   eyebrow?: string;
 }
 const { title, eyebrow } = Astro.props;
+const t = tFor(langOf(Astro.cookies));
 const user = Astro.locals.user;
 const initial = (user?.display_name || user?.username || "?").trim().charAt(0).toUpperCase();
 ---
@@ -14,7 +16,7 @@ const initial = (user?.display_name || user?.username || "?").trim().charAt(0).t
     {eyebrow && <p class="eyebrow">{eyebrow}</p>}
     <h1 class="serif">{title}</h1>
   </div>
-  <a class="account" href="/m/settings" aria-label="Inställningar">{initial}</a>
+  <a class="account" href="/m/settings" aria-label={t("common.settings")}>{initial}</a>
 </header>
 
 <style>

@@ -8,6 +8,9 @@ import MobileLayout from "../../mobile/MobileLayout.astro";
 import PageHeader from "../../mobile/PageHeader.astro";
 import GridPoster from "../../mobile/GridPoster.astro";
 import { fetchShelf, readSources, type ShelfItem } from "../../mobile/api";
+import { langOf, tFor } from "../../mobile/i18n";
+
+const t = tFor(langOf(Astro.cookies));
 
 let titles: ShelfItem[] | null = null;
 try {
@@ -15,36 +18,36 @@ try {
 } catch (e) {
   console.error("[mobile] Could not fetch the Shelf:", e);
 }
-const FILTERS = [["all", "Allt"], ["movie", "Filmer"], ["series", "Serier"], ["watchlist", "Att se"]] as const;
+const FILTERS = (["all", "movie", "series", "watchlist"] as const).map((id) => [id, t(`shelf.filter.${id}`)] as const);
 // Under the watchlist I can limit to movies or series (only shown when the watchlist is selected).
-const WATCHLIST_TYPES = [["all", "Alla"], ["movie", "Filmer"], ["series", "Serier"]] as const;
+const WATCHLIST_TYPES = (["all", "movie", "series"] as const).map((id) => [id, t(`shelf.watchlistType.${id}`)] as const);
 // The sort options follow the tab (mobile/shelf.ts swaps the options): under the watchlist nothing is
 // watched or rated yet, so there it sorts by when it was added, the ratings I chose to show and year.
-const SORTS = [["watched", "Senast sedda"], ["added", "Senast tillagda"], ["title", "A–Ö"], ["rating", "Mitt betyg"], ["year", "Utgivningsår"]] as const;
+const SORTS = (["watched", "added", "title", "rating", "year"] as const).map((id) => [id, t(`shelf.sort.${id}`)] as const);
 const sources = readSources(Astro.cookies.get("mobile_sources")?.value);
 ---
-<MobileLayout title="Hyllan">
-  <PageHeader title="Hyllan" />
+<MobileLayout title={t("shelf.title")}>
+  <PageHeader title={t("shelf.title")} />
   {titles ? (
     <>
-      <div class="filter" role="tablist" aria-label="Visa">
+      <div class="filter" role="tablist" aria-label={t("shelf.filter.label")}>
         {FILTERS.map(([id, name], i) => (
           <button type="button" role="tab" aria-selected={i === 0 ? "true" : "false"} aria-controls="grid" data-filter={id}>{name}</button>
         ))}
       </div>
-      <div class="subnav" role="group" aria-label="Visa i Att se" data-subnav hidden>
+      <div class="subnav" role="group" aria-label={t("shelf.watchlistType.label")} data-subnav hidden>
         {WATCHLIST_TYPES.map(([id, name]) => (
           <button type="button" aria-pressed="false" data-watchlist-type={id}>{name}<span class="n" data-n></span></button>
         ))}
       </div>
       <div class="search-row">
-        <input type="search" class="search" placeholder="Sök i Hyllan" aria-label="Sök i Hyllan" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" data-search />
-        <button type="button" class="unrated" aria-pressed="false" data-unrated>Ej betygsatt</button>
+        <input type="search" class="search" placeholder={t("shelf.search.placeholder")} aria-label={t("shelf.search.placeholder")} enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" data-search />
+        <button type="button" class="unrated" aria-pressed="false" data-unrated>{t("shelf.unrated")}</button>
       </div>
       <div class="toolbar">
         <p class="count" data-count aria-live="polite"></p>
         <label class="sort">
-          <span class="visually-hidden">Sortera</span>
+          <span class="visually-hidden">{t("shelf.sort.label")}</span>
           <select data-sort data-sources={sources.join(",") || "-"}>
             {SORTS.map(([id, name]) => <option value={id}>{name}</option>)}
           </select>
@@ -57,7 +60,7 @@ const sources = readSources(Astro.cookies.get("mobile_sources")?.value);
       <p class="empty" data-empty hidden></p>
     </>
   ) : (
-    <p class="empty" role="alert">Hyllan gick inte att hämta. Dra ner för att försöka igen.</p>
+    <p class="empty" role="alert">{t("shelf.loadError")}</p>
   )}
 </MobileLayout>
 

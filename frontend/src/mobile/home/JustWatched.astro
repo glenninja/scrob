@@ -5,17 +5,20 @@
 import type { JustWatchedItem } from "../api";
 import { image } from "../api";
 import { justWatchedText } from "../format";
+import { langOf, tFor } from "../i18n";
 
 interface Props { queue: JustWatchedItem[] }
 const { queue } = Astro.props;
+const lang = langOf(Astro.cookies);
+const t = tFor(lang);
 ---
 {queue.length > 0 && (
   <section class="just-watched" data-just-watched aria-labelledby="just-watched-heading">
-    <h2 id="just-watched-heading" class="visually-hidden">Nyss sett</h2>
-    <span class="counter" data-counter aria-live="polite" hidden={queue.length < 2}>{queue.length > 1 ? `1 av ${queue.length}` : ""}</span>
+    <h2 id="just-watched-heading" class="visually-hidden">{t("home.justWatched.heading")}</h2>
+    <span class="counter" data-counter aria-live="polite" hidden={queue.length < 2}>{queue.length > 1 ? t("home.justWatched.counter", { n: 1, total: queue.length }) : ""}</span>
     {queue.map((p, i) => {
       const bg = image(p.backdrop, "w1280") ?? image(p.poster, "w780");
-      const name = p.type === "season" ? `${p.title}, säsong ${p.season}` : p.title;
+      const name = p.type === "season" ? t("home.justWatched.seasonName", { title: p.title, season: p.season }) : p.title;
       return (
         <article
           class="card"
@@ -24,23 +27,23 @@ const { queue } = Astro.props;
           data-name={name}
           data-rating-target={JSON.stringify(p.rating_target)}
           hidden={i > 0}
-          aria-label={`Betygsätt ${name}`}
+          aria-label={t("home.justWatched.rateLabel", { name })}
         >
           <div class="image">
             {bg && <img src={bg} alt="" loading={i === 0 ? "eager" : "lazy"} decoding="async" fetchpriority={i === 0 ? "high" : "auto"} />}
             <div class="text">
               <h3 class="serif">{p.title}</h3>
-              <p>{justWatchedText(p.type, p.season, p.year, p.watched_at)}</p>
+              <p>{justWatchedText(p.type, p.season, p.year, p.watched_at, undefined, lang)}</p>
             </div>
           </div>
           <div class="question">
-            <p class="serif" id={`question-${i}`}>Vad tyckte du?</p>
+            <p class="serif" id={`question-${i}`}>{t("home.justWatched.question")}</p>
             <div class="ratings" role="group" aria-labelledby={`question-${i}`}>
               {Array.from({ length: 10 }, (_, n) => (
-                <button type="button" data-rating={n + 1} aria-label={`${n + 1} av 10`}>{n + 1}</button>
+                <button type="button" data-rating={n + 1} aria-label={t("home.justWatched.ratingLabel", { n: n + 1 })}>{n + 1}</button>
               ))}
             </div>
-            <button type="button" class="skip" data-skip>Hoppa över</button>
+            <button type="button" class="skip" data-skip>{t("home.justWatched.skip")}</button>
           </div>
         </article>
       );

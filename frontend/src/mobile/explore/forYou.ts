@@ -13,6 +13,7 @@
 import { navigate } from "astro:transitions/client";
 import { undoRequest, requestFromStack } from "../requests";
 import { showToast } from "../toast";
+import { t } from "../i18n";
 import {
   owns, nativeFullscreen, fullscreen, load, readCard, setSound, setSoundButton, sendYoutube, play, player,
   stop as stopFile, youtubePlayer, type TrailerCard,
@@ -91,14 +92,14 @@ function init(section: HTMLElement): void {
       el.setAttribute("aria-hidden", String(i !== 0));
     });
     done.hidden = n > 0;
-    remainingText.textContent = n ? `${n} av ${Math.max(total, n)} kvar` : "";
+    remainingText.textContent = n ? t("explore.forYou.remaining", { count: n, total: Math.max(total, n) }) : "";
     const count = (h: Action) => log.filter((l) => l.action === h).length;
     doneText.textContent = log.length
-      ? `${count("right")} i Att se, ${count("up")} begärda och ${count("left")} bortvalda. Hämtar nya förslag …`
-      : "Hämtar nya förslag …";
+      ? t("explore.forYou.doneSummary", { watchlist: count("right"), requested: count("up"), skipped: count("left") })
+      : t("explore.forYou.fetching");
     undoButton.disabled = !log.length || busy;
     choiceButtons.forEach((b) => (b.disabled = !n || busy));
-    if (entryTitle) entryTitle.textContent = n === 1 ? "1 nytt förslag" : `${n} nya förslag`;
+    if (entryTitle) entryTitle.textContent = t("explore.forYou.newSuggestions", { count: n });
   }
 
   function place(el: HTMLElement, dx: number, dy: number): void {
@@ -257,7 +258,7 @@ function init(section: HTMLElement): void {
         if (fromAuto) el.dataset.stopped = "1"; // silent: Safari refused (low power mode)
         stopTrailer();
         preload();
-        if (!fromAuto) showToast("Trailern gick inte att starta.");
+        if (!fromAuto) showToast(t("explore.forYou.trailerFailed"));
       }, GIVE_UP_MS);
     }
   }
@@ -355,7 +356,7 @@ function init(section: HTMLElement): void {
       log.push({ el, action: h });
     } catch (e) {
       back(el);
-      showToast(`Det gick inte: ${(e as Error).message}`);
+      showToast(t("explore.forYou.failed", { error: (e as Error).message }));
     } finally {
       busy = false;
       render();
@@ -404,7 +405,7 @@ function init(section: HTMLElement): void {
       void el.offsetWidth;
       back(el);
     } catch (e) {
-      showToast(`Det gick inte att ångra: ${(e as Error).message}`);
+      showToast(t("explore.forYou.undoFailed", { error: (e as Error).message }));
     } finally {
       busy = false;
       render();

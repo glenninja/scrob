@@ -3,6 +3,7 @@
 // (B3) once the page is shown and rewrites the label: Begärd, Väntar på release,
 // Hämtas 42 % and so on.
 import type { MediaKind, Status } from "./api";
+import { langOf, tFor } from "./i18n";
 
 interface Props {
   type: MediaKind;
@@ -16,9 +17,10 @@ interface Props {
   waitingLabel?: string;
   class?: string;
 }
-const { type, tmdbId, name, status, variant = "filled", emptyLabel = "Begär", waitingLabel, class: className } = Astro.props;
+const t = tFor(langOf(Astro.cookies));
+const { type, tmdbId, name, status, variant = "filled", emptyLabel = t("common.request.request"), waitingLabel, class: className } = Astro.props;
 const stage = status === "requested" || status === "downloading" ? status : "none";
-const label = { requested: "Begärd", downloading: "Hämtas", none: emptyLabel }[stage];
+const label = { requested: t("common.request.requested"), downloading: t("common.request.downloading"), none: emptyLabel }[stage];
 ---
 <button
   type="button"

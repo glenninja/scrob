@@ -5,25 +5,28 @@
 import type { Card } from "../api";
 import { image, titleLink } from "../api";
 import RatingSources from "../RatingSources.astro";
+import { langOf, tFor } from "../i18n";
 
 interface Props { cards: Card[]; hasSeeds: boolean; total: number; controls?: string; sound?: boolean; autoplay?: boolean }
 const { cards, hasSeeds, total, controls = "both", sound = false, autoplay = false } = Astro.props;
 
+const t = tFor(langOf(Astro.cookies));
 const list = (parts: string[]) =>
-  parts.length <= 1 ? (parts[0] ?? "") : `${parts.slice(0, -1).join(", ")} och ${parts[parts.length - 1]}`;
-const similarTitle = (k: Card) => k.similar_to?.replace(/^Liknar /, "");
+  parts.length <= 1 ? (parts[0] ?? "") : `${parts.slice(0, -1).join(", ")} ${t("explore.forYou.and")} ${parts[parts.length - 1]}`;
+// The backend sends "Liknar X" / "Similar to X" in the user's language.
+const similarTitle = (k: Card) => k.similar_to?.replace(/^(Liknar|Similar to) /, "");
 const similar = [...new Set(cards.map(similarTitle).filter(Boolean) as string[])].slice(0, 3);
 const meta = (k: Card) =>
-  [k.type === "movie" ? "Film" : "Serie", k.year, k.extent].filter(Boolean).join(" · ");
+  [k.type === "movie" ? t("explore.type.movie") : t("explore.type.series"), k.year, k.extent].filter(Boolean).join(" · ");
 ---
 <section class="for-you" aria-labelledby="for-you-heading" data-for-you data-total={total} data-controls={controls}
   data-trailer-sound={sound ? "1" : "0"} data-autoplay={autoplay ? "1" : undefined}>
-  <h2 id="for-you-heading" class="serif">För dig</h2>
+  <h2 id="for-you-heading" class="serif">{t("explore.forYou.heading")}</h2>
   {cards.length === 0 ? (
     <p class="empty">
       {hasSeeds
-        ? "Inga nya förslag just nu. Allt som liknar det du gett höga betyg har du redan sett eller valt."
-        : "Ge några filmer eller säsonger 8 eller mer, så kommer förslag som liknar dem."}
+        ? t("explore.forYou.emptyNoNew")
+        : t("explore.forYou.emptyNoSeeds")}
     </p>
   ) : (
     <>
@@ -35,19 +38,19 @@ const meta = (k: Card) =>
           })}
         </span>
         <span class="entry-text">
-          <span class="entry-title serif" data-entry-title>{cards.length === 1 ? "1 nytt förslag" : `${cards.length} nya förslag`}</span>
-          <span class="entry-sub">{similar.length ? `Liknar ${list(similar)}.` : ""}</span>
-          <span class="entry-button">Börja svepa</span>
+          <span class="entry-title serif" data-entry-title>{t("explore.forYou.newSuggestions", { count: cards.length })}</span>
+          <span class="entry-sub">{similar.length ? t("explore.forYou.similarTo", { titles: list(similar) }) : ""}</span>
+          <span class="entry-button">{t("explore.forYou.start")}</span>
         </span>
       </button>
 
       <div class="stack" data-stack hidden>
         <div class="stack-top">
-          <button type="button" class="round" data-undo aria-label="Ångra senaste" disabled>
+          <button type="button" class="round" data-undo aria-label={t("explore.forYou.undo")} disabled>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5" /><path d="M4 9h10a6 6 0 0 1 0 12h-3" /></svg>
           </button>
           <p class="remaining" data-remaining aria-live="polite"></p>
-          <button type="button" class="close" data-close aria-label="Fäll ihop högen">
+          <button type="button" class="close" data-close aria-label={t("explore.forYou.collapse")}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
           </button>
         </div>
@@ -84,27 +87,27 @@ const meta = (k: Card) =>
                   <div class="video" data-video>
                     <div class="frame" data-frame></div>
                     <span class="faint-title serif" aria-hidden="true">{k.title}</span>
-                    <button type="button" class="sound" data-sound aria-label="Slå på ljudet" aria-pressed="false">
+                    <button type="button" class="sound" data-sound aria-label={t("explore.sound.on")} aria-pressed="false">
                       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" /><path class="off" d="m16 9.5 5 5m0-5-5 5" /><path class="on" d="M16 9a4.5 4.5 0 0 1 0 6m2.5-8.5a8 8 0 0 1 0 11" /></svg>
                     </button>
                   </div>
                 )}
-                <span class="stamp right" aria-hidden="true">ATT SE</span>
-                <span class="stamp left" aria-hidden="true">NEJ TACK</span>
-                <span class="stamp up" aria-hidden="true">BEGÄR</span>
+                <span class="stamp right" aria-hidden="true">{t("explore.forYou.stampWatchlist")}</span>
+                <span class="stamp left" aria-hidden="true">{t("explore.forYou.stampNo")}</span>
+                <span class="stamp up" aria-hidden="true">{t("explore.forYou.stampRequest")}</span>
               </article>
             );
           })}
           <div class="done" data-done hidden>
-            <p class="done-title serif">Klart för veckan</p>
-            <p class="done-text" data-done-text>Hämtar nya förslag …</p>
+            <p class="done-title serif">{t("explore.forYou.doneTitle")}</p>
+            <p class="done-text" data-done-text>{t("explore.forYou.fetching")}</p>
           </div>
         </div>
         {controls !== "swipe" && (
         <div class="buttons">
-          <button type="button" class="choice no" data-action="left">Nej tack</button>
-          <button type="button" class="choice request" data-action="up">Begär</button>
-          <button type="button" class="choice watchlist" data-action="right">Att se</button>
+          <button type="button" class="choice no" data-action="left">{t("explore.forYou.no")}</button>
+          <button type="button" class="choice request" data-action="up">{t("explore.forYou.request")}</button>
+          <button type="button" class="choice watchlist" data-action="right">{t("explore.forYou.watchlist")}</button>
         </div>
         )}
       </div>

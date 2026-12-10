@@ -28,6 +28,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from core.mobile_i18n import language_of, pick, user_language
 from core.mobile_sources import percent
 from db import get_db
 from dependencies import get_current_user_or_api_key
@@ -255,7 +256,11 @@ async def _tvdb_for_sonarr(db: AsyncSession, user_id: int, type_: str, tmdb_id: 
         return None
     tvdb = await _tvdb_id(db, user_id, tmdb_id)
     if not tvdb:
-        raise HTTPException(status_code=404, detail="Serien finns inte hos TheTVDB, så Sonarr kan inte lägga till den")
+        raise HTTPException(status_code=404, detail=pick(
+            await user_language(db, user_id),
+            "Serien finns inte hos TheTVDB, så Sonarr kan inte lägga till den",
+            "The series isn't on TheTVDB, so Sonarr can't add it",
+        ))
     return tvdb
 
 
@@ -307,16 +312,26 @@ def _clear_caches() -> None:
     mobile_sources._CACHE.clear()
 
 
-def _check_type(type_: str) -> None:
+def _lang(settings: UserSettings | None) -> str:
+    """The app's language from my settings row."""
+    return language_of(_read_mobile(settings))
+
+
+async def _check_type(db: AsyncSession, user_id: int, type_: str) -> None:
     if type_ not in ("movie", "series"):
-        raise HTTPException(status_code=400, detail="typ ska vara film eller serie")
+        raise HTTPException(status_code=400, detail=pick(
+            await user_language(db, user_id), "typ ska vara film eller serie", "type must be movie or series"))
 
 
 def _require_can_request(user: User, arr: Arr, settings: UserSettings | None) -> None:
     # Upstream only lets the administrator pick profile and root folder on the server's
     # shared Radarr/Sonarr. One's own settings can always be used.
     if arr.origin is not settings and not user.is_admin:
-        raise HTTPException(status_code=403, detail="Bara administratören kan begära via serverns Radarr och Sonarr")
+        raise HTTPException(status_code=403, detail=pick(
+            _lang(settings),
+            "Bara administratören kan begära via serverns Radarr och Sonarr",
+            "Only the admin can request via the server's Radarr and Sonarr",
+        ))
 
 
 # ── Endpoints ────────────────────────────────────────────────────────────────
@@ -328,7 +343,7 @@ async def request_status(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user_or_api_key),
 ):
-    _check_type(type)
+    await _check_type(db, current_user.id, type)
     arr, _ = await _arr(db, current_user, type)
     if not arr:
         return {"configured": False, "status": {"stage": "none"}}
@@ -349,10 +364,11 @@ async def request_panel(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user_or_api_key),
 ):
-    _check_type(type)
+    await _check_type(db, current_user.id, type)
     arr, settings = await _arr(db, current_user, type)
     if not arr:
         return {"configured": False, "service": _service_name(type)}
+    lang = _lang(settings)
     tvdb = await _tvdb_for_sonarr(db, current_user.id, type, tmdb_id)
 
     try:
@@ -372,9 +388,13 @@ async def request_panel(
                         seasons = [{**s, "monitored": False} for s in seasons_from_sonarr(found[0].get("seasons") or [])]
     except httpx.HTTPStatusError as e:
         code = e.response.status_code
-        raise HTTPException(status_code=502, detail=f"{arr.name} svarade {code}" + (" – fel API-nyckel?" if code == 401 else ""))
+        raise HTTPException(status_code=502, detail=pick(
+            lang,
+            f"{arr.name} svarade {code}" + (" – fel API-nyckel?" if code == 401 else ""),
+            f"{arr.name} responded {code}" + (" – wrong API key?" if code == 401 else ""),
+        ))
     except Exception:
-        raise HTTPException(status_code=502, detail=f"{arr.name} svarar inte")
+        raise HTTPException(status_code=502, detail=pick(lang, f"{arr.name} svarar inte", f"{arr.name} isn't responding"))
 
     p = profiles_out(profiles or [])
     r = root_folders_out(root_folders or [])
@@ -415,8 +435,10 @@ async def make_request(
     current_user: User = Depends(get_current_user_or_api_key),
 ):
     arr, settings = await _arr(db, current_user, body.type)
+    lang = _lang(settings)
     if not arr:
-        raise HTTPException(status_code=400, detail=f"{_service_name(body.type)} är inte inställt")
+        raise HTTPException(status_code=400, detail=pick(
+            lang, f"{_service_name(body.type)} är inte inställt", f"{_service_name(body.type)} isn't set up"))
     _require_can_request(current_user, arr, settings)
     tvdb = await _tvdb_for_sonarr(db, current_user.id, body.type, body.tmdb_id)
 
@@ -424,14 +446,15 @@ async def make_request(
         async with _client() as k:
             profiles, root_folders = await asyncio.gather(arr.get(k, "qualityprofile"), arr.get(k, "rootfolder"))
             if body.profile not in {p["id"] for p in profiles_out(profiles)}:
-                raise HTTPException(status_code=400, detail="Kvalitetsprofilen finns inte")
+                raise HTTPException(status_code=400, detail=pick(
+                    lang, "Kvalitetsprofilen finns inte", "The quality profile doesn't exist"))
             if body.root_folder not in {r["path"] for r in root_folders_out(root_folders)}:
-                raise HTTPException(status_code=400, detail="Mappen finns inte")
+                raise HTTPException(status_code=400, detail=pick(lang, "Mappen finns inte", "The folder doesn't exist"))
 
             if body.type == "movie":
-                created = await _request_movie(arr, k, body)
+                created = await _request_movie(arr, k, body, lang)
             else:
-                created = await _request_series(arr, k, body, tvdb)
+                created = await _request_series(arr, k, body, tvdb, lang)
             _clear_caches()
             status, _ = await _status(arr, k, body.type, body.tmdb_id, tvdb)
     except HTTPException:
@@ -439,10 +462,11 @@ async def make_request(
     except httpx.HTTPStatusError as e:
         text = e.response.text[:300]
         logger.warning("[mobile] %s refused the request: %s %s", arr.name, e.response.status_code, text)
-        raise HTTPException(status_code=502, detail=f"{arr.name} sa nej ({e.response.status_code})")
+        raise HTTPException(status_code=502, detail=pick(
+            lang, f"{arr.name} sa nej ({e.response.status_code})", f"{arr.name} said no ({e.response.status_code})"))
     except Exception as e:
         logger.warning("[mobile] request to %s failed: %s", arr.name, e)
-        raise HTTPException(status_code=502, detail=f"{arr.name} svarar inte")
+        raise HTTPException(status_code=502, detail=pick(lang, f"{arr.name} svarar inte", f"{arr.name} isn't responding"))
 
     if settings is not None:
         mobile = _write_mobile(settings)
@@ -457,7 +481,7 @@ def _season_numbers(item: dict) -> list[int]:
     return [s["seasonNumber"] for s in item.get("seasons") or [] if s.get("seasonNumber")]
 
 
-async def _request_movie(arr: Arr, k: httpx.AsyncClient, body: RequestIn) -> bool:
+async def _request_movie(arr: Arr, k: httpx.AsyncClient, body: RequestIn, lang: str = "sv") -> bool:
     movie = await _movie(arr, k, body.tmdb_id)
     if movie and movie.get("id"):
         # Already there: monitor and search again (for example if it was unmonitored).
@@ -468,7 +492,7 @@ async def _request_movie(arr: Arr, k: httpx.AsyncClient, body: RequestIn) -> boo
         return False
     found = await arr.get(k, "movie/lookup/tmdb", tmdbId=body.tmdb_id)
     if not found:
-        raise HTTPException(status_code=404, detail="Radarr hittar inte filmen")
+        raise HTTPException(status_code=404, detail=pick(lang, "Radarr hittar inte filmen", "Radarr can't find the movie"))
     item = found[0] if isinstance(found, list) else found
     await arr.send(k, "POST", "movie", json={
         **item,
@@ -482,7 +506,7 @@ async def _request_movie(arr: Arr, k: httpx.AsyncClient, body: RequestIn) -> boo
     return True
 
 
-async def _request_series(arr: Arr, k: httpx.AsyncClient, body: RequestIn, tvdb: int) -> bool:
+async def _request_series(arr: Arr, k: httpx.AsyncClient, body: RequestIn, tvdb: int, lang: str = "sv") -> bool:
     series = await _series(arr, k, tvdb)
     if series and series.get("id"):
         already: set[int] = set()
@@ -506,7 +530,7 @@ async def _request_series(arr: Arr, k: httpx.AsyncClient, body: RequestIn, tvdb:
 
     found = await arr.get(k, "series/lookup", term=f"tvdb:{tvdb}")
     if not found:
-        raise HTTPException(status_code=404, detail="Sonarr hittar inte serien")
+        raise HTTPException(status_code=404, detail=pick(lang, "Sonarr hittar inte serien", "Sonarr can't find the series"))
     item = dict(found[0])
     monitor = selected_seasons(_season_numbers(item), body.seasons, body.selected)
     if "languageProfileId" in item and not item["languageProfileId"]:
@@ -540,10 +564,11 @@ async def undo_request(
     current_user: User = Depends(get_current_user_or_api_key),
 ):
     """Removes the title from Radarr/Sonarr, but only if nothing has been downloaded."""
-    _check_type(type)
+    await _check_type(db, current_user.id, type)
     arr, settings = await _arr(db, current_user, type)
+    lang = _lang(settings)
     if not arr:
-        raise HTTPException(status_code=400, detail="Inte inställt")
+        raise HTTPException(status_code=400, detail=pick(lang, "Inte inställt", "Not set up"))
     _require_can_request(current_user, arr, settings)
     tvdb = await _tvdb_id(db, current_user.id, tmdb_id) if type == "series" else None
     async with _client() as k:
@@ -552,11 +577,13 @@ async def undo_request(
             return {"removed": False}
         if type == "movie":
             if item.get("hasFile") or await _queue(arr, k, "movieId", item["id"]):
-                raise HTTPException(status_code=409, detail="Filmen laddas redan ner och kan inte ångras")
+                raise HTTPException(status_code=409, detail=pick(
+                    lang, "Filmen laddas redan ner och kan inte ångras", "The movie is already downloading and can't be undone"))
             await arr.send(k, "DELETE", f"movie/{item['id']}", deleteFiles="false", addImportExclusion="false")
         else:
             if int((item.get("statistics") or {}).get("episodeFileCount") or 0) or await _queue(arr, k, "seriesId", item["id"]):
-                raise HTTPException(status_code=409, detail="Serien har redan avsnitt och kan inte ångras")
+                raise HTTPException(status_code=409, detail=pick(
+                    lang, "Serien har redan avsnitt och kan inte ångras", "The series already has episodes and can't be undone"))
             await arr.send(k, "DELETE", f"series/{item['id']}", deleteFiles="false", addImportListExclusion="false")
     _clear_caches()
     return {"removed": True}

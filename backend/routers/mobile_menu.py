@@ -18,6 +18,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from core.mobile_i18n import pick
 from core.native_watchlist import get_watchlist
 from db import get_db
 from dependencies import get_current_user_or_api_key
@@ -29,7 +30,7 @@ from models.show import Show
 from models.users import User
 from routers.mobile_home import season_complete, season_fully_aired
 from routers.mobile_requests import (
-    _arr, _check_type, _clear_caches, _client, _fetch_item, _require_can_request, _service_name, _status, _tvdb_id,
+    _arr, _check_type, _clear_caches, _client, _fetch_item, _lang, _require_can_request, _service_name, _status, _tvdb_id,
     seasons_from_sonarr,
 )
 
@@ -127,7 +128,7 @@ async def menu(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user_or_api_key),
 ):
-    _check_type(type)
+    await _check_type(db, current_user.id, type)
     from routers.media import enrich_with_state
     from routers.mobile_explore import status_for
     tmp = [{"type": type, "tmdb_id": tmdb_id}]
@@ -145,14 +146,17 @@ async def menu(
 
 
 async def _arr_to_change(db: AsyncSession, user: User, type_: str, tmdb_id: int):
-    """(Radarr/Sonarr, TheTVDB id) for a change. Requires the service to be set up and that I may change it."""
-    _check_type(type_)
+    """(Radarr/Sonarr, TheTVDB id, the app's language) for a change. Requires the service to be set up
+    and that I may change it."""
+    await _check_type(db, user.id, type_)
     arr, settings = await _arr(db, user, type_)
+    lang = _lang(settings)
     if not arr:
-        raise HTTPException(status_code=400, detail=f"{_service_name(type_)} är inte inställt")
+        raise HTTPException(status_code=400, detail=pick(
+            lang, f"{_service_name(type_)} är inte inställt", f"{_service_name(type_)} isn't set up"))
     _require_can_request(user, arr, settings)
     tvdb = await _tvdb_id(db, user.id, tmdb_id) if type_ == "series" else None
-    return arr, tvdb
+    return arr, tvdb, lang
 
 
 @router.post("/menu/{type}/{tmdb_id}/search")
@@ -162,11 +166,11 @@ async def search_now(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user_or_api_key),
 ):
-    arr, tvdb = await _arr_to_change(db, current_user, type, tmdb_id)
+    arr, tvdb, lang = await _arr_to_change(db, current_user, type, tmdb_id)
     async with _client() as k:
         item = await _fetch_item(arr, k, type, tmdb_id, tvdb)
         if item is None:
-            raise HTTPException(status_code=404, detail=f"Titeln finns inte i {arr.name}")
+            raise HTTPException(status_code=404, detail=pick(lang, f"Titeln finns inte i {arr.name}", f"The title isn't in {arr.name}"))
         if type == "movie":
             command = {"name": "MoviesSearch", "movieIds": [item["id"]]}
         else:
@@ -183,16 +187,16 @@ async def remove_from_nas(
     current_user: User = Depends(get_current_user_or_api_key),
 ):
     """Removes the title from Radarr/Sonarr and deletes its files."""
-    arr, tvdb = await _arr_to_change(db, current_user, type, tmdb_id)
+    arr, tvdb, lang = await _arr_to_change(db, current_user, type, tmdb_id)
     async with _client() as k:
         item = await _fetch_item(arr, k, type, tmdb_id, tvdb)
         if type == "movie":
             if item is None:
-                raise HTTPException(status_code=404, detail="Filmen finns inte i Radarr")
+                raise HTTPException(status_code=404, detail=pick(lang, "Filmen finns inte i Radarr", "The movie isn't in Radarr"))
             await arr.send(k, "DELETE", f"movie/{item['id']}", deleteFiles="true", addImportExclusion="false")
         else:
             if item is None:
-                raise HTTPException(status_code=404, detail="Serien finns inte i Sonarr")
+                raise HTTPException(status_code=404, detail=pick(lang, "Serien finns inte i Sonarr", "The series isn't in Sonarr"))
             await arr.send(k, "DELETE", f"series/{item['id']}", deleteFiles="true", addImportListExclusion="false")
     _clear_caches()
     logger.info("[mobile] %s removed %s %s with files", current_user.id, type, tmdb_id)

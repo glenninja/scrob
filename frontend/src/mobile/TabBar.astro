@@ -2,6 +2,9 @@
 // Floating tab bar at the bottom. Persists between page swaps (transition:persist
 // in MobileLayout), so the highlight is updated by the script below after each swap.
 import { TABS, activeTab } from "./tabs";
+import { langOf, tFor } from "./i18n";
+
+const t = tFor(langOf(Astro.cookies));
 
 const active = activeTab(Astro.url.pathname);
 // Symbols in the spirit of SF Symbols: 24 grid, 1.8 stroke, rounded corners.
@@ -12,15 +15,15 @@ const ICON: Record<string, string> = {
   history: '<rect x="4" y="5.5" width="16" height="14.5" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>',
 };
 ---
-<nav class="tab-bar" aria-label="Huvudmeny" data-tab-bar>
-  {TABS.map((t) => (
+<nav class="tab-bar" aria-label={t("common.tabBar.label")} data-tab-bar>
+  {TABS.map((tab) => (
     <a
-      href={t.href}
-      data-tab={t.id}
-      aria-current={t.id === active ? "page" : undefined}
+      href={tab.href}
+      data-tab={tab.id}
+      aria-current={tab.id === active ? "page" : undefined}
     >
-      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" set:html={ICON[t.id]} />
-      <span>{t.name}</span>
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" set:html={ICON[tab.id]} />
+      <span>{t(`common.tab.${tab.id}`)}</span>
     </a>
   ))}
 </nav>
