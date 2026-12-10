@@ -3,39 +3,44 @@
 // (Featured, For You and title pages), how large it is and how long the download took.
 // Reached from Settings. The state comes from GET /mobile/trailer-status.
 import MobileLayout from "../../mobile/MobileLayout.astro";
+import { langOf, tFor } from "../../mobile/i18n";
+
+const t = tFor(langOf(Astro.cookies));
 ---
 <MobileLayout title="Trailers" tabBar={false}>
   <header class="top">
-    <a class="back" href="/m/settings" aria-label="Tillbaka till Inställningar">
+    <a class="back" href="/m/settings" aria-label={t("explore.trailers.back")}>
       <svg width="12" height="20" viewBox="0 0 12 20" aria-hidden="true"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
     </a>
     <h1 class="serif">Trailers</h1>
   </header>
 
   <div class="group trailer-status" data-trailer-status>
-    <p class="ts-summary" data-ts-summary>Hämtar läget …</p>
+    <p class="ts-summary" data-ts-summary>{t("explore.trailers.loading")}</p>
     <ul class="ts-list" data-ts-list></ul>
   </div>
-  <p class="footnote">Trailers i Utvalt och För dig hämtas i bakgrunden (högst 720p), och en trailer på en titelsida när sidan öppnas. Det som inte visas längre tas bort efter ett dygn. Misslyckade hämtningar provas igen efter en halvtimme.</p>
+  <p class="footnote">{t("explore.trailers.footnote")}</p>
 </MobileLayout>
 
 <script>
+  import { t } from "../../mobile/i18n";
+
   type TrailerRow = { key: string; name: string; state: "ready" | "downloading" | "queued" | "failed"; mb?: number; seconds?: number; error?: string; retry_in_min?: number };
   type Status = { tool_available: boolean; folder_mb: number; cap_mb: number; trailers: TrailerRow[] };
 
   function summary(d: Status): string {
-    if (!d.tool_available) return "Nedladdning saknas i den här installationen (yt-dlp).";
-    if (!d.trailers.length) return "Öppna Hem så börjar nedladdningen.";
-    const ready = d.trailers.filter((t) => t.state === "ready").length;
-    return `${ready} av ${d.trailers.length} nedladdade · ${d.folder_mb} MB av ${d.cap_mb} MB`;
+    if (!d.tool_available) return t("explore.trailers.noTool");
+    if (!d.trailers.length) return t("explore.trailers.none");
+    const ready = d.trailers.filter((r) => r.state === "ready").length;
+    return t("explore.trailers.summary", { ready, total: d.trailers.length, folder: d.folder_mb, cap: d.cap_mb });
   }
 
-  function stateText(t: TrailerRow): string {
-    switch (t.state) {
-      case "ready": return `${t.mb} MB${t.seconds ? ` · ${Math.round(t.seconds)} s` : ""}`;
-      case "failed": return `Fel · igen om ${t.retry_in_min} min`;
-      case "downloading": return "Laddas ner";
-      case "queued": return "I kö";
+  function stateText(r: TrailerRow): string {
+    switch (r.state) {
+      case "ready": return `${r.mb} MB${r.seconds ? ` · ${Math.round(r.seconds)} s` : ""}`;
+      case "failed": return t("explore.trailers.failed", { minutes: r.retry_in_min });
+      case "downloading": return t("explore.trailers.downloading");
+      case "queued": return t("explore.trailers.queued");
     }
   }
 
@@ -46,11 +51,11 @@ import MobileLayout from "../../mobile/MobileLayout.astro";
     return s;
   }
 
-  function row(t: TrailerRow): HTMLLIElement {
+  function row(r: TrailerRow): HTMLLIElement {
     const li = document.createElement("li");
-    li.className = `ts-row ${t.state}`;
-    li.append(span("ts-name", t.name), span("ts-state", stateText(t)));
-    if (t.error) li.append(span("ts-error", t.error));
+    li.className = `ts-row ${r.state}`;
+    li.append(span("ts-name", r.name), span("ts-state", stateText(r)));
+    if (r.error) li.append(span("ts-error", r.error));
     return li;
   }
 
@@ -69,9 +74,9 @@ import MobileLayout from "../../mobile/MobileLayout.astro";
         summaryEl.textContent = summary(d);
         list.replaceChildren(...d.trailers.map(row));
         // Refresh while something is downloading.
-        if (d.trailers.some((t) => t.state === "downloading" || t.state === "queued")) timer = window.setTimeout(fetchStatus, 5000);
+        if (d.trailers.some((r) => r.state === "downloading" || r.state === "queued")) timer = window.setTimeout(fetchStatus, 5000);
       } catch {
-        summaryEl.textContent = "Läget gick inte att hämta.";
+        summaryEl.textContent = t("explore.trailers.fetchFailed");
       }
     };
     document.addEventListener("astro:before-swap", () => clearTimeout(timer), { once: true });

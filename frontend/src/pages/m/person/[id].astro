@@ -4,6 +4,9 @@ import MobileLayout from "../../../mobile/MobileLayout.astro";
 import BackButton from "../../../mobile/BackButton.astro";
 import Poster from "../../../mobile/Poster.astro";
 import { image, fetchPerson, type Person } from "../../../mobile/api";
+import { langOf, tFor } from "../../../mobile/i18n";
+
+const t = tFor(langOf(Astro.cookies));
 
 const id = Number(Astro.params.id);
 if (!Number.isInteger(id) || id <= 0) return Astro.redirect("/m/search");
@@ -13,9 +16,10 @@ try {
 } catch (e) {
   console.error("[mobile] Could not fetch the person:", e);
 }
-const DEPARTMENT: Record<string, string> = { Acting: "Skådespelare", Directing: "Regissör", Writing: "Manus", Production: "Producent" };
+const DEPARTMENTS = ["Acting", "Directing", "Writing", "Production"];
+const department = (d: string): string => (DEPARTMENTS.includes(d) ? t(`shelf.person.department.${d.toLowerCase()}`) : d);
 ---
-<MobileLayout title={p?.name ?? "Person"} tabBar={false}>
+<MobileLayout title={p?.name ?? t("shelf.person.title")} tabBar={false}>
   <header class="top">
     <BackButton fallback="/m/search" />
   </header>
@@ -25,7 +29,7 @@ const DEPARTMENT: Record<string, string> = { Acting: "Skådespelare", Directing:
         {p.image && <img class="portrait" src={image(p.image, "w185")} alt="" width="72" height="72" />}
         <div>
           <h1 class="serif">{p.name}</h1>
-          {p.department && <p class="department">{DEPARTMENT[p.department] ?? p.department}</p>}
+          {p.department && <p class="department">{department(p.department)}</p>}
         </div>
       </div>
       {p.titles.length ? (
@@ -33,11 +37,11 @@ const DEPARTMENT: Record<string, string> = { Acting: "Skådespelare", Directing:
           {p.titles.map((k) => <li><Poster card={k} fill /></li>)}
         </ul>
       ) : (
-        <p class="empty">TMDB har inga filmer eller serier för {p.name}.</p>
+        <p class="empty">{t("shelf.person.noTitles", { name: p.name })}</p>
       )}
     </>
   ) : (
-    <p class="empty" role="alert">Personen gick inte att hämta. Gå tillbaka och försök igen.</p>
+    <p class="empty" role="alert">{t("shelf.person.loadError")}</p>
   )}
 </MobileLayout>
 

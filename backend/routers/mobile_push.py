@@ -36,6 +36,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from core.mobile_i18n import language_of, pick, user_language
 from core.native_watchlist import get_watchlist
 from db import get_db
 from dependencies import get_current_user_or_api_key
@@ -152,22 +153,23 @@ def parse_hook(type_: str, body: dict) -> Optional[dict]:
     return {"type": "series", "title": series["title"], "tmdb": series.get("tmdbId"), "tvdb": series.get("tvdbId"), "episodes": episodes}
 
 
-def notification_text(h: dict) -> dict:
-    """Title, body and URL of the notification."""
+def notification_text(h: dict, lang: str = "sv") -> dict:
+    """Title, body and URL of the notification, in my language."""
     tmdb = h.get("tmdb")
     if h["type"] == "movie":
-        body = "Filmen är nedladdad och redo att se."
+        body = pick(lang, "Filmen är nedladdad och redo att se.", "The movie has downloaded and is ready to watch.")
     elif len(h["episodes"]) == 1:
-        body = f"{h['episodes'][0]} är nedladdat."
+        body = pick(lang, f"{h['episodes'][0]} är nedladdat.", f"{h['episodes'][0]} has downloaded.")
     elif h["episodes"]:
-        body = f"{len(h['episodes'])} nya avsnitt är nedladdade."
+        body = pick(lang, f"{len(h['episodes'])} nya avsnitt är nedladdade.", f"{len(h['episodes'])} new episodes have downloaded.")
     else:
-        body = "Nytt är nedladdat."
+        body = pick(lang, "Nytt är nedladdat.", "Something new has downloaded.")
     return {"title": h["title"], "body": body, "url": f"/m/title/{h['type']}/{tmdb}" if tmdb else "/m"}
 
 
 # ── Sending ──────────────────────────────────────────────────────────────────
-async def send_to(device: dict, vapid: dict, payload: dict, client: httpx.AsyncClient) -> tuple[bool | None, str]:
+async def send_to(device: dict, vapid: dict, payload: dict, client: httpx.AsyncClient,
+                  lang: str = "sv") -> tuple[bool | None, str]:
     """(True, ...) if it worked, (None, ...) if the device no longer exists (should be removed), (False, ...) on
     any other error. The second value says what happened, for example what the push service answered."""
     try:
@@ -181,10 +183,11 @@ async def send_to(device: dict, vapid: dict, payload: dict, client: httpx.AsyncC
         )
     except Exception as e:  # noqa: BLE001
         logger.warning("[mobile] push: %s", e)
-        return False, f"kom inte fram: {type(e).__name__}"
+        return False, pick(lang, f"kom inte fram: {type(e).__name__}", f"didn't get through: {type(e).__name__}")
     host = urlparse(device["endpoint"]).netloc
     if r.status_code in (404, 410):
-        return None, f"{host}: {r.status_code}, enheten finns inte längre"
+        return None, pick(lang, f"{host}: {r.status_code}, enheten finns inte längre",
+                          f"{host}: {r.status_code}, the device no longer exists")
     if r.status_code >= 300:
         logger.warning("[mobile] push refused: %s %s %s", host, r.status_code, r.text[:200])
         return False, f"{host}: {r.status_code} {r.text[:80]}".strip()
@@ -193,15 +196,16 @@ async def send_to(device: dict, vapid: dict, payload: dict, client: httpx.AsyncC
 
 async def send_all(db: AsyncSession, row: UserSettings, payload: dict) -> tuple[int, list[str]]:
     """Sends to all my devices and removes the ones that have disappeared. Returns how many received it,
-    and what each device answered."""
+    and what each device answered (in my language)."""
+    lang = language_of(_read_mobile(row))
     push = _read_mobile(row).get("push") or {}
     devices = push.get("devices") or []
     if not devices or not push.get("vapid"):
-        return 0, ["inga enheter är registrerade"]
+        return 0, [pick(lang, "inga enheter är registrerade", "no devices are registered")]
     ok, kept, responses = 0, [], []
     async with httpx.AsyncClient(timeout=httpx.Timeout(10.0, connect=5.0)) as k:
         for e in devices:
-            res, detail = await send_to(e, push["vapid"], payload, k)
+            res, detail = await send_to(e, push["vapid"], payload, k, lang)
             responses.append(detail)
             ok += res is True
             if res is not None:
@@ -227,6 +231,7 @@ class UnsubscribeIn(BaseModel):
 async def _my_row(db: AsyncSession, user: User) -> UserSettings:
     row = await _settings(db, user.id)
     if row is None:
+        # Without a settings row there is no chosen language, so this is Swedish (the default).
         raise HTTPException(status_code=409, detail="Inställningar saknas")
     return row
 
@@ -251,7 +256,7 @@ async def status(db: AsyncSession = Depends(get_db), user: User = Depends(get_cu
 @router.post("/push/subscribe")
 async def subscribe(body: SubscribeIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user_or_api_key)):
     if urlparse(body.endpoint).scheme != "https" or not body.keys.get("p256dh") or not body.keys.get("auth"):
-        raise HTTPException(status_code=400, detail="Ogiltig prenumeration")
+        raise HTTPException(status_code=400, detail=pick(await user_language(db, user.id), "Ogiltig prenumeration", "Invalid subscription"))
     mobile = _write_mobile(await _my_row(db, user))
     vapid_for(mobile)
     push = mobile["push"]
@@ -274,7 +279,8 @@ async def unsubscribe(body: UnsubscribeIn, db: AsyncSession = Depends(get_db), u
 @router.post("/push/test")
 async def test(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user_or_api_key)):
     row = await _my_row(db, user)
-    ok, responses = await send_all(db, row, {"title": "Scrob", "body": "Notiser fungerar.", "url": "/m/settings"})
+    body = pick(language_of(_read_mobile(row)), "Notiser fungerar.", "Notifications work.")
+    ok, responses = await send_all(db, row, {"title": "Scrob", "body": body, "url": "/m/settings"})
     return {"sent": ok, "responses": responses}
 
 
@@ -334,6 +340,7 @@ async def hook(secret: str, body: dict, db: AsyncSession = Depends(get_db)):
     if now - _last_notification.get(key, 0) < GROUP_SECONDS:
         return {"notified": False}
     _last_notification[key] = now
-    sent, responses = await send_all(db, row, notification_text(h))
+    # The language is read when the notification is sent (there is no request from the app).
+    sent, responses = await send_all(db, row, notification_text(h, language_of(_read_mobile(row))))
     logger.info("[mobile] push for %s: %s", h["title"], responses)
     return {"notified": True, "sent": sent, "responses": responses}

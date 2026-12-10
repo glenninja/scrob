@@ -92,3 +92,63 @@ test("mobile: History – month, day headings and calendar", async () => {
   assert.equal(periodHeading("2026-11-02", "2026-12-04", NOW), "2 nov – 4 dec");
   assert.equal(periodHeading("2025-12-01", "2026-01-04", NOW), "1 dec 2025 – 4 jan");
 });
+
+test("mobile: English – when watched, eyebrow and card texts", () => {
+  assert.equal(whenWatched("2026-12-04T18:00:00", NOW, "en"), "today");
+  assert.equal(whenWatched("2026-12-03T20:00:00", NOW, "en"), "yesterday");
+  assert.equal(whenWatched("2026-11-29T20:00:00", NOW, "en"), "on Sunday");
+  assert.equal(whenWatched("2026-11-20T20:00:00", NOW, "en"), "20 Nov");
+  assert.equal(dayAndTime(NOW, "en"), "Friday evening");
+  assert.equal(dayAndTime(new Date("2026-12-05T07:00:00Z"), "en"), "Saturday morning");
+  assert.equal(justWatchedText("season", 2, 2025, "2026-12-03T20:00:00", NOW, "en"), "Season 2, finished yesterday");
+  assert.equal(justWatchedText("movie", null, 2024, "2026-12-04T18:00:00", NOW, "en"), "Movie from 2024, watched today");
+  assert.equal(justWatchedText("movie", null, null, "2026-11-28T20:00:00", NOW, "en"), "Movie, watched on Saturday");
+  assert.equal(episodeText(2, 5, "Harvest", "en"), "Season 2, episode 5: Harvest");
+  assert.equal(episodeText(2, 5, "Avsnitt 5", "en"), "Season 2, episode 5");
+  assert.equal(remainingText(5, 10, "en"), "6 left");
+  assert.equal(remainingText(10, 10, "en"), "last");
+});
+
+test("mobile: English works without locale data too", () => {
+  const Original = Intl.DateTimeFormat;
+  Intl.DateTimeFormat = function (_locale, opt) { return new Original("en-US", opt); };
+  try {
+    assert.equal(dayAndTime(NOW, "en"), "Friday evening");
+    assert.equal(whenWatched("2026-11-20T20:00:00", NOW, "en"), "20 Nov");
+  } finally {
+    Intl.DateTimeFormat = Original;
+  }
+});
+
+test("mobile: English – decimals, runtime, status, dates and rating sources", async () => {
+  const { decimal, runtimeText, dateText, statusText, ratingSources } = await import("../src/mobile/format.ts");
+  assert.equal(decimal(8.2, undefined, "en"), "8.2");
+  assert.equal(decimal(9, undefined, "en"), "9");
+  assert.equal(decimal(8.25, 2, "en"), "8.25");
+  assert.equal(decimal(8.25, 2), "8,25");
+  assert.equal(runtimeText(155, "en"), "2 h 35 min");
+  assert.equal(dateText("2026-12-16", "en"), "16 Dec");
+  assert.equal(dateText(null, "en"), "");
+  assert.equal(statusText("jellyfin", "en"), "In Jellyfin");
+  assert.equal(statusText("downloading", "en"), "Downloading");
+  assert.equal(statusText("requested", "en"), "Requested");
+  assert.equal(statusText("missing", "en"), "");
+  assert.equal(statusText("toString"), "");
+  const en = ratingSources({ imdb: 8.2, rt: 93, rt_audience: 80 }, "en");
+  assert.deepEqual(en.map((k) => `${k.name} ${k.value}`), ["IMDb 8.2", "Critics 93%", "Audience 80%"]);
+  assert.equal(en[0].label, "IMDb 8.2 out of 10");
+  assert.equal(en[1].label, "Rotten Tomatoes critics 93 percent");
+  const sv = ratingSources({ imdb: 8.2, rt: 93, rt_audience: 80 });
+  assert.deepEqual(sv.map((k) => k.label), ["IMDb 8,2 av 10", "Rotten Tomatoes kritiker 93 procent", "Rotten Tomatoes publik 80 procent"]);
+});
+
+test("mobile: English – History headings", async () => {
+  const { monthHeading, dayHeading, periodHeading } = await import("../src/mobile/format.ts");
+  assert.equal(monthHeading("2026-11", NOW, "en"), "November");
+  assert.equal(monthHeading("2025-03", NOW, "en"), "March 2025");
+  assert.equal(dayHeading("2026-12-04", NOW, "en"), "Today");
+  assert.equal(dayHeading("2026-12-03", NOW, "en"), "Yesterday");
+  assert.equal(dayHeading("2026-11-22", NOW, "en"), "Sunday 22 Nov");
+  assert.equal(periodHeading("2026-11-02", "2026-12-04", NOW, "en"), "2 Nov – 4 Dec");
+  assert.equal(periodHeading("2025-12-01", "2026-01-04", NOW, "en"), "1 Dec 2025 – 4 Jan");
+});

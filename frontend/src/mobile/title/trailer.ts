@@ -6,6 +6,8 @@
 // title page opens (mobile_trailer_files.fetch_one). If it is not ready yet the page asks for a while
 // whether it has become ready, and then preloads it. If you tap before it is ready YouTube plays as before.
 
+import { t } from "../i18n";
+
 const POLL_MS = 3000;
 const POLL_MAX_MS = 120_000;
 
@@ -97,7 +99,7 @@ function open(link: HTMLAnchorElement, e: Event): void {
   const frame = dialog?.querySelector<HTMLElement>("[data-trailer-frame]");
   const id = link.dataset.trailer;
   if (!dialog || !frame || !id) return;
-  const name = link.dataset.trailerName || "Trailer";
+  const name = link.dataset.trailerName || t("title.trailer.name");
   e.preventDefault();
   if (link.dataset.fileReady && fileInFullscreen(link)) return;
   if (link.dataset.fileReady) {

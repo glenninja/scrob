@@ -12,6 +12,10 @@ import ReadyToWatch from "../../mobile/home/ReadyToWatch.astro";
 import ComingSoon from "../../mobile/home/ComingSoon.astro";
 import { fetchHome, type Home, type HomeSection } from "../../mobile/api";
 import { dayAndTime } from "../../mobile/format";
+import { langOf, tFor } from "../../mobile/i18n";
+
+const lang = langOf(Astro.cookies);
+const t = tFor(lang);
 
 let home: Home | null = null;
 try {
@@ -23,8 +27,8 @@ const order: HomeSection[] = home?.order?.length ? home.order : ["new", "continu
 // Nothing to rate, nothing new and nothing in progress: Ready to Watch stands alone.
 const calm = !!home && !home.just_watched.length && !home.new.length && !home.continue.length;
 ---
-<MobileLayout title="Hem">
-  <PageHeader title="Hem" eyebrow={dayAndTime()} />
+<MobileLayout title={t("home.page.title")}>
+  <PageHeader title={t("home.page.title")} eyebrow={dayAndTime(undefined, lang)} />
   {home ? (
     <>
       <JustWatched queue={home.just_watched} />
@@ -39,8 +43,8 @@ const calm = !!home && !home.just_watched.length && !home.new.length && !home.co
     </>
   ) : (
     <section class="error" role="alert">
-      <p>Hem gick inte att hämta från Scrob. Kontrollera att servern är igång.</p>
-      <a href="/m" data-astro-reload class="button">Försök igen</a>
+      <p>{t("home.page.error")}</p>
+      <a href="/m" data-astro-reload class="button">{t("home.page.retry")}</a>
     </section>
   )}
 </MobileLayout>

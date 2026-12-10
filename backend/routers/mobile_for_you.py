@@ -12,6 +12,7 @@ import math
 from datetime import date, datetime, timedelta, timezone
 
 from core import tmdb
+from core.mobile_i18n import MONTHS_EN, both, pick
 
 # TMDB's genre ids for movies and series, in Swedish (shown in the app).
 GENRE_NAMES_SV: dict[int, str] = {
@@ -21,6 +22,15 @@ GENRE_NAMES_SV: dict[int, str] = {
     10752: "Krig", 37: "Western", 10759: "Action och äventyr", 10762: "Barn", 10763: "Nyheter",
     10764: "Reality", 10765: "Sci-fi och fantasy", 10766: "Såpa", 10767: "Pratprogram",
     10768: "Krig och politik",
+}
+# The same in English (TMDB's names, in sentence case).
+GENRE_NAMES_EN: dict[int, str] = {
+    28: "Action", 12: "Adventure", 16: "Animation", 35: "Comedy", 80: "Crime", 99: "Documentary",
+    18: "Drama", 10751: "Family", 14: "Fantasy", 36: "History", 27: "Horror", 10402: "Music",
+    9648: "Mystery", 10749: "Romance", 878: "Sci-fi", 10770: "TV movie", 53: "Thriller",
+    10752: "War", 37: "Western", 10759: "Action and adventure", 10762: "Kids", 10763: "News",
+    10764: "Reality", 10765: "Sci-fi and fantasy", 10766: "Soap", 10767: "Talk",
+    10768: "War and politics",
 }
 
 # Original languages worth mentioning (everything except English).
@@ -32,6 +42,15 @@ LANGUAGES_SV: dict[str, str] = {
     "th": "thailändska", "ar": "arabiska", "he": "hebreiska", "fa": "persiska", "id": "indonesiska",
     "uk": "ukrainska", "cs": "tjeckiska", "hu": "ungerska", "el": "grekiska", "ro": "rumänska",
     "ta": "tamil", "te": "telugu", "ml": "malayalam", "tl": "tagalog", "vi": "vietnamesiska",
+}
+LANGUAGES_EN: dict[str, str] = {
+    "ko": "Korean", "ja": "Japanese", "fr": "French", "es": "Spanish", "de": "German",
+    "it": "Italian", "sv": "Swedish", "da": "Danish", "no": "Norwegian", "nb": "Norwegian",
+    "fi": "Finnish", "is": "Icelandic", "zh": "Chinese", "cn": "Cantonese", "hi": "Hindi",
+    "pt": "Portuguese", "ru": "Russian", "tr": "Turkish", "pl": "Polish", "nl": "Dutch",
+    "th": "Thai", "ar": "Arabic", "he": "Hebrew", "fa": "Persian", "id": "Indonesian",
+    "uk": "Ukrainian", "cs": "Czech", "hu": "Hungarian", "el": "Greek", "ro": "Romanian",
+    "ta": "Tamil", "te": "Telugu", "ml": "Malayalam", "tl": "Tagalog", "vi": "Vietnamese",
 }
 
 # Source material from the keywords. "roman" and the like get the author's name when there is one.
@@ -47,6 +66,11 @@ SOURCE_MATERIALS: dict[str, str] = {
     "based on memoir or autobiography": "självbiografi",
     "based on children's book": "barnbok",
     "based on fairy tale": "saga",
+}
+SOURCE_MATERIALS_EN: dict[str, str] = {
+    "roman": "novel", "ungdomsroman": "young adult novel", "novell": "short story", "tecknad serie": "comic",
+    "grafisk roman": "graphic novel", "manga": "manga", "dataspel": "video game", "pjäs": "play",
+    "självbiografi": "memoir", "barnbok": "children's book", "saga": "fairy tale",
 }
 TRUE_STORY = "based on true story"
 WITH_AUTHOR = ("roman", "ungdomsroman", "novell", "barnbok")
@@ -106,6 +130,22 @@ THEMES_SV: dict[str, str] = {
     "christmas": "jul", "holiday": "semester", "summer": "sommar", "winter": "vinter", "snow": "snö",
 }
 
+# In English TMDB's keywords are shown as they are (the same selection as THEMES_SV), except these:
+# proper nouns, acronyms and keywords that read better shorter. Keywords that become the same
+# word are only shown once.
+THEMES_EN: dict[str, str] = {
+    "artificial intelligence (a.i.)": "AI", "outer space": "space", "world war ii": "World War II",
+    "world war i": "World War I", "father son relationship": "father and son",
+    "father daughter relationship": "father and daughter", "mother daughter relationship": "mother and daughter",
+    "mother son relationship": "mother and son", "brother brother relationship": "brothers",
+    "sister sister relationship": "sisters", "loss of loved one": "grief", "mars": "Mars",
+    "new york city": "New York", "london, england": "London", "paris, france": "Paris",
+    "los angeles, california": "Los Angeles", "tokyo, japan": "Tokyo", "ancient rome": "ancient Rome",
+    "ancient greece": "ancient Greece", "feudal japan": "feudal Japan", "football (soccer)": "football",
+    "lgbt": "LGBTQ", "gay theme": "LGBTQ", "christmas": "Christmas", "post-apocalyptic future": "post-apocalypse",
+    "nonlinear timeline": "nonlinear storytelling",
+}
+
 MAX_THEMES = 3
 MAX_FACTS = 2
 
@@ -121,6 +161,11 @@ def genitive(name: str) -> str:
     return name if name[-1:].lower() in ("s", "x", "z") else f"{name}s"
 
 
+def possessive(name: str) -> str:
+    """English possessive: "Frank Herbert" → "Frank Herbert's", "Charles Dickens" → "Charles Dickens'"."""
+    return f"{name}'" if name[-1:].lower() == "s" else f"{name}'s"
+
+
 def _keywords(details: dict) -> list[str]:
     k = details.get("keywords") or {}
     # Movies have "keywords", series have "results".
@@ -134,38 +179,43 @@ def _author(details: dict) -> str | None:
     return None
 
 
-def facts(details: dict, type_: str, parts: list[dict] | None = None) -> list[str]:
+def facts(details: dict, type_: str, parts: list[dict] | None = None, lang: str = "sv") -> list[str]:
     """Up to two short facts: source material, part of a series, original language."""
     out: list[str] = []
     words = _keywords(details)
     source = next((SOURCE_MATERIALS[w] for w in words if w in SOURCE_MATERIALS), None)
     if source:
         by = _author(details) if source in WITH_AUTHOR else None
-        if by:
+        if lang == "en":
+            source_en = SOURCE_MATERIALS_EN[source]
+            out.append(f"Based on {possessive(by)} {source_en}" if by else f"Based on a {source_en}")
+        elif by:
             out.append(f"Bygger på {genitive(by)} {source}")
         else:
             article = "ett" if source == "dataspel" else "en"
             out.append(f"Bygger på {article} {source}")
     elif TRUE_STORY in words:
-        out.append("Bygger på en sann historia")
+        out.append(pick(lang, "Bygger på en sann historia", "Based on a true story"))
 
     if type_ == "movie" and parts and len(parts) > 1:
         ordered = sorted(parts, key=lambda p: (p.get("release_date") or "9999", p.get("id") or 0))
         nr = next((i for i, p in enumerate(ordered, 1) if p.get("id") == details.get("id")), None)
         if nr:
-            out.append(f"Del {nr} av {len(ordered)}")
+            out.append(pick(lang, f"Del {nr} av {len(ordered)}", f"Part {nr} of {len(ordered)}"))
 
-    language = LANGUAGES_SV.get(str(details.get("original_language") or ""))
+    language = (LANGUAGES_EN if lang == "en" else LANGUAGES_SV).get(str(details.get("original_language") or ""))
     if language and len(out) < MAX_FACTS:
-        out.append(f"På {language}")
+        out.append(pick(lang, f"På {language}", f"In {language}"))
     return out[:MAX_FACTS]
 
 
-def themes(details: dict) -> list[str]:
-    """Up to three themes from the keywords, in Swedish and without duplicates."""
+def themes(details: dict, lang: str = "sv") -> list[str]:
+    """Up to three themes from the keywords, in Swedish (or English) and without duplicates."""
     out: list[str] = []
     for w in _keywords(details):
         t = THEMES_SV.get(w)
+        if t and lang == "en":
+            t = THEMES_EN.get(w, w)
         if t and t not in out:
             out.append(t)
         if len(out) >= MAX_THEMES:
@@ -173,7 +223,7 @@ def themes(details: dict) -> list[str]:
     return out
 
 
-def extent(details: dict, type_: str) -> str | None:
+def extent(details: dict, type_: str, lang: str = "sv") -> str | None:
     """Runtime for movies ("2 h 46 min"), number of seasons for series."""
     if type_ == "movie":
         m = details.get("runtime") or 0
@@ -183,11 +233,14 @@ def extent(details: dict, type_: str) -> str | None:
     n = details.get("number_of_seasons") or 0
     if not n:
         return None
+    if lang == "en":
+        return f"{n} season" if n == 1 else f"{n} seasons"
     return f"{n} säsong" if n == 1 else f"{n} säsonger"
 
 
-def genre_names(ids: list[int], max_count: int = 2) -> list[str]:
-    return [GENRE_NAMES_SV[g] for g in ids if g in GENRE_NAMES_SV][:max_count]
+def genre_names(ids: list[int], max_count: int = 2, lang: str = "sv") -> list[str]:
+    names = GENRE_NAMES_EN if lang == "en" else GENRE_NAMES_SV
+    return [names[g] for g in ids if g in names][:max_count]
 
 
 # ── TMDB language and trailer (also Featured in mobile_explore) ──────────────
@@ -208,7 +261,8 @@ def best_trailer(videos: list[dict], lang: str | None) -> dict | None:
 
 
 async def enrich_stack(api_key: str | None, lang: str | None, cards: list[dict]) -> None:
-    """Adds extent, genre_names, facts, themes and trailer to the cards (once a week)."""
+    """Adds extent, genre_names, facts, themes and trailer to the cards (once a week).
+    The texts are saved in both languages ({"sv": ..., "en": ...}) and resolved when they are sent."""
     video_languages = tmdb_languages(lang)
     collections: dict[int, list[dict]] = {}
 
@@ -236,10 +290,10 @@ async def enrich_stack(api_key: str | None, lang: str | None, cards: list[dict])
         trailer = best_trailer((d.get("videos") or {}).get("results") or [], lang)
         ids = [g.get("id") for g in (d.get("genres") or []) if isinstance(g.get("id"), int)] or c.get("genres") or []
         c.update({
-            "extent": extent(d, c["type"]),
-            "genre_names": genre_names(ids),
-            "facts": facts(d, c["type"], parts),
-            "themes": themes(d),
+            "extent": both(extent, d, c["type"]),
+            "genre_names": both(genre_names, ids),
+            "facts": both(facts, d, c["type"], parts),
+            "themes": both(themes, d),
             "trailer": trailer["key"] if trailer else None,
         })
 
@@ -254,7 +308,7 @@ def should_hide(c: dict) -> bool:
 # ── Settings for For You and Featured (phase 2) ──────────────────────────────
 
 # Genres to choose from in Settings. Movies and series partly have different ids in TMDB,
-# so each choice covers both. The display names are shown in the app and stay Swedish.
+# so each choice covers both. The display names are Swedish; GENRE_CHOICE_NAMES_EN has the English ones.
 GENRE_CHOICES: dict[str, tuple[str, set[int]]] = {
     "action": ("Action", {28, 10759}),
     "adventure": ("Äventyr", {12, 10759}),
@@ -275,6 +329,20 @@ GENRE_CHOICES: dict[str, tuple[str, set[int]]] = {
     "war": ("Krig", {10752, 10768}),
     "western": ("Western", {37}),
 }
+GENRE_CHOICE_NAMES_EN: dict[str, str] = {
+    "action": "Action", "adventure": "Adventure", "animation": "Animation", "comedy": "Comedy",
+    "crime": "Crime", "documentary": "Documentary", "drama": "Drama", "family": "Family",
+    "fantasy": "Fantasy", "history": "History", "horror": "Horror", "music": "Music",
+    "mystery": "Mystery", "romance": "Romance", "scifi": "Sci-fi", "thriller": "Thriller",
+    "war": "War", "western": "Western",
+}
+
+
+def genre_choice_name(g: str, lang: str = "sv") -> str:
+    """The name of a genre choice in Settings."""
+    return GENRE_CHOICE_NAMES_EN[g] if lang == "en" else GENRE_CHOICES[g][0]
+
+
 FROM_YEARS = (None, 1990, 2000, 2010, 2020)
 TYPES = ("both", "movie", "series")
 FEATURED_CADENCES = ("day", "week")
@@ -326,18 +394,21 @@ def period_for(cadence: str, d: date) -> str:
     return f"{year}-W{w:02d}"
 
 
-def next_change(cadence: str, d: date) -> str:
-    """When the next list arrives, as text: "i morgon", "på måndag" or "måndag 21 dec"."""
+def next_change(cadence: str, d: date, lang: str = "sv") -> str:
+    """When the next list arrives, as text: "i morgon", "på måndag" or "måndag 21 dec"
+    (English: "tomorrow", "on Monday" or "Monday 21 Dec")."""
     if cadence == "day":
-        return "i morgon"
+        return pick(lang, "i morgon", "tomorrow")
     left = 7 - d.weekday()  # until next Monday
     if cadence == "biweek":
         _, w, _ = d.isocalendar()
         if w % 2 == 1:  # the period started in an odd week and ends after next week
             left += 7
     if left <= 7:
-        return "på måndag"
+        return pick(lang, "på måndag", "on Monday")
     m = d + timedelta(days=left)
+    if lang == "en":
+        return f"Monday {m.day} {MONTHS_EN[m.month - 1]}"
     months = ("jan", "feb", "mars", "april", "maj", "juni", "juli", "aug", "sep", "okt", "nov", "dec")
     return f"måndag {m.day} {months[m.month - 1]}"
 

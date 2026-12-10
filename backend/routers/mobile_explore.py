@@ -28,6 +28,7 @@ from sqlalchemy import and_, desc, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core import external_ratings, mobile_sources, tmdb
+from core.mobile_i18n import MONTHS_EN, both, is_bilingual, language_of, localize, pick, user_language
 from core.native_watchlist import get_or_create_watchlist, get_watchlist
 from core.translations import get_user_metadata_language
 from db import AsyncSessionLocal, get_db
@@ -66,9 +67,11 @@ def year_of(date_str: str | None) -> int | None:
     return int(date_str[:4]) if date_str and date_str[:4].isdigit() else None
 
 
-def rating_text(rating: float) -> str:
-    """9.0 -> "9", 7.5 -> "7,5"."""
-    return str(int(rating)) if float(rating).is_integer() else f"{rating:.1f}".replace(".", ",")
+def rating_text(rating: float, lang: str = "sv") -> str:
+    """9.0 -> "9", 7.5 -> "7,5" (English: "7.5")."""
+    if float(rating).is_integer():
+        return str(int(rating))
+    return f"{rating:.1f}" if lang == "en" else f"{rating:.1f}".replace(".", ",")
 
 
 def card_from_tmdb(r: dict, type_: str | None = None) -> dict | None:
@@ -154,17 +157,56 @@ def sort_out_dislikes(cards: list[dict], counts: dict[int, int], threshold: int 
 MONTHS = ["jan", "feb", "mars", "apr", "maj", "juni", "juli", "aug", "sep", "okt", "nov", "dec"]
 
 
-def reason_for(c: dict, today: date) -> str:
+def reason_for(c: dict, today: date, lang: str = "sv") -> str:
     """Why a popular card is featured, when it does not come from my ratings."""
+    popular = pick(lang, "Populär just nu", "Popular right now")
     try:
         day = date.fromisoformat((c.get("date") or "")[:10])
     except ValueError:
-        return "Populär just nu"
+        return popular
     if day > today:
+        # The frontend recognises premieres by /^Premi(är|ere)/.
+        if lang == "en":
+            return f"Premieres {day.day} {MONTHS_EN[day.month - 1]}"
         return f"Premiär {day.day} {MONTHS[day.month - 1]}"
     if (today - day).days <= 45:
+        if lang == "en":
+            return "New movie, popular right now" if c["type"] == "movie" else "New series, popular right now"
         return "Ny film, populär just nu" if c["type"] == "movie" else "Ny serie, populär just nu"
-    return "Populär just nu"
+    return popular
+
+
+# Texts on the Explore cards that are built in both languages ({"sv": ..., "en": ...}), saved
+# like that and resolved to my language when they are sent (core/mobile_i18n.localize).
+TEXT_FIELDS = ("reason", "similar_to", "extent", "genre_names", "facts", "themes")
+
+
+def seed_reason(name: str, rating: float, season: int | None, lang: str = "sv") -> str:
+    """Why a suggestion comes from one of my ratings."""
+    if lang == "en":
+        return f"Because you gave {f'{name} season {season}' if season else name} {rating_text(rating, 'en')}"
+    return f"Eftersom du gav {f'{name} säsong {season}' if season else name} {rating_text(rating)}"
+
+
+def signal_reason(name: str, action: str, lang: str = "sv") -> str:
+    """Why a suggestion comes from something I requested or added to the watchlist in the stack."""
+    if action == "request":
+        return pick(lang, f"Eftersom du begärde {name}", f"Because you requested {name}")
+    return pick(lang, f"Eftersom du lade {name} i Att se", f"Because you added {name} to your watchlist")
+
+
+def similar_to(name: str, lang: str = "sv") -> str:
+    # The frontend removes the prefix to get the title: keep exactly "Liknar " / "Similar to ".
+    return pick(lang, f"Liknar {name}", f"Similar to {name}")
+
+
+def saved_in_one_language(cards: list[dict]) -> bool:
+    """Cards saved before the texts were bilingual (only Swedish)."""
+    return any(f in c and c[f] is not None and not is_bilingual(c[f]) for c in cards for f in TEXT_FIELDS)
+
+
+def localize_cards(cards: list[dict], lang: str) -> list[dict]:
+    return [localize(c, lang, TEXT_FIELDS) for c in cards]
 
 
 def status_for(state: dict) -> str | None:
@@ -276,8 +318,8 @@ async def _fetch_ratings_in_background(api_key: str, pairs: list[tuple[str, int]
 
 # ── Explore ──────────────────────────────────────────────────────────────────
 
-async def _seeds(db: AsyncSession, user_id: int) -> list[tuple[str, str, int, str]]:
-    """My latest high ratings: [(reason, type, tmdb_id, title)]."""
+async def _seeds(db: AsyncSession, user_id: int) -> list[tuple[dict, str, int, str]]:
+    """My latest high ratings: [(reason in both languages, type, tmdb_id, title)]."""
     rows = (await db.execute(
         select(Rating, Media)
         .join(Media, Media.id == Rating.media_id)
@@ -290,15 +332,14 @@ async def _seeds(db: AsyncSession, user_id: int) -> list[tuple[str, str, int, st
         .order_by(desc(Rating.rating), desc(Rating.rated_at))
         .limit(40)
     )).all()
-    out: list[tuple[str, str, int, str]] = []
+    out: list[tuple[dict, str, int, str]] = []
     seen: set[tuple[str, int]] = set()
     for r, m in rows:
         type_ = "movie" if m.media_type == MediaType.movie else "series"
         if (type_, m.tmdb_id) in seen:
             continue
         seen.add((type_, m.tmdb_id))
-        name = f"{m.title} säsong {r.season_number}" if r.season_number else m.title
-        out.append((f"Eftersom du gav {name} {rating_text(r.rating)}", type_, m.tmdb_id, m.title))
+        out.append((both(seed_reason, m.title, r.rating, r.season_number), type_, m.tmdb_id, m.title))
         if len(out) >= MAX_SEEDS:
             break
     return out
@@ -327,7 +368,8 @@ async def _watched_tmdb(db: AsyncSession, user_id: int) -> set[tuple[str, int]]:
 
 
 async def _lists(db: AsyncSession, user_id: int, lang: str | None) -> dict:
-    """What comes from TMDB. Cached CACHE_SEC per user."""
+    """What comes from TMDB. Cached CACHE_SEC per user. The texts (reason, similar_to) are in
+    both languages, so the cache does not depend on the app's language."""
     cache_key = (user_id, lang or "")
     hit = _cache.get(cache_key)
     if hit and time.monotonic() - hit[0] < CACHE_SEC:
@@ -343,7 +385,7 @@ async def _lists(db: AsyncSession, user_id: int, lang: str | None) -> dict:
         if (sg["type"], sg["tmdb_id"]) in in_seeds:
             continue
         name = sg.get("title") or ""
-        reason = f"Eftersom du begärde {name}" if sg["action"] == "request" else f"Eftersom du lade {name} i Att se"
+        reason = both(signal_reason, name, sg["action"])
         seeds.append((reason, sg["type"], sg["tmdb_id"], name))
 
     async def recs(type_: str, tid: int) -> dict:
@@ -393,7 +435,7 @@ async def _lists(db: AsyncSession, user_id: int, lang: str | None) -> dict:
         if not excluded_genre(r) and (c := card_from_tmdb(r, "series")) and c["poster"]
     ]
     per_seed = [
-        (reason, [{**c, "similar_to": f"Liknar {name}"} for r in results(s) if good_suggestion(r) and (c := card_from_tmdb(r, type_))])
+        (reason, [{**c, "similar_to": both(similar_to, name)} for r in results(s) if good_suggestion(r) and (c := card_from_tmdb(r, type_))])
         for (reason, type_, _, name), s in zip(seeds, responses[4:])
     ]
 
@@ -414,7 +456,7 @@ async def _lists(db: AsyncSession, user_id: int, lang: str | None) -> dict:
             break
         if (c["type"], c["tmdb_id"]) in chosen:
             continue
-        featured.append({**c, "reason": reason_for(c, today)})
+        featured.append({**c, "reason": both(reason_for, c, today)})
         chosen.add((c["type"], c["tmdb_id"]))
 
     data = {
@@ -518,6 +560,7 @@ async def _user_settings(db: AsyncSession, user_id: int):
 async def _settings_or_404(db: AsyncSession, user_id: int):
     settings = await _user_settings(db, user_id)
     if settings is None:
+        # Without a settings row there is no chosen language, so this is Swedish (the default).
         raise HTTPException(status_code=404, detail="Inställningar saknas")
     return settings
 
@@ -572,11 +615,13 @@ async def _period_lists(db: AsyncSession, user_id: int, settings, api_key: str |
     mobile = _mobile_prefs(settings)
     prefs = mobile_for_you.clean_prefs(mobile.get("for_you_prefs"))
     changed = False
+    # Cards saved before the texts were bilingual are only Swedish: in English they are rebuilt.
+    english = language_of(mobile) == "en"
 
     # Featured
     f_key = f"{mobile_for_you.period_for(prefs['featured_cadence'], date.today())}|{lang or ''}"
     f_saved = mobile.get("featured") or {}
-    if f_saved.get("key") == f_key and f_saved.get("cards"):
+    if f_saved.get("key") == f_key and f_saved.get("cards") and not (english and saved_in_one_language(f_saved["cards"])):
         featured = f_saved["cards"]
     else:
         featured = [{f: v for f, v in c.items() if f != "popularity"} for c in lists["featured"]]
@@ -587,7 +632,7 @@ async def _period_lists(db: AsyncSession, user_id: int, settings, api_key: str |
     # For You: the stack stays until it has been swiped through (see explore) or the prefs change.
     s_key = _stack_key(prefs, lang)
     s_saved = mobile.get("for_you_stack") or {}
-    if s_saved.get("key") == s_key and s_saved.get("cards"):
+    if s_saved.get("key") == s_key and s_saved.get("cards") and not (english and saved_in_one_language(s_saved["cards"])):
         stack = s_saved["cards"]
     else:
         stack = await _build_stack(db, user_id, mobile, prefs, api_key, lang, lists)
@@ -683,12 +728,14 @@ async def _build_explore(db: AsyncSession, user_id: int) -> dict:
     mobile_trailer_files.mark(for_you)
     mobile_trailer_files.prepare(
         [c.get("trailer") for c in featured + for_you],
-        # The names are shown in Settings, so they stay Swedish.
-        {c["trailer"]: f"{where} · {c.get('title') or ''}" for where, cards in (("För dig", for_you), ("Utvalt", featured))
+        # The names are shown in Settings, in both languages (resolved in mobile_trailer_files.status).
+        {c["trailer"]: {"sv": f"{sv} · {c.get('title') or ''}", "en": f"{en} · {c.get('title') or ''}"}
+         for (sv, en), cards in ((("För dig", "For you"), for_you), (("Utvalt", "Featured"), featured))
          for c in cards if c.get("trailer")},
     )
     from routers.mobile_home import stack_controls_for
-    out = {"featured": featured, "for_you": for_you, "stack_total": len(stack), "stack_controls": stack_controls_for(mobile),
+    ui = language_of(mobile)
+    out = {"featured": localize_cards(featured, ui), "for_you": localize_cards(for_you, ui), "stack_total": len(stack), "stack_controls": stack_controls_for(mobile),
            "trailer_sound": bool(mobile.get("trailer_sound")), "stack_autoplay": bool(mobile.get("stack_autoplay"))}
     for name in ("popular_movies", "popular_series", "in_cinemas_soon", "new_series"):
         out[name] = await _enrich(db, user_id, sort_out_dislikes(clean(lists.get(name, [])), counts))
@@ -912,7 +959,8 @@ async def search(
     try:
         data = await tmdb.search_multi(q, api_key=api_key, language=lang)
     except Exception:
-        raise HTTPException(status_code=502, detail="Sökningen mot TMDB misslyckades")
+        raise HTTPException(status_code=502, detail=pick(await user_language(db, current_user.id),
+                                                         "Sökningen mot TMDB misslyckades", "The TMDB search failed"))
     titles: list[dict] = []
     people: list[dict] = []
     results = data.get("results", [])[:30]
@@ -948,7 +996,8 @@ async def person(
     try:
         p = await tmdb.get_person(person_id, api_key=api_key)
     except Exception:
-        raise HTTPException(status_code=404, detail="Personen hittades inte")
+        raise HTTPException(status_code=404, detail=pick(await user_language(db, current_user.id),
+                                                         "Personen hittades inte", "Person not found"))
     cc = p.get("combined_credits") or {}
     # Roles where the person plays themselves (galas, documentaries about others) don't count.
     roles = [c for c in (cc.get("cast") or []) if not _SELF_ROLE.match((c.get("character") or "").strip())]
@@ -1145,7 +1194,8 @@ async def title(
     current_user: User = Depends(get_current_user_or_api_key),
 ):
     if type_ not in ("movie", "series"):
-        raise HTTPException(status_code=400, detail="typ ska vara film eller serie")
+        raise HTTPException(status_code=400, detail=pick(await user_language(db, current_user.id),
+                                                         "typ ska vara film eller serie", "type must be movie or series"))
     api_key = await external_ratings.resolve_api_key(db, current_user.id)
     if type_ == "movie":
         return await _title_movie(db, current_user, tmdb_id, api_key)
@@ -1183,7 +1233,8 @@ async def title_more(
 ):
     """Trailer, similar titles and more from the director. Fetched after the page is shown."""
     if type_ not in ("movie", "series"):
-        raise HTTPException(status_code=400, detail="typ ska vara film eller serie")
+        raise HTTPException(status_code=400, detail=pick(await user_language(db, current_user.id),
+                                                         "typ ska vara film eller serie", "type must be movie or series"))
     from routers.media import get_user_tmdb_key
     api_key = await get_user_tmdb_key(db, current_user.id)
     lang = await get_user_metadata_language(db, current_user.id)
@@ -1218,7 +1269,8 @@ async def title_more(
     # standalone file before I tap it.
     trailer_out = None
     if trailer:
-        mobile_trailer_files.fetch_one(trailer["key"], f"Titelsidan · {trailer.get('name') or 'Trailer'}")
+        name = trailer.get("name") or "Trailer"
+        mobile_trailer_files.fetch_one(trailer["key"], {"sv": f"Titelsidan · {name}", "en": f"Title page · {name}"})
         trailer_out = {"youtube": trailer["key"], "name": trailer.get("name") or "Trailer",
                        **mobile_trailer_files.state(trailer["key"])}
 

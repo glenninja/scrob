@@ -7,20 +7,23 @@
 import type { NewItem } from "../api";
 import { isMobile, image, titleLink } from "../api";
 import StatusIcon from "../StatusIcon.astro";
+import { langOf, tFor } from "../i18n";
 
 interface Props { cards: NewItem[] }
 const { cards } = Astro.props;
-const DELIVERY = { jellyfin: "", downloading: "Laddas ner", missing: "Saknas" } as const;
+const lang = langOf(Astro.cookies);
+const t = tFor(lang);
+const DELIVERY = { jellyfin: "", downloading: t("home.new.downloading"), missing: t("home.new.missing") } as const;
 ---
 {cards.length > 0 && (
   <section class="new" aria-labelledby="new-heading">
-    <h2 id="new-heading" class="serif">Nytt sen sist</h2>
+    <h2 id="new-heading" class="serif">{t("home.new.heading")}</h2>
     <ul class="track">
       {cards.map((k) => {
         const src = image(k.poster, "w342");
-        const delivery = k.status === "downloading" && k.percent != null ? `Laddas ner, ${k.percent} %` : (DELIVERY[k.status] ?? "");
+        const delivery = k.status === "downloading" && k.percent != null ? t("home.new.downloadingPercent", { percent: k.percent }) : (DELIVERY[k.status] ?? "");
         const link = titleLink(k.type, k.tmdb_id, k.tvdb_id);
-        const label = [k.title, k.text, delivery, k.is_new ? "nytt" : ""].filter(Boolean).join(", ");
+        const label = [k.title, k.text, delivery, k.is_new ? t("home.new.new") : ""].filter(Boolean).join(", ");
         return (
           <li>
             <a href={link ?? undefined} data-astro-reload={!isMobile(link) || undefined} aria-label={label} class:list={{ unavailable: k.status !== "jellyfin" }}

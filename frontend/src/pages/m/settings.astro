@@ -5,6 +5,7 @@
 import MobileLayout from "../../mobile/MobileLayout.astro";
 import { RATING_SOURCES, THEMES, isTheme, fetchSettings, sourcesCookie, readSources, type ForYouPrefs, type RatingSourceId, type Theme } from "../../mobile/api";
 import RatingSourceIcon from "../../mobile/RatingSourceIcon.astro";
+import { LANG_COOKIE, isLang, langOf, tFor, type Lang } from "../../mobile/i18n";
 
 const user = Astro.locals.user;
 // The theme in preferences applies; the cookie is a copy that MobileLayout reads.
@@ -17,12 +18,18 @@ let genres: { id: string; name: string }[] = [];
 let trailerSound = false;
 let stackAutoplay = false;
 let stackControls = "both";
+// The language works like the theme: preferences apply, the cookie mobile_lang is a copy.
+let lang: Lang = langOf(Astro.cookies);
 const COOKIE = { path: "/", maxAge: 60 * 60 * 24 * 400, sameSite: "lax" } as const;
 try {
   const saved = await fetchSettings(Astro.locals.token!);
   if (isTheme(saved.theme) && saved.theme !== theme) {
     theme = saved.theme;
     Astro.cookies.set("mobile_theme", theme, COOKIE);
+  }
+  if (isLang(saved.language) && saved.language !== lang) {
+    lang = saved.language;
+    Astro.cookies.set(LANG_COOKIE, lang, COOKIE);
   }
   if (saved.for_you) forYou = saved.for_you;
   if (Array.isArray(saved.genres)) genres = saved.genres;
@@ -36,8 +43,18 @@ try {
 } catch (e) {
   console.error("[mobile] Could not fetch the settings:", e);
 }
-// The genre chip's state as read aloud (the stored values are English, the interface Swedish).
-const GENRE_STATE_TEXT: Record<string, string> = { liked: "gillar", avoided: "undvik" };
+const t = tFor(lang);
+// Names and descriptions of themes and rating sources (THEMES and RATING_SOURCES in api.ts are Swedish).
+const THEME_TEXT: Record<string, [string, string]> = Object.fromEntries(
+  THEMES.map((x) => [x.id, [t(`settings.theme.${x.id}`), t(`settings.theme.${x.id}Desc`)]]),
+);
+const SOURCE_TEXT: Record<string, [string, string]> = Object.fromEntries(
+  RATING_SOURCES.map((k) => [k.id, [t(`settings.sources.${k.id}`), t(`settings.sources.${k.id}Desc`)]]),
+);
+// The choices of language, always written in their own language.
+const LANGUAGES: { id: Lang; name: string }[] = [{ id: "sv", name: "Svenska" }, { id: "en", name: "English" }];
+// The genre chip's state as read aloud (the stored values are English keys).
+const GENRE_STATE_TEXT: Record<string, string> = { liked: t("settings.forYou.liked"), avoided: t("settings.forYou.avoided") };
 // Phase 2: choices for For You and how often Explore changes its content.
 function genreState(genre: string): "liked" | "avoided" | "" {
   if (forYou.liked.includes(genre)) return "liked";
@@ -45,29 +62,31 @@ function genreState(genre: string): "liked" | "avoided" | "" {
   return "";
 }
 const SEGMENTS: { name: string; heading: string; choices: [string, string][]; value: string }[] = [
-  { name: "from_year", heading: "Från år", value: String(forYou.from_year ?? ""),
-    choices: [["", "Alla"], ["1990", "1990"], ["2000", "2000"], ["2010", "2010"], ["2020", "2020"]] },
-  { name: "type", heading: "Visa", value: forYou.type, choices: [["both", "Båda"], ["movie", "Filmer"], ["series", "Serier"]] },
-  { name: "featured_cadence", heading: "Nytt Utvalt", value: forYou.featured_cadence, choices: [["day", "Varje dag"], ["week", "Varje vecka"]] },
-  { name: "stack_controls", heading: "Styr högen med", value: stackControls,
-    choices: [["both", "Båda"], ["swipe", "Svep"], ["buttons", "Knappar"]] },
+  { name: "from_year", heading: t("settings.forYou.fromYear"), value: String(forYou.from_year ?? ""),
+    choices: [["", t("settings.forYou.all")], ["1990", "1990"], ["2000", "2000"], ["2010", "2010"], ["2020", "2020"]] },
+  { name: "type", heading: t("settings.forYou.show"), value: forYou.type,
+    choices: [["both", t("settings.forYou.both")], ["movie", t("settings.forYou.movies")], ["series", t("settings.forYou.series")]] },
+  { name: "featured_cadence", heading: t("settings.forYou.featuredCadence"), value: forYou.featured_cadence,
+    choices: [["day", t("settings.forYou.everyDay")], ["week", t("settings.forYou.everyWeek")]] },
+  { name: "stack_controls", heading: t("settings.forYou.stackControls"), value: stackControls,
+    choices: [["both", t("settings.forYou.both")], ["swipe", t("settings.forYou.swipe")], ["buttons", t("settings.forYou.buttons")]] },
 ];
 const name = user?.display_name || user?.username || "";
 ---
-<MobileLayout title="Inställningar" tabBar={false}>
+<MobileLayout title={t("settings.pageTitle")} tabBar={false}>
   <header class="top">
-    <a class="back" href="/m" aria-label="Tillbaka till Hem">
+    <a class="back" href="/m" aria-label={t("settings.back")}>
       <svg width="12" height="20" viewBox="0 0 12 20" aria-hidden="true"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
     </a>
-    <h1 class="serif">Inställningar</h1>
+    <h1 class="serif">{t("settings.pageTitle")}</h1>
   </header>
 
-  <p class="heading">Konto</p>
+  <p class="heading">{t("settings.account.heading")}</p>
   <ul class="group">
-    <li><span>Inloggad som</span><span class="value">{name}</span></li>
+    <li><span>{t("settings.account.signedInAs")}</span><span class="value">{name}</span></li>
   </ul>
 
-  <p class="heading" id="theme-heading">Tema</p>
+  <p class="heading" id="theme-heading">{t("settings.theme.heading")}</p>
   <div class="group themes" role="radiogroup" aria-labelledby="theme-heading" data-themes>
     {THEMES.map((t) => (
       <label class="theme">
@@ -76,37 +95,50 @@ const name = user?.display_name || user?.username || "";
           <span class="p-card"></span><span class="p-button"></span>
         </span>
         <span class="theme-text">
-          <span class="theme-name">{t.name}</span>
-          <span class="theme-desc">{t.description}</span>
+          <span class="theme-name">{THEME_TEXT[t.id][0]}</span>
+          <span class="theme-desc">{THEME_TEXT[t.id][1]}</span>
         </span>
         <svg class="check" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5 10 17.5 19 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </label>
     ))}
   </div>
 
-  <p class="heading" id="sources-heading">Betyg som visas</p>
+  <p class="heading" id="language-heading">{t("settings.language.heading")}</p>
+  <div class="group themes languages" role="radiogroup" aria-labelledby="language-heading" data-languages>
+    {LANGUAGES.map((l) => (
+      <label class="theme">
+        <input type="radio" name="language" value={l.id} checked={l.id === lang} />
+        <span class="theme-text">
+          <span class="theme-name" lang={l.id}>{l.name}</span>
+        </span>
+        <svg class="check" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5 10 17.5 19 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </label>
+    ))}
+  </div>
+
+  <p class="heading" id="sources-heading">{t("settings.sources.heading")}</p>
   <ul class="group sources" aria-labelledby="sources-heading" data-sources>
     {RATING_SOURCES.map((k) => (
       <li>
         <label class="source">
           <span class="source-sample" aria-hidden="true"><RatingSourceIcon source={k.id} /></span>
           <span class="theme-text">
-            <span class="theme-name">{k.name}</span>
-            <span class="theme-desc">{k.description}</span>
+            <span class="theme-name">{SOURCE_TEXT[k.id][0]}</span>
+            <span class="theme-desc">{SOURCE_TEXT[k.id][1]}</span>
           </span>
           <input type="checkbox" role="switch" class="toggle" value={k.id} checked={sources.includes(k.id)} />
         </label>
       </li>
     ))}
   </ul>
-  <p class="footer">Gäller affischer, Utforska och titelsidan.</p>
+  <p class="footer">{t("settings.sources.footer")}</p>
 
-  <p class="heading" id="for-you-heading">För dig</p>
+  <p class="heading" id="for-you-heading">{t("settings.forYou.heading")}</p>
   <div class="group for-you" aria-labelledby="for-you-heading" data-for-you-prefs>
     {genres.length > 0 && (
       <div class="row">
-        <span class="row-name">Genrer</span>
-        <span class="row-desc">Tryck en gång för gillar (grön), två för undvik (överstruken).</span>
+        <span class="row-name">{t("settings.forYou.genres")}</span>
+        <span class="row-desc">{t("settings.forYou.genresHelp")}</span>
         <div class="chips">
           {genres.map((g) => {
             const state = genreState(g.id);
@@ -131,20 +163,20 @@ const name = user?.display_name || user?.username || "";
       </div>
     ))}
   </div>
-  <p class="footer">Gillade genrer kommer först i högen, undvikna visas inte. Högen lär sig också av dina svep: Begär och Att se ger mer av liknande, Nej tack mindre, och nyare titlar kommer före äldre. Ändringar gäller från nästa besök i Utforska.</p>
+  <p class="footer">{t("settings.forYou.footer")}</p>
 
   <ul class="group sources">
-    <li><button type="button" class="button-row" data-reset>Återställ valen i högen</button></li>
+    <li><button type="button" class="button-row" data-reset>{t("settings.reset.button")}</button></li>
   </ul>
-  <p class="footer">Återställ tar bort Att se, Inte intresserad och det högen lärt sig av svepen för allt som visats i högen. Begäranden till Radarr och Sonarr ligger kvar.</p>
+  <p class="footer">{t("settings.reset.footer")}</p>
 
-  <p class="heading" id="trailer-heading">Trailers</p>
+  <p class="heading" id="trailer-heading">{t("settings.trailers.heading")}</p>
   <ul class="group sources" aria-labelledby="trailer-heading">
     <li>
       <label class="source">
         <span class="theme-text">
-          <span class="theme-name">Ljud</span>
-          <span class="theme-desc">Trailers börjar med ljud. Ändrar du ljudet på ett kort följer valet med i Utvalt och högen.</span>
+          <span class="theme-name">{t("settings.trailers.sound")}</span>
+          <span class="theme-desc">{t("settings.trailers.soundDesc")}</span>
         </span>
         <input type="checkbox" role="switch" class="toggle" data-trailer-setting="trailer_sound" checked={trailerSound} />
       </label>
@@ -152,45 +184,46 @@ const name = user?.display_name || user?.username || "";
     <li>
       <label class="source">
         <span class="theme-text">
-          <span class="theme-name">Spela direkt i högen</span>
-          <span class="theme-desc">Trailern börjar av sig själv efter 1,5 sekunder. Tryck på den för att se kortet igen.</span>
+          <span class="theme-name">{t("settings.trailers.autoplay")}</span>
+          <span class="theme-desc">{t("settings.trailers.autoplayDesc")}</span>
         </span>
         <input type="checkbox" role="switch" class="toggle" data-trailer-setting="stack_autoplay" checked={stackAutoplay} />
       </label>
     </li>
-    <li><a href="/m/trailers"><span>Nedladdade trailers</span><span class="arrow" aria-hidden="true">›</span></a></li>
+    <li><a href="/m/trailers"><span>{t("settings.trailers.downloaded")}</span><span class="arrow" aria-hidden="true">›</span></a></li>
   </ul>
-  <p class="footer">Trailers i Utvalt och För dig laddas ner till servern i bakgrunden (högst 720p), så att de spelas utan YouTube. En trailer på en titelsida hämtas när sidan öppnas. Det som inte visas längre tas bort efter ett dygn.</p>
+  <p class="footer">{t("settings.trailers.footer")}</p>
 
-  <p class="heading" id="notifications-heading">Notiser</p>
+  <p class="heading" id="notifications-heading">{t("settings.push.heading")}</p>
   <ul class="group sources" aria-labelledby="notifications-heading">
     <li>
       <label class="source">
         <span class="theme-text">
-          <span class="theme-name">Notis när något är nedladdat</span>
-          <span class="theme-desc" data-push-text>Kollar…</span>
+          <span class="theme-name">{t("settings.push.toggle")}</span>
+          <span class="theme-desc" data-push-text>{t("settings.push.checking")}</span>
         </span>
         <input type="checkbox" role="switch" class="toggle" data-push-toggle disabled />
       </label>
     </li>
-    <li><button type="button" class="button-row" data-push-test hidden>Skicka en testnotis</button></li>
-    <li><button type="button" class="button-row" data-push-hook hidden>Kopiera adressen för Radarr och Sonarr</button></li>
+    <li><button type="button" class="button-row" data-push-test hidden>{t("settings.push.test")}</button></li>
+    <li><button type="button" class="button-row" data-push-hook hidden>{t("settings.push.copyHook")}</button></li>
   </ul>
-  <p class="footer">Du får en notis när det du begärt eller lagt i Att se är nedladdat, och ett tryck öppnar titeln. Notiser kräver att Scrob ligger på hemskärmen: tryck på Dela i Safari, välj Lägg till på hemskärmen och öppna appen därifrån. Lägg sedan adressen ovan som webhook i Radarr och Sonarr (Settings, Connect, Webhook, med On Import ibockad, metod POST).</p>
+  <p class="footer">{t("settings.push.footer")}</p>
 
-  <p class="heading">Scrob</p>
+  <p class="heading">{t("settings.scrob.heading")}</p>
   <ul class="group">
-    <li><a href="/connections" data-astro-reload><span>Anslutningar</span><span class="arrow" aria-hidden="true">›</span></a></li>
-    <li><a href="/m/classic" data-astro-reload><span>Öppna gamla Scrob</span><span class="arrow" aria-hidden="true">›</span></a></li>
+    <li><a href="/connections" data-astro-reload><span>{t("settings.scrob.connections")}</span><span class="arrow" aria-hidden="true">›</span></a></li>
+    <li><a href="/m/classic" data-astro-reload><span>{t("settings.scrob.openClassic")}</span><span class="arrow" aria-hidden="true">›</span></a></li>
   </ul>
 
   <ul class="group">
-    <li><a href="/logout" data-astro-reload class="danger"><span>Logga ut</span></a></li>
+    <li><a href="/logout" data-astro-reload class="danger"><span>{t("settings.scrob.logout")}</span></a></li>
   </ul>
 </MobileLayout>
 
 <script>
   import { showToast } from "../../mobile/toast";
+  import { LANG_COOKIE, currentLang, t } from "../../mobile/i18n";
 
   const postJson = (url: string, data?: unknown) =>
     fetch(url, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: data ? JSON.stringify(data) : undefined });
@@ -224,11 +257,34 @@ const name = user?.display_name || user?.username || "";
         const previous = group.querySelector<HTMLInputElement>(`input[value="${before}"]`);
         apply(before, previous?.dataset.color);
         previous!.checked = true;
-        showToast("Temat gick inte att spara. Försök igen.");
+        showToast(t("settings.theme.saveError"));
       }
     });
   }
   document.addEventListener("astro:page-load", initTheme);
+
+  // Language: saved in preferences (the backend's texts and notifications) and in the cookie mobile_lang,
+  // then the page is reloaded fully so that everything is drawn in the new language.
+  function initLanguage(): void {
+    const group = document.querySelector<HTMLElement>("[data-languages]");
+    if (!group || group.dataset.init) return;
+    group.dataset.init = "1";
+    group.addEventListener("change", async (e) => {
+      const r = e.target as HTMLInputElement;
+      const before = currentLang();
+      setCookie(LANG_COOKIE, r.value);
+      try {
+        await saveSettings({ language: r.value });
+        location.reload();
+      } catch {
+        setCookie(LANG_COOKIE, before);
+        const previous = group.querySelector<HTMLInputElement>(`input[value="${before}"]`);
+        if (previous) previous.checked = true;
+        showToast(t("settings.language.saveError"));
+      }
+    });
+  }
+  document.addEventListener("astro:page-load", initLanguage);
 
   function initSources(): void {
     const group = document.querySelector<HTMLElement>("[data-sources]");
@@ -245,7 +301,7 @@ const name = user?.display_name || user?.username || "";
       } catch {
         box.checked = !box.checked;
         set(selected());
-        showToast("Valet gick inte att spara. Försök igen.");
+        showToast(t("settings.saveError"));
       }
     });
   }
@@ -257,8 +313,8 @@ const name = user?.display_name || user?.username || "";
     if (!group || group.dataset.init) return;
     group.dataset.init = "1";
     const NEXT: Record<string, string> = { "": "liked", liked: "avoided", avoided: "" };
-    // Read aloud in Swedish, like the rest of the interface.
-    const STATE_TEXT: Record<string, string> = { liked: "gillar", avoided: "undvik" };
+    // Read aloud in the interface's language.
+    const STATE_TEXT: Record<string, string> = { liked: t("settings.forYou.liked"), avoided: t("settings.forYou.avoided") };
     const set = (chip: HTMLElement, state: string) => {
       chip.dataset.state = state;
       chip.setAttribute("aria-label", `${chip.dataset.name}${state ? `, ${STATE_TEXT[state]}` : ""}`);
@@ -279,7 +335,7 @@ const name = user?.display_name || user?.username || "";
         await saveSettings(stackControls ? { stack_controls: stackControls } : { for_you: read() });
       } catch {
         undo();
-        showToast("Valet gick inte att spara. Försök igen.");
+        showToast(t("settings.saveError"));
       }
     };
     group.addEventListener("click", (e) => {
@@ -312,15 +368,15 @@ const name = user?.display_name || user?.username || "";
     if (!button || button.dataset.init) return;
     button.dataset.init = "1";
     button.addEventListener("click", async () => {
-      if (!confirm("Ta bort Att se och Inte intresserad för allt som visats i högen?")) return;
+      if (!confirm(t("settings.reset.confirm"))) return;
       button.disabled = true;
       try {
         const res = await fetch("/api/proxy/mobile/for-you/reset", { method: "POST", credentials: "same-origin" });
         if (!res.ok) throw new Error(String(res.status));
         const d = (await res.json()) as { watchlist_removed: number; not_interested_removed: number };
-        showToast(`Återställt: ${d.watchlist_removed} ur Att se och ${d.not_interested_removed} bortvalda.`);
+        showToast(t("settings.reset.done", { watchlist: d.watchlist_removed, notInterested: d.not_interested_removed }));
       } catch {
-        showToast("Det gick inte att återställa. Försök igen.");
+        showToast(t("settings.reset.error"));
       } finally {
         button.disabled = false;
       }
@@ -341,7 +397,7 @@ const name = user?.display_name || user?.username || "";
     const test = document.querySelector<HTMLButtonElement>("[data-push-test]")!;
     const hook = document.querySelector<HTMLButtonElement>("[data-push-hook]")!;
     if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
-      text.textContent = "Lägg till Scrob på hemskärmen och öppna den därifrån för att kunna slå på notiser.";
+      text.textContent = t("settings.push.unsupported");
       return;
     }
     let status: { public_key: string; hook_path: string } | null = null;
@@ -350,7 +406,7 @@ const name = user?.display_name || user?.username || "";
       if (!res.ok) throw new Error(String(res.status));
       status = await res.json();
     } catch {
-      text.textContent = "Notiserna gick inte att hämta just nu.";
+      text.textContent = t("settings.push.fetchError");
       return;
     }
     // The mobile layout registers no service worker itself, so it is done here (harmless if it already exists).
@@ -359,7 +415,7 @@ const name = user?.display_name || user?.username || "";
       reg = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
       await navigator.serviceWorker.ready;
     } catch {
-      text.textContent = "Notiserna gick inte att starta i den här webbläsaren.";
+      text.textContent = t("settings.push.startError");
       return;
     }
     const showState = async (): Promise<void> => {
@@ -368,8 +424,8 @@ const name = user?.display_name || user?.username || "";
       toggle.disabled = Notification.permission === "denied";
       test.hidden = !toggle.checked;
       hook.hidden = false;
-      if (Notification.permission === "denied") text.textContent = "Notiser är avstängda för Scrob i iPhonens inställningar.";
-      else text.textContent = toggle.checked ? "På den här iPhonen." : "Av på den här iPhonen.";
+      if (Notification.permission === "denied") text.textContent = t("settings.push.denied");
+      else text.textContent = toggle.checked ? t("settings.push.onHere") : t("settings.push.offHere");
     };
     await showState();
     toggle.addEventListener("change", async () => {
@@ -382,17 +438,17 @@ const name = user?.display_name || user?.username || "";
           const j = sub.toJSON();
           const res = await postJson("/api/proxy/mobile/push/subscribe", { endpoint: j.endpoint, keys: j.keys });
           if (!res.ok) throw new Error(String(res.status));
-          showToast("Notiser är på.");
+          showToast(t("settings.push.turnedOn"));
         } else {
           const sub = await reg.pushManager.getSubscription();
           if (sub) {
             await postJson("/api/proxy/mobile/push/unsubscribe", { endpoint: sub.endpoint });
             await sub.unsubscribe();
           }
-          showToast("Notiser är av.");
+          showToast(t("settings.push.turnedOff"));
         }
       } catch {
-        showToast("Det gick inte att ändra notiserna. Försök igen.");
+        showToast(t("settings.push.changeError"));
       } finally {
         await showState();
       }
@@ -402,9 +458,9 @@ const name = user?.display_name || user?.username || "";
       try {
         const res = await postJson("/api/proxy/mobile/push/test");
         const d = (await res.json()) as { sent: number; responses?: string[] };
-        showToast(d.sent ? "Testnotis skickad." : `Ingen tog emot den. ${(d.responses ?? []).join("; ")}`);
+        showToast(d.sent ? t("settings.push.testSent") : t("settings.push.testNobody", { responses: (d.responses ?? []).join("; ") }));
       } catch {
-        showToast("Testnotisen gick inte att skicka.");
+        showToast(t("settings.push.testError"));
       } finally {
         test.disabled = false;
       }
@@ -412,9 +468,9 @@ const name = user?.display_name || user?.username || "";
     hook.addEventListener("click", async () => {
       try {
         await navigator.clipboard.writeText(location.origin + status!.hook_path);
-        showToast("Adressen är kopierad.");
+        showToast(t("settings.push.copied"));
       } catch {
-        showToast("Det gick inte att kopiera adressen.");
+        showToast(t("settings.push.copyError"));
       }
     });
   }
@@ -431,7 +487,7 @@ const name = user?.display_name || user?.username || "";
           if (toggle.dataset.trailerSetting === "trailer_sound") sessionStorage.removeItem("mobile:trailer-sound");
         } catch {
           toggle.checked = !toggle.checked;
-          showToast("Valet gick inte att spara. Försök igen.");
+          showToast(t("settings.saveError"));
         }
       });
     }
@@ -516,6 +572,9 @@ const name = user?.display_name || user?.username || "";
     gap: 14px;
     min-height: 68px;
     padding: 10px 16px;
+  }
+  .languages .theme {
+    min-height: 52px;
   }
   .themes .theme + .theme {
     border-top: 1px solid var(--line-2);

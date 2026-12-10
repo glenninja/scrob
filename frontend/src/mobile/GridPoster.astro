@@ -5,14 +5,17 @@
 import type { ShelfItem } from "./api";
 import { isMobile, image, titleLink } from "./api";
 import { decimal } from "./format";
+import { langOf, tFor } from "./i18n";
 
 interface Props { item: ShelfItem }
 const { item: t } = Astro.props;
+const lang = langOf(Astro.cookies);
+const tr = tFor(lang);
 const link = titleLink(t.type, t.tmdb_id, t.tvdb_id);
 const src = image(t.poster, "w185");
 const name = t.year ? `${t.title} (${t.year})` : t.title;
-const rating = t.my_rating != null ? decimal(t.my_rating) : null;
-const label = [name, rating !== null ? `ditt betyg ${rating}` : ""].filter(Boolean).join(", ");
+const rating = t.my_rating != null ? decimal(t.my_rating, undefined, lang) : null;
+const label = [name, rating !== null ? tr("common.poster.yourRating", { rating }) : ""].filter(Boolean).join(", ");
 ---
 <li
   class="grid-item"
@@ -36,7 +39,7 @@ const label = [name, rating !== null ? `ditt betyg ${rating}` : ""].filter(Boole
     data-type={t.type}
     data-tmdb={t.tmdb_id ?? undefined}
     data-name={t.title}
-    data-subtitle={[t.type === "movie" ? "Film" : "Serie", t.year].filter(Boolean).join(", ")}
+    data-subtitle={[tr(t.type === "movie" ? "common.kind.movie" : "common.kind.series"), t.year].filter(Boolean).join(", ")}
     data-rating={t.my_rating ?? undefined}
     data-watchlist={t.in_watchlist ? "1" : "0"}
   >

@@ -1,5 +1,6 @@
 // Scrob Mobile – calls from the server (SSR) to the backend. Fork-owned file.
 // The client calls /api/proxy/... instead (see home/client.ts).
+import { translate, type Lang } from "./i18n";
 
 const BACKEND_PORT = (import.meta.env.BACKEND_PORT as string | undefined) ?? "7331";
 const BASE = `http://localhost:${BACKEND_PORT}`;
@@ -164,14 +165,14 @@ export interface Explore {
   stack_autoplay?: boolean;
 }
 
-/** Attributes for long press (quickMenu.ts) on a TMDB card. */
-export function quickData(k: Card): Record<string, string> {
+/** Attributes for long press (quickMenu.ts) on a TMDB card. `lang` is for the subtitle (Film/Movie). */
+export function quickData(k: Card, lang: Lang = "sv"): Record<string, string> {
   const d: Record<string, string> = {
     "data-quick": "",
     "data-type": k.type,
     "data-tmdb": String(k.tmdb_id),
     "data-name": k.title,
-    "data-subtitle": [k.type === "movie" ? "Film" : "Serie", k.year].filter(Boolean).join(", "),
+    "data-subtitle": [translate(lang, k.type === "movie" ? "common.kind.movie" : "common.kind.series"), k.year].filter(Boolean).join(", "),
     "data-watchlist": k.in_watchlist ? "1" : "0",
     "data-genres": (k.genres ?? []).join(","),
     "data-watched": k.watched ? "1" : "0",
@@ -329,6 +330,8 @@ export function titleLink(type: MediaKind, tmdbId: number | null, tvdbId?: numbe
 export const isMobile = (href: string | null | undefined) => !!href && href.startsWith("/m/");
 
 export type Theme = "cinema" | "streaming" | "scrob";
+// The names and descriptions below are in Swedish; the translated texts are
+// common.theme.<id> and common.theme.<id>.description (see i18n/common.ts).
 export const THEMES: { id: Theme; name: string; description: string; bg: string; surface: string; accent: string }[] = [
   { id: "cinema", name: "Biograf", description: "Varm svart, bärnsten och serif", bg: "#0d0c0b", surface: "#201d1a", accent: "#f5b74a" },
   { id: "streaming", name: "Streaming", description: "Blåsvart med glas, vitt och SF", bg: "#080b12", surface: "#1c2230", accent: "#ffffff" },
@@ -338,6 +341,7 @@ export function isTheme(v: unknown): v is Theme {
   return v === "cinema" || v === "streaming" || v === "scrob";
 }
 export type RatingSourceId = "imdb" | "rt" | "audience";
+// Translated: common.source.<id> and common.source.<id>.description (see i18n/common.ts).
 export const RATING_SOURCES: { id: RatingSourceId; name: string; description: string }[] = [
   { id: "imdb", name: "IMDb", description: "Betyg 1–10 från IMDb" },
   { id: "rt", name: "Kritiker", description: "Rotten Tomatoes, andel positiva recensioner" },
@@ -369,6 +373,7 @@ export interface Settings {
   trailer_sound?: boolean;
   stack_autoplay?: boolean;
   genres?: { id: string; name: string }[];
+  language?: "sv" | "en";
 }
 export function fetchSettings(token: string): Promise<Settings> {
   return fetchJson(token, "/mobile/settings");

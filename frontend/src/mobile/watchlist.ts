@@ -1,6 +1,7 @@
 // Scrob Mobile – watchlist: add and remove from any page (T5, U1).
 // One click changes every button for the same title and shows Undo (principle 6).
 import { showToast } from "./toast";
+import { t } from "./i18n";
 
 type MediaKind = "movie" | "series";
 
@@ -38,17 +39,17 @@ async function toggle(button: HTMLButtonElement): Promise<void> {
     await setOnList(type, Number(tmdb), on);
   } catch {
     show(type, tmdb, !on);
-    showToast(on ? "Det gick inte att lägga i Att se. Försök igen." : "Det gick inte att ta bort från Att se.");
+    showToast(on ? t("common.watchlist.addFailed") : t("common.watchlist.removeFailed"));
     return;
   } finally {
     all.forEach((b) => (b.disabled = false));
   }
-  showToast(on ? `${name} ligger i Att se` : `${name} togs bort från Att se`, async () => {
+  showToast(on ? t("common.watchlist.added", { name }) : t("common.watchlist.removed", { name }), async () => {
     try {
       await setOnList(type, Number(tmdb), !on);
       show(type, tmdb, !on);
     } catch {
-      showToast("Det gick inte att ångra.");
+      showToast(t("common.undoFailed"));
     }
   });
 }

@@ -1,6 +1,7 @@
 // Scrob Mobile – "Inte intresserad" (U9): hides a suggestion and gives fewer similar ones.
 // Can be undone. The backend saves the choice in user_settings.preferences.
 import { showToast } from "./toast";
+import { t } from "./i18n";
 
 function cards(type: string, tmdb: string): HTMLElement[] {
   return [...document.querySelectorAll<HTMLElement>(`[data-quick][data-can-dismiss="1"][data-type="${type}"][data-tmdb="${tmdb}"]`)]
@@ -38,14 +39,14 @@ document.addEventListener("click", async (e) => {
   mark(type, tmdb, true);
   if (!(await send(type, tmdb, genres, true))) {
     mark(type, tmdb, false);
-    showToast("Det gick inte att spara. Försök igen.");
+    showToast(t("common.saveFailed"));
     return;
   }
-  showToast(`${name} visas inte mer`, async () => {
+  showToast(t("common.notInterested.done", { name }), async () => {
     mark(type, tmdb, false);
     if (!(await send(type, tmdb, genres, false))) {
       mark(type, tmdb, true);
-      showToast("Det gick inte att ångra. Försök igen.");
+      showToast(t("common.undoFailedRetry"));
     }
   });
 });

@@ -3,6 +3,7 @@
 // Hämtas 42 %) is fetched once the page is shown and refreshed while something downloads.
 import "./dragPanel";
 import { showToast } from "./toast";
+import { currentLang, t } from "./i18n";
 import type { RequestPanel, RequestStatus, SeasonChoice } from "./api";
 
 const REFRESH_MS = 15_000;
@@ -24,24 +25,27 @@ async function json<T>(res: Response): Promise<T> {
 
 // ── The buttons' label (B3) ──────────────────────────────────────────────────
 
-export function label(s: RequestStatus, empty = "Begär", waiting = "Väntar på release"): string {
+export function label(s: RequestStatus, empty = t("common.request.request"), waiting = t("common.request.waiting")): string {
   switch (s.stage) {
-    case "requested": return "Begärd";
+    case "requested": return t("common.request.requested");
     case "waiting": return waiting;
-    case "downloading": return s.percent != null ? `Hämtas ${s.percent} %` : "Hämtas";
-    case "downloaded": return "Nedladdad";
+    case "downloading": return s.percent != null ? t("common.request.downloadingPercent", { percent: s.percent }) : t("common.request.downloading");
+    case "downloaded": return t("common.request.downloaded");
     default: return empty;
   }
 }
 
 function stateText(s: RequestStatus, service: string): string {
   switch (s.stage) {
-    case "requested": return `Begärd i ${service}. Den letas efter men har inte hittats än.`;
-    case "waiting": return `Begärd i ${service}. Väntar på release.`;
-    case "downloading": return `Hämtas: <strong>${s.percent ?? 0} %</strong>${s.time_left ? `, ${esc(s.time_left)} kvar` : ""}.`;
+    case "requested": return t("common.request.stateRequested", { service });
+    case "waiting": return t("common.request.stateWaiting", { service });
+    case "downloading": return t("common.request.stateDownloading", {
+      percent: s.percent ?? 0,
+      left: s.time_left ? t("common.request.stateTimeLeft", { time: esc(s.time_left) }) : "",
+    });
     case "downloaded": return service === "Sonarr"
-      ? "Allt som är begärt är nedladdat. Välj fler säsonger nedan."
-      : "Nedladdad. Den syns i Jellyfin efter nästa genomsökning.";
+      ? t("common.request.stateDownloadedSeries")
+      : t("common.request.stateDownloadedMovie");
     default: return "";
   }
 }
@@ -56,7 +60,7 @@ function show(type: string, tmdb: string, s: RequestStatus): void {
     if (s.stage === "downloaded" && type === "series") {
       k.dataset.stage = "none";
       const lbl = k.querySelector<HTMLElement>("[data-label]");
-      if (lbl) lbl.textContent = k.dataset.emptyLabel ?? "Begär";
+      if (lbl) lbl.textContent = k.dataset.emptyLabel ?? t("common.request.request");
       continue;
     }
     k.dataset.stage = s.stage;
@@ -126,11 +130,11 @@ export async function requestFromStack(type: string, tmdb: string, name: string)
         const res = await sendRequest(type, tmdb, { profile: f.profile, root_folder: f.root_folder });
         const profile = d.profiles?.find((p) => p.id === f.profile)?.name;
         show(type, tmdb, res.status);
-        showToast(profile ? `${name} är begärd i ${profile}` : `${name} är begärd`);
+        showToast(profile ? t("common.request.doneIn", { name, profile }) : t("common.request.done", { name }));
         return true;
       }
     } catch (e) {
-      showToast(`Begäran gick inte iväg: ${(e as Error).message}`);
+      showToast(t("common.request.failed", { error: (e as Error).message }));
       return false;
     }
   }
@@ -143,7 +147,7 @@ export async function undoRequest(type: string, tmdb: string, name: string): Pro
     await remove(type, tmdb);
     return true;
   } catch (e) {
-    showToast(`Det gick inte att ångra begäran för ${name}: ${(e as Error).message}`);
+    showToast(t("common.request.undoFailed", { name, error: (e as Error).message }));
     return false;
   }
 }
@@ -172,13 +176,15 @@ function finish(s: PanelState | null, ok: boolean): void {
 const panel = () => document.querySelector<HTMLDialogElement>("[data-request-panel]");
 
 function freeText(gb: number): string {
-  return gb >= 1000 ? `${(gb / 1000).toFixed(1).replace(".", ",")} TB` : `${gb} GB`;
+  if (gb < 1000) return `${gb} GB`;
+  const tb = (gb / 1000).toFixed(1);
+  return `${currentLang() === "en" ? tb : tb.replace(".", ",")} TB`;
 }
 
 /** The line under the season's number: Klar or Begärd when it is monitored, otherwise the episode count. */
 function seasonSubtitle(s: NonNullable<RequestPanel["seasons"]>[number]): string {
-  if (s.monitored) return s.episodes && s.files >= s.episodes ? "Klar" : "Begärd";
-  return s.episodes ? `${s.episodes} avsn.` : "";
+  if (s.monitored) return s.episodes && s.files >= s.episodes ? t("common.request.seasonDone") : t("common.request.requested");
+  return s.episodes ? t("common.request.episodesShort", { count: s.episodes }) : "";
 }
 
 function render(): void {
@@ -188,12 +194,13 @@ function render(): void {
   const submit = p.querySelector<HTMLButtonElement>("[data-request-submit]")!;
   const d = state.data;
   if (!d) {
-    body.innerHTML = '<p class="b-empty">Hämtar …</p>';
+    body.innerHTML = `<p class="b-empty">${t("common.loading")}</p>`;
     submit.disabled = true;
     return;
   }
   if (!d.configured) {
-    body.innerHTML = `<p class="b-error">${d.service} är inte inställt än. Lägg in adress och API-nyckel i gamla Scrob under <a href="/connections" data-astro-reload>Anslutningar</a>.</p>`;
+    const link = `<a href="/connections" data-astro-reload>${t("common.request.connections")}</a>`;
+    body.innerHTML = `<p class="b-error">${t("common.request.notConfigured", { service: d.service, link })}</p>`;
     submit.disabled = true;
     return;
   }
@@ -202,7 +209,7 @@ function render(): void {
   if (stateHtml) parts.push(`<p class="b-state">${stateHtml}</p>`);
 
   const profiles = d.profiles ?? [];
-  parts.push('<p class="b-heading" id="b-quality">Kvalitet</p><div class="b-choices" role="group" aria-labelledby="b-quality">');
+  parts.push(`<p class="b-heading" id="b-quality">${t("common.request.quality")}</p><div class="b-choices" role="group" aria-labelledby="b-quality">`);
   for (const pr of profiles) {
     parts.push(`<button type="button" data-profile="${pr.id}" aria-pressed="${pr.id === state.profile}">${esc(pr.name)}</button>`);
   }
@@ -210,9 +217,9 @@ function render(): void {
 
   const folders = d.root_folders ?? [];
   if (folders.length > 1) {
-    parts.push('<p class="b-heading" id="b-folder">Mapp</p><div class="b-choices" role="group" aria-labelledby="b-folder">');
+    parts.push(`<p class="b-heading" id="b-folder">${t("common.request.folder")}</p><div class="b-choices" role="group" aria-labelledby="b-folder">`);
     for (const m of folders) {
-      const free = m.free_gb != null ? `<small>${freeText(m.free_gb)} ledigt</small>` : "";
+      const free = m.free_gb != null ? `<small>${t("common.request.free", { size: freeText(m.free_gb) })}</small>` : "";
       parts.push(`<button type="button" data-root-folder="${esc(m.path)}" aria-pressed="${m.path === state.rootFolder}">${esc(m.path)}${free}</button>`);
     }
     parts.push("</div>");
@@ -220,17 +227,17 @@ function render(): void {
 
   if (state.type === "series") {
     const s = d.seasons ?? [];
-    parts.push('<p class="b-heading" id="b-seasons-label">Säsonger</p><div class="b-choices" role="group" aria-labelledby="b-seasons-label">');
-    for (const [v, text] of [["all", "Alla"], ["future", "Bara kommande"], ["selected", "Välj"]] as const) {
+    parts.push(`<p class="b-heading" id="b-seasons-label">${t("common.request.seasons")}</p><div class="b-choices" role="group" aria-labelledby="b-seasons-label">`);
+    for (const [v, text] of [["all", t("common.request.seasonsAll")], ["future", t("common.request.seasonsFuture")], ["selected", t("common.request.seasonsSelected")]] as const) {
       parts.push(`<button type="button" data-season-choice="${v}" aria-pressed="${state.seasons === v}">${text}</button>`);
     }
     parts.push("</div>");
     if (state.seasons === "selected" && s.length) {
-      parts.push('<div class="b-choices b-seasons" role="group" aria-label="Välj säsonger">');
+      parts.push(`<div class="b-choices b-seasons" role="group" aria-label="${t("common.request.chooseSeasons")}">`);
       for (const x of s) {
         const sub = seasonSubtitle(x);
         const on = x.monitored || state.selected.has(x.number);
-        parts.push(`<button type="button" data-season="${x.number}" aria-pressed="${on}"${x.monitored ? " disabled" : ""} aria-label="Säsong ${x.number}${sub ? `, ${sub}` : ""}">S${x.number}${sub ? `<small>${sub}</small>` : ""}</button>`);
+        parts.push(`<button type="button" data-season="${x.number}" aria-pressed="${on}"${x.monitored ? " disabled" : ""} aria-label="${t("common.request.seasonLabel", { season: x.number })}${sub ? `, ${sub}` : ""}">S${x.number}${sub ? `<small>${sub}</small>` : ""}</button>`);
       }
       parts.push("</div>");
     }
@@ -239,8 +246,8 @@ function render(): void {
 
   const newSeasons = state.type !== "series" || state.seasons !== "selected" || state.selected.size > 0;
   submit.disabled = state.profile == null || !state.rootFolder || !newSeasons;
-  let buttonText = "Begär";
-  if (d.exists) buttonText = state.type === "series" ? "Begär säsonger" : "Sök igen";
+  let buttonText = t("common.request.request");
+  if (d.exists) buttonText = t(state.type === "series" ? "common.request.seasonsButton" : "common.request.searchAgain");
   submit.textContent = buttonText;
 }
 
@@ -257,7 +264,7 @@ async function openPanel(type: string, tmdb: string, name: string, done?: (ok: b
     p.addEventListener("close", () => finish(state, false));
   }
   const mine = state;
-  p.querySelector("[data-request-name]")!.textContent = mine.name || "Begär";
+  p.querySelector("[data-request-name]")!.textContent = mine.name || t("common.request.request");
   render();
   p.showModal();
   try {
@@ -272,7 +279,7 @@ async function openPanel(type: string, tmdb: string, name: string, done?: (ok: b
   } catch (e) {
     if (state !== mine) return;
     p.querySelector("[data-request-body]")!.innerHTML =
-      `<p class="b-error">Det gick inte att nå ${mine.type === "movie" ? "Radarr" : "Sonarr"}: ${esc((e as Error).message)}. Försök igen om en stund.</p>`;
+      `<p class="b-error">${t("common.request.unreachable", { service: mine.type === "movie" ? "Radarr" : "Sonarr", error: esc((e as Error).message) })}</p>`;
   }
 }
 
@@ -281,7 +288,7 @@ async function submit(p: HTMLDialogElement): Promise<void> {
   if (!s?.data) return;
   const button = p.querySelector<HTMLButtonElement>("[data-request-submit]")!;
   button.disabled = true;
-  button.textContent = "Skickar …";
+  button.textContent = t("common.request.sending");
   // From the For You stack the stack's own Undo button applies, so the toast only shows the message.
   const fromStack = !!s.done;
   try {
@@ -290,24 +297,24 @@ async function submit(p: HTMLDialogElement): Promise<void> {
     p.close();
     show(s.type, s.tmdb, res.status);
     if (fromStack) {
-      showToast(`${s.name} är begärd`);
+      showToast(t("common.request.done", { name: s.name }));
       return;
     }
     void refresh(s.type, s.tmdb);
     showToast(
-      `${s.name} är begärd`,
+      t("common.request.done", { name: s.name }),
       res.created ? async () => {
         try {
           await remove(s.type, s.tmdb);
-          showToast(`Begäran för ${s.name} togs bort`);
+          showToast(t("common.request.removed", { name: s.name }));
         } catch (e) {
-          showToast(`Det gick inte att ångra: ${(e as Error).message}`);
+          showToast(t("common.undoFailedWith", { error: (e as Error).message }));
         }
       } : undefined,
     );
   } catch (e) {
     render();
-    showToast(`Begäran gick inte iväg: ${(e as Error).message}`);
+    showToast(t("common.request.failed", { error: (e as Error).message }));
   }
 }
 

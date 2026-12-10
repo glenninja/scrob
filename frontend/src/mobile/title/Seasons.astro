@@ -4,9 +4,12 @@
 import type { Episode, Season } from "../api";
 import RatingButton from "./RatingButton.astro";
 import { dateText } from "../format";
+import { langOf, tFor } from "../i18n";
 
 interface Props { seasons: Season[]; tmdbId: number; name: string; oldLink: string }
 const { seasons, tmdbId, name, oldLink } = Astro.props;
+const lang = langOf(Astro.cookies);
+const t = tFor(lang);
 // Start on the season you are in the middle of, otherwise the last one you watched anything of, otherwise the first.
 const ongoing = seasons.find((s) => s.watched_count > 0 && s.watched_count < s.episodes.filter((a) => a.aired).length);
 const latest = [...seasons].reverse().find((s) => s.watched_count > 0);
@@ -14,15 +17,15 @@ const start = (ongoing ?? latest ?? seasons[0])?.number;
 
 /** The episode's state for screen readers. */
 function episodeState(a: Episode): string {
-  if (a.watched) return ", sett";
-  return a.aired ? ", inte sett" : ", inte sänt än";
+  if (a.watched) return t("title.seasons.episodeWatched");
+  return a.aired ? t("title.seasons.episodeNotWatched") : t("title.seasons.episodeNotAired");
 }
 ---
 {seasons.length > 0 && (
   <section class="seasons" aria-labelledby="seasons-heading" data-seasons>
-    <h2 id="seasons-heading" class="serif">Säsonger</h2>
+    <h2 id="seasons-heading" class="serif">{t("title.seasons.heading")}</h2>
     {seasons.length > 1 && (
-      <div class="choices" role="tablist" aria-label="Välj säsong">
+      <div class="choices" role="tablist" aria-label={t("title.seasons.choose")}>
         {seasons.map((s) => (
           <button
             type="button"
@@ -34,7 +37,7 @@ function episodeState(a: Episode): string {
             data-season-tab={s.number}
           >
             S{s.number}
-            {s.watched_count > 0 && s.watched_count >= s.episode_count && <span class="done" aria-label=", sedd">✓</span>}
+            {s.watched_count > 0 && s.watched_count >= s.episode_count && <span class="done" aria-label={t("title.seasons.done")}>✓</span>}
           </button>
         ))}
       </div>
@@ -52,14 +55,14 @@ function episodeState(a: Episode): string {
         >
           <div class="header">
             <div>
-              <h3>Säsong {s.number}{s.year ? <span class="year">, {s.year}</span> : null}</h3>
-              <p class="progress-text">{`${s.watched_count} av ${s.episode_count} sedda${aired < s.episode_count ? `, ${s.episode_count - aired} inte sända än` : ""}`}{s.in_jellyfin && <span class="jf">, i Jellyfin</span>}</p>
+              <h3>{t("title.seasons.season", { number: s.number })}{s.year ? <span class="year">, {s.year}</span> : null}</h3>
+              <p class="progress-text">{t("title.seasons.progress", { watched: s.watched_count, count: s.episode_count, notAired: s.episode_count - aired })}{s.in_jellyfin && <span class="jf">{t("title.seasons.inJellyfin")}</span>}</p>
             </div>
             {s.watched_count > 0 && (
-              <RatingButton mediaType="series" tmdbId={tmdbId} season={s.number} name={`${name} säsong ${s.number}`} current={s.my_rating} small />
+              <RatingButton mediaType="series" tmdbId={tmdbId} season={s.number} name={t("title.seasons.seasonName", { name, number: s.number })} current={s.my_rating} small />
             )}
           </div>
-          <div class="bar" role="progressbar" aria-label={`Säsong ${s.number}`} aria-valuemin="0" aria-valuemax={s.episode_count} aria-valuenow={s.watched_count}>
+          <div class="bar" role="progressbar" aria-label={t("title.seasons.season", { number: s.number })} aria-valuemin="0" aria-valuemax={s.episode_count} aria-valuenow={s.watched_count}>
             <span style={`width:${pct}%`} />
           </div>
           <ol class="episodes">
@@ -69,7 +72,7 @@ function episodeState(a: Episode): string {
                 <span class="nr">{a.number}</span>
                 <span class="t">{a.title}</span>
                 <span class="visually-hidden">{episodeState(a)}</span>
-                {!a.aired && <span class="when" aria-hidden="true">{dateText(a.date) || "kommer"}</span>}
+                {!a.aired && <span class="when" aria-hidden="true">{dateText(a.date, lang) || t("title.seasons.comingSoon")}</span>}
               </li>
             ))}
           </ol>
@@ -77,8 +80,8 @@ function episodeState(a: Episode): string {
       );
     })}
     <p class="footer">
-      Bockas av automatiskt från Jellyfin och Infuse.
-      <a href={oldLink} data-astro-reload>Sett någon annanstans?</a>
+      {t("title.seasons.footer")}
+      <a href={oldLink} data-astro-reload>{t("title.seasons.watchedElsewhere")}</a>
     </p>
   </section>
 )}

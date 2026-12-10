@@ -36,6 +36,7 @@ from sqlalchemy.orm import selectinload
 from sqlalchemy.orm.attributes import flag_modified
 
 from core import mobile_sources
+from core.mobile_i18n import language_of, pick
 from core.native_watchlist import get_watchlist
 from core.rewatch import capped_season_episode_counts
 from core.timeutil import utcnow
@@ -202,17 +203,20 @@ def _new_status(has_file: bool, downloading: bool) -> str:
     return "missing"
 
 
-def _episode_text(card: dict) -> str:
+def _episode_text(card: dict, lang: str = "sv") -> str:
     if card["count"] > 1:
-        return f"{card['count']} nya avsnitt"
-    return f"Säsong {card['season']}, avsnitt {card['episode']}"
+        return pick(lang, f"{card['count']} nya avsnitt", f"{card['count']} new episodes")
+    return pick(lang, f"Säsong {card['season']}, avsnitt {card['episode']}", f"Season {card['season']}, episode {card['episode']}")
 
 
-def _movie_text(year: int | None) -> str:
+def _movie_text(year: int | None, lang: str = "sv") -> str:
+    if lang == "en":
+        return f"Movie from {year}" if year else "Movie"
     return f"Film från {year}" if year else "Film"
 
 
-def new_from_sonarr(episodes: list[dict], downloading, watched: set[tuple], compare: datetime | None) -> list[dict]:
+def new_from_sonarr(episodes: list[dict], downloading, watched: set[tuple], compare: datetime | None,
+                    lang: str = "sv") -> list[dict]:
     """Aired episodes of monitored series, merged per series.
 
     watched contains ("tmdb", id, season, episode) and ("tvdb", id, season, episode).
@@ -249,12 +253,13 @@ def new_from_sonarr(episodes: list[dict], downloading, watched: set[tuple], comp
         has_file, loading, size, left = k.pop("_has_file"), k.pop("_downloading"), k.pop("_size"), k.pop("_left")
         k["status"] = _new_status(has_file, loading)
         k["percent"] = mobile_sources.percent(size, left) if k["status"] == "downloading" else None
-        k["text"] = _episode_text(k)
+        k["text"] = _episode_text(k, lang)
     return list(per_series.values())
 
 
 def new_from_radarr(
     movies: list[dict], downloading, watched: set[int], compare: datetime | None, start: datetime, now: datetime,
+    lang: str = "sv",
 ) -> list[dict]:
     """Monitored movies released digitally or on disc between start and now."""
     out = []
@@ -272,7 +277,7 @@ def new_from_radarr(
             "type": "movie", "tmdb_id": tmdb, "tvdb_id": None, "title": f.get("title") or "",
             "poster": _poster_url(f.get("images")), "time": time_, "is_new": _is_new(time_, compare), "status": status,
             "percent": mobile_sources.percent(*q) if status == "downloading" and q else None,
-            "text": _movie_text(f.get("year")),
+            "text": _movie_text(f.get("year"), lang),
         })
     return out
 
@@ -827,6 +832,7 @@ async def _watched_movies(db: AsyncSession, uid: int, tmdbs: set[int]) -> set[in
 
 async def _new_from_jellyfin(
     db: AsyncSession, uid: int, start: datetime, compare: datetime | None, series: bool, movies: bool,
+    lang: str = "sv",
 ) -> list[dict]:
     """Fallback without Sonarr/Radarr: new episodes in Jellyfin of series I have watched,
     and movies from the watchlist that have arrived in Jellyfin."""
@@ -879,10 +885,10 @@ async def _new_from_jellyfin(
             out.append({
                 "type": "movie", "tmdb_id": m.tmdb_id, "tvdb_id": None, "title": m.title, "poster": m.poster_path,
                 "time": added_at, "is_new": _is_new(added_at, compare), "status": "jellyfin",
-                "text": _movie_text(_year(m.release_date)),
+                "text": _movie_text(_year(m.release_date), lang),
             })
     for k in per_series.values():
-        k["text"] = _episode_text(k)
+        k["text"] = _episode_text(k, lang)
     return out
 
 
@@ -892,6 +898,7 @@ async def _nothing():
 
 async def _new(db: AsyncSession, user: User, settings: UserSettings | None, now: datetime, compare: datetime | None) -> tuple[list[dict], dict]:
     from routers.media import _get_global_settings
+    ui = language_of(_read_mobile(settings))  # the app's language, for the cards' text
 
     gs = await _get_global_settings(db)
     sonarr = _read_config(settings, gs, url="sonarr_url", token="sonarr_token")
@@ -908,15 +915,15 @@ async def _new(db: AsyncSession, user: User, settings: UserSettings | None, now:
         episodes, downloading = s_resp
         tmdbs = {(e.get("series") or {}).get("tmdbId") for e in episodes} - {None, 0}
         tvdbs = {(e.get("series") or {}).get("tvdbId") for e in episodes} - {None, 0}
-        cards += new_from_sonarr(episodes, downloading, await _watched_episodes(db, user.id, tmdbs, tvdbs), compare)
+        cards += new_from_sonarr(episodes, downloading, await _watched_episodes(db, user.id, tmdbs, tvdbs), compare, ui)
         services["sonarr"] = True
     if r_resp and r_resp[0] is not None:
         movies, downloading = r_resp
         tmdbs = {f.get("tmdbId") for f in movies} - {None, 0}
-        cards += new_from_radarr(movies, downloading, await _watched_movies(db, user.id, tmdbs), compare, start, now)
+        cards += new_from_radarr(movies, downloading, await _watched_movies(db, user.id, tmdbs), compare, start, now, ui)
         services["radarr"] = True
     if not (services["sonarr"] and services["radarr"]):
-        cards += await _new_from_jellyfin(db, user.id, start, compare, series=not services["sonarr"], movies=not services["radarr"])
+        cards += await _new_from_jellyfin(db, user.id, start, compare, series=not services["sonarr"], movies=not services["radarr"], lang=ui)
 
     # Scrob's own posters (and Swedish titles for movies) first.
     series_tmdb = {k["tmdb_id"] for k in cards if k["type"] == "series" and k["tmdb_id"]}
@@ -1116,6 +1123,8 @@ class SettingsIn(BaseModel):
     # Trailers: sound on from the start (the choice then carries over between cards) and autoplay in the stack.
     trailer_sound: bool | None = None
     stack_autoplay: bool | None = None
+    # The app's language (core/mobile_i18n).
+    language: str | None = Field(None, pattern=r"^(sv|en)$")
 
 
 def clean_sources(v) -> list[str]:
@@ -1131,8 +1140,9 @@ def stack_controls_for(mobile: dict) -> str:
 
 
 def _settings_out(mobile: dict) -> dict:
-    from routers.mobile_for_you import GENRE_CHOICES, clean_prefs
+    from routers.mobile_for_you import GENRE_CHOICES, clean_prefs, genre_choice_name
     theme = mobile.get("theme")
+    lang = language_of(mobile)
     return {
         "theme": theme if theme in THEMES else "cinema",
         "sources": clean_sources(mobile.get("sources")),
@@ -1140,7 +1150,8 @@ def _settings_out(mobile: dict) -> dict:
         "stack_controls": stack_controls_for(mobile),
         "trailer_sound": bool(mobile.get("trailer_sound")),
         "stack_autoplay": bool(mobile.get("stack_autoplay")),
-        "genres": [{"id": g, "name": name} for g, (name, _) in GENRE_CHOICES.items()],
+        "language": language_of(mobile),
+        "genres": [{"id": g, "name": genre_choice_name(g, lang)} for g in GENRE_CHOICES],
     }
 
 
@@ -1161,7 +1172,8 @@ async def save_settings(
 ):
     settings = await _settings(db, current_user.id)
     if settings is None:
-        raise HTTPException(status_code=404, detail="Inställningar saknas")
+        # Without a settings row the language is unknown; the one being saved is used if there is one.
+        raise HTTPException(status_code=404, detail=pick(body.language or "sv", "Inställningar saknas", "Settings not found"))
     mobile = _write_mobile(settings)
     if body.theme is not None:
         mobile["theme"] = body.theme
@@ -1176,5 +1188,7 @@ async def save_settings(
         mobile["trailer_sound"] = body.trailer_sound
     if body.stack_autoplay is not None:
         mobile["stack_autoplay"] = body.stack_autoplay
+    if body.language is not None:
+        mobile["language"] = body.language
     await db.commit()
     return _settings_out(mobile)

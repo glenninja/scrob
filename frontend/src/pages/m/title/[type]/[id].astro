@@ -13,9 +13,12 @@ import TrailerPlayer from "../../../../mobile/title/TrailerPlayer.astro";
 import Rail from "../../../../mobile/explore/Rail.astro";
 import { image, fetchTitle, type Title, type MediaKind } from "../../../../mobile/api";
 import { runtimeText, whenWatched, statusText } from "../../../../mobile/format";
+import { langOf, tFor } from "../../../../mobile/i18n";
 
 const type = Astro.params.type as MediaKind;
 const id = Number(Astro.params.id);
+const lang = langOf(Astro.cookies);
+const tr = tFor(lang);
 if ((type !== "movie" && type !== "series") || !Number.isInteger(id) || id <= 0) return Astro.redirect("/m/explore");
 
 let t: Title | null = null;
@@ -40,10 +43,10 @@ const oldLink = movie ? `/media/movie/${id}` : `/show/${id}`;
 let meta: string[] = [];
 let watched = false;
 if (t) {
-  if (movie) meta = [String(t.year ?? ""), runtimeText(t.runtime)].filter(Boolean);
+  if (movie) meta = [String(t.year ?? ""), runtimeText(t.runtime, lang)].filter(Boolean);
   else {
     const n = t.seasons?.length ?? 0;
-    meta = [seriesYears(t), n ? `${n} ${n === 1 ? "säsong" : "säsonger"}` : ""].filter(Boolean);
+    meta = [seriesYears(t), n ? tr("title.page.seasonCount", { count: n }) : ""].filter(Boolean);
   }
   watched = movie ? t.watched : (t.seasons ?? []).some((s) => s.watched_count > 0);
 }
@@ -59,19 +62,19 @@ const watchlistMain = !watched && !requestLarge;
 const state = t
   ? [
       // Begärd/Hämtas is shown on the Begär button, which keeps it current.
-      (requestLarge || requestSmall) && !inJellyfin ? "" : statusText(t.status),
-      t.last_watched_at ? `sedd ${whenWatched(t.last_watched_at)}` : "",
+      (requestLarge || requestSmall) && !inJellyfin ? "" : statusText(t.status, lang),
+      t.last_watched_at ? tr("title.page.watchedWhen", { when: whenWatched(t.last_watched_at, undefined, lang) }) : "",
     ].filter(Boolean)
   : [];
 const people: [string, string][] = [];
 if (t) {
-  if (movie && t.directors?.length) people.push(["Regi", t.directors.join(", ")]);
-  if (!movie && t.created_by?.length) people.push(["Skapad av", t.created_by.join(", ")]);
-  if (t.cast.length) people.push(["Med", t.cast.join(", ")]);
-  if (t.original_title && t.original_title !== t.title) people.push(["Originaltitel", t.original_title]);
+  if (movie && t.directors?.length) people.push([tr("title.page.director"), t.directors.join(", ")]);
+  if (!movie && t.created_by?.length) people.push([tr("title.page.createdBy"), t.created_by.join(", ")]);
+  if (t.cast.length) people.push([tr("title.page.cast"), t.cast.join(", ")]);
+  if (t.original_title && t.original_title !== t.title) people.push([tr("title.page.originalTitle"), t.original_title]);
 }
 ---
-<MobileLayout title={t?.title ?? "Titel"} tabBar={false}>
+<MobileLayout title={t?.title ?? tr("title.page.fallbackTitle")} tabBar={false}>
   {t ? (
     <article class="title-page">
       <div class="top">
@@ -83,7 +86,7 @@ if (t) {
         <div class="poster">{t.poster && <img src={image(t.poster, "w342")} alt="" width="120" height="180" />}</div>
         <div class="text">
           <h1 class="serif">{t.title}</h1>
-          <p class="meta">{[movie ? "Film" : "Serie", ...meta].join(", ")}</p>
+          <p class="meta">{[movie ? tr("title.page.movie") : tr("title.page.series"), ...meta].join(", ")}</p>
           {t.genres.length > 0 && <p class="genres">{t.genres.slice(0, 3).join(", ")}</p>}
           <div class="trailer-slot" data-trailer-slot></div>
         </div>
@@ -95,7 +98,7 @@ if (t) {
             <p class:list={["state", { jf: inJellyfin }]}>{state.join(", ").replace(/^./, (c) => c.toUpperCase())}</p>
           )}
           {requestSmall && (
-            <RequestButton type={type} tmdbId={id} name={t.title} status={t.status} variant="small" emptyLabel={movie ? "Begär" : "Begär säsonger"} />
+            <RequestButton type={type} tmdbId={id} name={t.title} status={t.status} variant="small" emptyLabel={movie ? tr("title.page.request") : tr("title.page.requestSeasons")} />
           )}
         </div>
       )}
@@ -104,7 +107,7 @@ if (t) {
         <RatingSources ratings={t.ratings} size="large" />
       </div>
 
-      {reason && <p class="reason">Utvald i Utforska: {reason.replace(/^./, (c) => c.toLowerCase())}</p>}
+      {reason && <p class="reason">{tr("title.page.featuredReason", { reason: reason.replace(/^./, (c) => c.toLowerCase()) })}</p>}
       {t.tagline && <p class="tagline serif">{t.tagline}</p>}
       {t.overview && <p class="overview">{t.overview}</p>}
 
@@ -117,8 +120,8 @@ if (t) {
       {!movie && t.seasons && <Seasons seasons={t.seasons} tmdbId={id} name={t.title} oldLink={oldLink} />}
       {movie && (
         <p class="footer">
-          {t.watched ? "Synkas från Jellyfin och Infuse." : "Inte sedd än."}
-          {!t.watched && <a href={oldLink} data-astro-reload>Sett någon annanstans?</a>}
+          {t.watched ? tr("title.page.synced") : tr("title.page.notWatched")}
+          {!t.watched && <a href={oldLink} data-astro-reload>{tr("title.page.watchedElsewhere")}</a>}
         </p>
       )}
 
@@ -142,7 +145,7 @@ if (t) {
   ) : (
     <>
       <div class="error-header"><BackButton fallback="/m/explore" /></div>
-      <p class="error" role="alert">Titeln gick inte att hämta. Gå tillbaka och försök igen.</p>
+      <p class="error" role="alert">{tr("title.page.error")}</p>
     </>
   )}
 </MobileLayout>

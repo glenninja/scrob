@@ -1,20 +1,22 @@
 ---
 // The panel from below where you set a rating 1–10 (R1, R4). One per page; rating.ts
 // fills in which title it applies to.
+import { langOf, tFor } from "../i18n";
+const t = tFor(langOf(Astro.cookies));
 ---
 <dialog class="panel" data-rating-panel data-draggable aria-labelledby="rating-heading">
   <form method="dialog" class="content">
     <span class="grabber" aria-hidden="true"></span>
-    <h2 id="rating-heading" class="serif" data-panel-name>Betyg</h2>
-    <p class="question">Vad tyckte du?</p>
-    <div class="ratings" role="group" aria-label="Betyg 1 till 10">
+    <h2 id="rating-heading" class="serif" data-panel-name>{t("title.rating.heading")}</h2>
+    <p class="question">{t("title.rating.question")}</p>
+    <div class="ratings" role="group" aria-label={t("title.rating.scale")}>
       {Array.from({ length: 10 }, (_, i) => (
-        <button type="button" data-panel-rating={i + 1} aria-label={`${i + 1} av 10`}>{i + 1}</button>
+        <button type="button" data-panel-rating={i + 1} aria-label={t("title.rating.value", { n: i + 1 })}>{i + 1}</button>
       ))}
     </div>
     <div class="bottom">
-      <button type="button" class="remove" data-panel-remove hidden>Ta bort betyget</button>
-      <button value="close" class="close">Avbryt</button>
+      <button type="button" class="remove" data-panel-remove hidden>{t("title.rating.remove")}</button>
+      <button value="close" class="close">{t("title.rating.cancel")}</button>
     </div>
   </form>
 </dialog>

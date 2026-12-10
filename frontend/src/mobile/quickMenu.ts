@@ -7,6 +7,7 @@
 import "./dragPanel";
 import { saveRating } from "./rating";
 import { showToast } from "./toast";
+import { currentLang, t } from "./i18n";
 
 const WAIT_MS = 450;
 const MOVE_PX = 10;
@@ -60,11 +61,11 @@ export function inJellyfin(m: MenuState): boolean {
 export function chipFor(m: MenuState): Chip | null {
   const a = m.arr;
   const s = a?.status;
-  if (s?.stage === "downloading") return { text: `Hämtas · ${s.percent ?? 0} %`, icon: "arrow", tone: "active", percent: s.percent ?? 0, timeLeft: s.time_left };
+  if (s?.stage === "downloading") return { text: t("common.quick.chipDownloading", { percent: s.percent ?? 0 }), icon: "arrow", tone: "active", percent: s.percent ?? 0, timeLeft: s.time_left };
   if (inJellyfin(m)) return null;
-  if (s?.stage === "waiting") return { text: "Begärd · väntar på release", icon: "clock" };
-  if (s?.stage === "requested") return { text: "Begärd · letar efter release", icon: "clock" };
-  if (a && !a.reachable) return { text: `${a.service} svarar inte`, icon: "missing", tone: "danger" };
+  if (s?.stage === "waiting") return { text: t("common.quick.chipWaiting"), icon: "clock" };
+  if (s?.stage === "requested") return { text: t("common.quick.chipSearching"), icon: "clock" };
+  if (a && !a.reachable) return { text: t("common.quick.chipUnreachable", { service: a.service }), icon: "missing", tone: "danger" };
   return null;
 }
 
@@ -74,8 +75,8 @@ function stateFromPoster(el: HTMLElement): string {
 }
 
 function chipFromPoster(state: string): Chip | null {
-  if (state === "requested") return { text: "Begärd", icon: "clock" };
-  if (state === "downloading") return { text: "Hämtas", icon: "arrow", tone: "active" };
+  if (state === "requested") return { text: t("common.request.requested"), icon: "clock" };
+  if (state === "downloading") return { text: t("common.request.downloading"), icon: "arrow", tone: "active" };
   return null;
 }
 
@@ -83,7 +84,7 @@ function showChip(menu: HTMLElement, c: Chip | null, jellyfin: boolean, loading 
   const thumb = menu.querySelector<HTMLElement>("[data-quick-thumb]")!;
   thumb.toggleAttribute("data-jellyfin", jellyfin);
   // Without a poster there is no check mark to set, so it is spelled out instead.
-  if (jellyfin && thumb.hidden) c = { text: "I Jellyfin", icon: "check", tone: "ok" };
+  if (jellyfin && thumb.hidden) c = { text: t("common.status.jellyfin"), icon: "check", tone: "ok" };
   const chip = menu.querySelector<HTMLElement>("[data-quick-chip]")!;
   chip.hidden = !c;
   const bar = menu.querySelector<HTMLElement>("[data-quick-bar]")!;
@@ -94,8 +95,11 @@ function showChip(menu: HTMLElement, c: Chip | null, jellyfin: boolean, loading 
   if (c.tone) chip.dataset.tone = c.tone; else delete chip.dataset.tone;
   chip.setAttribute("aria-busy", loading ? "true" : "false");
   bar.querySelector<HTMLElement>("[data-bar-fill]")!.style.width = `${c.percent ?? 0}%`;
-  bar.querySelector("[data-bar-remaining]")!.textContent = c.timeLeft ? `${c.timeLeft} kvar` : "";
+  bar.querySelector("[data-bar-remaining]")!.textContent = c.timeLeft ? t("common.timeLeft", { time: c.timeLeft }) : "";
 }
+
+/** A rating as text: a decimal comma in Swedish, a point in English. */
+const number = (v: number) => (currentLang() === "en" ? String(v) : String(v).replace(".", ","));
 
 const q = <T extends Element = HTMLButtonElement>(menu: Element, sel: string) => menu.querySelector<T>(sel)!;
 
@@ -117,8 +121,8 @@ function showChoices(menu: HTMLElement, type: string, m: MenuState | null): void
   const newRequest = canChange && !a!.exists && !inLibrary;
   const moreSeasons = canChange && type === "series" && !!a!.exists && missing.length > 0 && stage !== "downloading";
   request.hidden = !(newRequest || moreSeasons);
-  let empty = "Begär";
-  if (moreSeasons) empty = missing.length === 1 ? `Begär säsong ${missing[0]}` : "Begär fler säsonger";
+  let empty = t("common.request.request");
+  if (moreSeasons) empty = missing.length === 1 ? t("common.request.season", { season: missing[0] }) : t("common.request.moreSeasons");
   request.dataset.emptyLabel = empty;
   request.dataset.stage = "none";
   q(request, "[data-label]").textContent = empty;
@@ -126,12 +130,12 @@ function showChoices(menu: HTMLElement, type: string, m: MenuState | null): void
   const search = q(menu, "[data-quick-search]");
   search.hidden = !(canChange && a!.exists && (stage === "requested" || stage === "waiting"));
   search.disabled = false;
-  q(menu, "[data-search-sub]").textContent = a ? `${a.service} letar efter en release direkt` : "";
+  q(menu, "[data-search-sub]").textContent = a ? t("common.quick.searchSub", { service: a.service }) : "";
 
   const undo = q(menu, "[data-quick-undo]");
   undo.hidden = !(canChange && a!.exists && !a!.has_files && stage !== "downloading" && stage !== "downloaded");
   undo.disabled = false;
-  q(menu, "[data-undo-sub]").textContent = a ? `Tar bort den ur ${a.service}` : "";
+  q(menu, "[data-undo-sub]").textContent = a ? t("common.quick.undoSub", { service: a.service }) : "";
 
   q(menu, "[data-quick-remove]").hidden = !(canChange && a!.has_files);
 
@@ -149,15 +153,15 @@ function showChoices(menu: HTMLElement, type: string, m: MenuState | null): void
     b.dataset.mediaType = "series";
     b.dataset.tmdb = current?.tmdb ?? "";
     b.dataset.season = String(s.number);
-    b.dataset.name = `${current?.name ?? ""}, säsong ${s.number}`;
-    b.dataset.emptyLabel = `Säsong ${s.number} · –`;
-    b.dataset.setLabel = `Säsong ${s.number} ·`;
+    b.dataset.name = t("common.quick.seasonName", { name: current?.name ?? "", season: s.number });
+    b.dataset.emptyLabel = t("common.quick.seasonEmpty", { season: s.number });
+    b.dataset.setLabel = t("common.quick.seasonSet", { season: s.number });
     if (s.my_rating != null) b.dataset.current = String(s.my_rating);
     const lbl = document.createElement("span");
     lbl.dataset.label = "";
-    lbl.textContent = s.my_rating != null ? `Säsong ${s.number} · ${String(s.my_rating).replace(".", ",")}` : `Säsong ${s.number} · –`;
+    lbl.textContent = s.my_rating != null ? `${b.dataset.setLabel} ${number(s.my_rating)}` : b.dataset.emptyLabel;
     b.append(lbl);
-    b.setAttribute("aria-label", s.my_rating != null ? `Säsong ${s.number}, ditt betyg ${s.my_rating}. Ändra` : `Sätt betyg för säsong ${s.number}`);
+    b.setAttribute("aria-label", s.my_rating != null ? t("common.quick.seasonRated", { season: s.number, rating: s.my_rating }) : t("common.quick.seasonRate", { season: s.number }));
     list.append(b);
   }
   seasonBox.hidden = list.childElementCount === 0;
@@ -183,7 +187,7 @@ async function fetchState(menu: HTMLElement, type: string, tmdb: string): Promis
     showChoices(menu, type, state);
   } catch {
     if (current !== mine) return;
-    showChip(menu, { text: "Läget gick inte att hämta", icon: "missing", tone: "danger" }, menu.querySelector("[data-quick-thumb]")!.hasAttribute("data-jellyfin"));
+    showChip(menu, { text: t("common.quick.stateFailed"), icon: "missing", tone: "danger" }, menu.querySelector("[data-quick-thumb]")!.hasAttribute("data-jellyfin"));
   }
 }
 
@@ -260,19 +264,19 @@ function forgetState(type: string, tmdb: string): void {
 }
 
 document.addEventListener("click", async (e) => {
-  const t = e.target as Element;
-  const menu = t.closest<HTMLDialogElement>("[data-quick-menu]");
+  const target = e.target as Element;
+  const menu = target.closest<HTMLDialogElement>("[data-quick-menu]");
   if (!menu || !current) return;
   const { type, tmdb, name } = current;
   const service = current.state?.arr?.service ?? (type === "movie" ? "Radarr" : "Sonarr");
 
   // A tap on the backdrop, on the header or on a choice that opens something else closes the menu.
-  if (t === menu || t.closest("[data-quick-open], [data-quick-watchlist], [data-quick-not-interested], [data-quick-request], [data-rating-button]")) {
+  if (target === menu || target.closest("[data-quick-open], [data-quick-watchlist], [data-quick-not-interested], [data-quick-request], [data-rating-button]")) {
     menu.close();
     return;
   }
 
-  const number = t.closest<HTMLButtonElement>("[data-quick-rate]");
+  const number = target.closest<HTMLButtonElement>("[data-quick-rate]");
   if (number) {
     const rating = Number(number.dataset.quickRate);
     const previous = current.state?.my_rating ?? null;
@@ -282,63 +286,62 @@ document.addEventListener("click", async (e) => {
     return;
   }
 
-  const search = t.closest<HTMLButtonElement>("[data-quick-search]");
+  const search = target.closest<HTMLButtonElement>("[data-quick-search]");
   if (search && !search.disabled) {
     search.disabled = true;
     try {
       await call("POST", `/api/proxy/mobile/menu/${type}/${tmdb}/search`);
       menu.close();
-      showToast(`${service} söker efter ${name}`);
+      showToast(t("common.quick.searching", { service, name }));
     } catch (err) {
       search.disabled = false;
-      showToast(`Sökningen startade inte: ${(err as Error).message}`);
+      showToast(t("common.quick.searchFailed", { error: (err as Error).message }));
     }
     return;
   }
 
-  const undo = t.closest<HTMLButtonElement>("[data-quick-undo]");
+  const undo = target.closest<HTMLButtonElement>("[data-quick-undo]");
   if (undo && !undo.disabled) {
     undo.disabled = true;
     try {
       await call("DELETE", `/api/proxy/mobile/requests/${type}/${tmdb}`);
       menu.close();
       forgetState(type, tmdb);
-      showToast(`Begäran för ${name} togs bort`);
+      showToast(t("common.request.removed", { name }));
     } catch (err) {
       undo.disabled = false;
-      showToast(`Det gick inte att ångra: ${(err as Error).message}`);
+      showToast(t("common.undoFailedWith", { error: (err as Error).message }));
     }
     return;
   }
 
-  if (t.closest("[data-quick-remove]")) {
-    const what = type === "movie" ? "Filmen och filen" : "Serien och alla filer";
-    q(menu, "[data-confirm-question]").textContent = `Ta bort ${name} från NAS:en?`;
-    q(menu, "[data-confirm-text]").textContent =
-      `${what} raderas via ${service}. Det går inte att ångra. Det du sett och dina betyg finns kvar.`;
+  if (target.closest("[data-quick-remove]")) {
+    const what = t(type === "movie" ? "common.quick.removeWhatMovie" : "common.quick.removeWhatSeries");
+    q(menu, "[data-confirm-question]").textContent = t("common.quick.removeQuestion", { name });
+    q(menu, "[data-confirm-text]").textContent = t("common.quick.removeText", { what, service });
     q(menu, "[data-quick-remove-yes]").disabled = false;
     showView(menu, "confirm");
     q(menu, "[data-quick-remove-no]").focus();
     return;
   }
-  if (t.closest("[data-quick-remove-no]")) {
+  if (target.closest("[data-quick-remove-no]")) {
     showView(menu, "choices");
     return;
   }
-  const yes = t.closest<HTMLButtonElement>("[data-quick-remove-yes]");
+  const yes = target.closest<HTMLButtonElement>("[data-quick-remove-yes]");
   if (yes && !yes.disabled) {
     yes.disabled = true;
-    yes.textContent = "Tar bort …";
+    yes.textContent = t("common.quick.removing");
     try {
       await call("DELETE", `/api/proxy/mobile/menu/${type}/${tmdb}/files`);
       menu.close();
       forgetState(type, tmdb);
-      showToast(`${name} togs bort från NAS:en`);
+      showToast(t("common.quick.removed", { name }));
     } catch (err) {
       yes.disabled = false;
-      showToast(`Det gick inte att ta bort: ${(err as Error).message}`);
+      showToast(t("common.quick.removeFailed", { error: (err as Error).message }));
     } finally {
-      yes.textContent = "Ta bort";
+      yes.textContent = t("common.quick.remove");
     }
   }
 });

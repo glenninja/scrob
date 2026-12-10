@@ -7,15 +7,18 @@
 import type { ContinueItem } from "../api";
 import { isMobile, image, quick, titleLink } from "../api";
 import { episodeText, progress, remainingText, runtimeText } from "../format";
+import { langOf, tFor } from "../i18n";
 import StatusIcon from "../StatusIcon.astro";
 
 interface Props { rows: ContinueItem[] }
 const { rows } = Astro.props;
+const lang = langOf(Astro.cookies);
+const t = tFor(lang);
 const [first, ...others] = rows;
-const DELIVERY = { jellyfin: "", downloading: "Laddas ner", missing: "Saknas än" } as const;
+const DELIVERY = { jellyfin: "", downloading: t("home.continue.downloading"), missing: t("home.continue.missing") } as const;
 
 function deliveryText(r: ContinueItem): string {
-  if (r.status === "downloading" && r.download_percent != null) return `Laddas ner ${r.download_percent} %`;
+  if (r.status === "downloading" && r.download_percent != null) return t("home.continue.downloadingPercent", { percent: r.download_percent });
   return r.status ? DELIVERY[r.status] : "";
 }
 
@@ -24,16 +27,16 @@ function info(r: ContinueItem) {
   const delivery = deliveryText(r);
   if (r.type === "movie") {
     const share = r.progress ?? 0;
-    const left = r.minutes_left ? `${runtimeText(r.minutes_left)} kvar` : "";
-    return { link, delivery, line: "Film", left, share, showProgress: share > 0 };
+    const left = r.minutes_left ? t("home.continue.left", { time: runtimeText(r.minutes_left, lang) }) : "";
+    return { link, delivery, line: t("home.continue.movie"), left, share, showProgress: share > 0 };
   }
   const episode = r.episode ?? null;
   const count = r.season_episode_count ?? null;
   return {
     link,
     delivery,
-    line: episodeText(r.season ?? null, episode, r.episode_title),
-    left: remainingText(episode, count),
+    line: episodeText(r.season ?? null, episode, r.episode_title, lang),
+    left: remainingText(episode, count, lang),
     share: progress(episode, count),
     showProgress: !!r.season_episode_count,
   };
@@ -43,13 +46,13 @@ const largeImage = first ? image(first.type === "movie" ? first.backdrop : (firs
 ---
 {first && f && (
 <section class="continue" aria-labelledby="continue-heading">
-  <h2 id="continue-heading" class="serif">Fortsätt</h2>
+  <h2 id="continue-heading" class="serif">{t("home.continue.heading")}</h2>
 
   <a
     class="large"
     href={f.link ?? undefined}
     data-astro-reload={!isMobile(f.link) || undefined}
-    aria-label={[first.title, f.line, first.is_new ? "nytt avsnitt" : "", f.delivery, f.left].filter(Boolean).join(", ")}
+    aria-label={[first.title, f.line, first.is_new ? t("home.continue.newEpisodeLabel") : "", f.delivery, f.left].filter(Boolean).join(", ")}
     {...quick(first.type, first.tmdb_id, first.title, f.line)}
   >
     <span class="large-image">
@@ -77,13 +80,13 @@ const largeImage = first ? image(first.type === "movie" ? first.backdrop : (firs
         const series = r.type === "series";
         return (
           <li class="row" data-row={series || undefined} data-show-id={r.show_id} data-name={r.title}>
-            {series && <div class="behind" aria-hidden="true">Dölj</div>}
+            {series && <div class="behind" aria-hidden="true">{t("home.continue.hide")}</div>}
             <a class="front" href={i.link ?? undefined} data-astro-reload={!isMobile(i.link) || undefined} {...quick(r.type, r.tmdb_id, r.title, i.line)}>
               <span class="thumb">
                 {r.poster && <img src={image(r.poster, "w185")} alt="" loading="lazy" decoding="async" width="46" height="69" />}
               </span>
               <span class="meta">
-                <span class="t">{r.is_new && <span class="dot" aria-label="Nytt avsnitt" />}{r.title}</span>
+                <span class="t">{r.is_new && <span class="dot" aria-label={t("home.continue.newEpisode")} />}{r.title}</span>
                 <span class="s">{i.line}</span>
                 {(i.showProgress || i.delivery) && (
                   <span class="progress-row">
@@ -93,7 +96,7 @@ const largeImage = first ? image(first.type === "movie" ? first.backdrop : (firs
                 )}
               </span>
             </a>
-            {series && <button type="button" class="visually-hidden" data-hide>Dölj {r.title} från Fortsätt</button>}
+            {series && <button type="button" class="visually-hidden" data-hide>{t("home.continue.hideLabel", { title: r.title })}</button>}
           </li>
         );
       })}
