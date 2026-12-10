@@ -87,12 +87,17 @@ export const home = defineTexts({
   "home.history.movieFrom": "Film från {year}",
   "home.history.seriesOne": "Serie",
   "home.history.lastFiveWeeks": "Senaste fem veckorna",
+  // The heading already names the period, so the line only sums up: amount, time and the series watched most.
   "home.history.lede": (p: Params) => {
-    const period = num(p.now) ? "de senaste fem veckorna" : "de här veckorna";
-    const movies = num(p.movies), episodes = num(p.episodes);
-    if (movies + episodes === 0) return `Inget sett ${period}.`;
-    return `${and([count(movies, "film", "filmer"), count(episodes, "avsnitt", "avsnitt")], "och")} ${period}.`;
+    const movies = num(p.movies), episodes = num(p.episodes), minutes = num(p.minutes);
+    if (movies + episodes === 0) return "Inget sett de här veckorna.";
+    const time = minutes >= 90 ? `ungefär ${Math.round(minutes / 60)} timmar` : minutes > 0 ? `${minutes} min` : "";
+    const amount = and([count(episodes, "avsnitt", "avsnitt"), count(movies, "film", "filmer")], "och");
+    return `${[amount, time].filter(Boolean).join(", ")}.${p.top ? ` Mest ${p.top}.` : ""}`;
   },
+  "home.history.seasonName": "{name} säsong {number}",
+  "home.history.dayWatchedMany": "{day}, {count} titlar",
+  "home.history.more": "{count} till",
   "home.history.periodLabel": "Period",
   "home.history.back": "Fem veckor bakåt",
   "home.history.forward": "Fem veckor framåt",
@@ -179,11 +184,15 @@ export const home = defineTexts({
   "home.history.seriesOne": "Series",
   "home.history.lastFiveWeeks": "Last five weeks",
   "home.history.lede": (p: Params) => {
-    const period = num(p.now) ? "in the last five weeks" : "in these weeks";
-    const movies = num(p.movies), episodes = num(p.episodes);
-    if (movies + episodes === 0) return `Nothing watched ${period}.`;
-    return `${and([count(movies, "movie", "movies"), count(episodes, "episode", "episodes")], "and")} ${period}.`;
+    const movies = num(p.movies), episodes = num(p.episodes), minutes = num(p.minutes);
+    if (movies + episodes === 0) return "Nothing watched in these weeks.";
+    const time = minutes >= 90 ? `about ${Math.round(minutes / 60)} hours` : minutes > 0 ? `${minutes} min` : "";
+    const amount = and([count(episodes, "episode", "episodes"), count(movies, "movie", "movies")], "and");
+    return `${[amount, time].filter(Boolean).join(", ")}.${p.top ? ` Mostly ${p.top}.` : ""}`;
   },
+  "home.history.seasonName": "{name} season {number}",
+  "home.history.dayWatchedMany": "{day}, {count} titles",
+  "home.history.more": "{count} more",
   "home.history.periodLabel": "Period",
   "home.history.back": "Five weeks back",
   "home.history.forward": "Five weeks forward",

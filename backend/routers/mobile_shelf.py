@@ -342,6 +342,40 @@ def _utc_naive(day: date) -> datetime:
     return datetime(day.year, day.month, day.day, tzinfo=TZ).astimezone(UTC).replace(tzinfo=None)
 
 
+def mark_season_finale(row: dict, show, ratings: dict[tuple[int, int], float]) -> None:
+    """A row that holds the last episode of a season that has fully aired gets the
+    season's rating button: season_finale and my season_rating (None if not rated)."""
+    from routers.mobile_home import season_fully_aired
+    season = row.get("season")
+    if show is None or not show.tmdb_id or not season:
+        return
+    count = season_fully_aired(show, season)
+    if count and count in row["episodes"]:
+        row["season_finale"] = True
+        row["season_rating"] = ratings.get((show.tmdb_id, season))
+
+
+async def _season_ratings(db: AsyncSession, user_id: int, shows: list) -> dict[tuple[int, int], float]:
+    """(tmdb_id, season) -> my rating, for the seasons of these series. Season ratings
+    sit on the series' Media row (media_type series)."""
+    tmdb_ids = [s.tmdb_id for s in shows if s.tmdb_id]
+    if not tmdb_ids:
+        return {}
+    return {
+        (tmdb_id, sn): r for tmdb_id, sn, r in (await db.execute(
+            select(Media.tmdb_id, Rating.season_number, Rating.rating)
+            .join(Rating, Rating.media_id == Media.id)
+            .where(
+                Rating.user_id == user_id,
+                Media.media_type == MediaType.series,
+                Media.tmdb_id.in_(tmdb_ids),
+                Rating.season_number.isnot(None),
+                Rating.episode_order.is_(None),
+            )
+        )).all() if r is not None
+    }
+
+
 @router.get("/history")
 async def history(
     until: str | None = Query(None, max_length=10),
@@ -380,7 +414,12 @@ async def history(
         )).all()
     } if movie_ids else {}
 
+    shows = {s.id: s for _, _, s in rows if s is not None}
+    season_ratings = await _season_ratings(db, uid, list(shows.values()))
+
     per_day: dict[str, list[dict]] = {}
+    minutes = 0
+    episodes_per_show: dict[int, int] = {}
     for watched_at, m, s in rows:
         if watched_at is None:
             continue
@@ -401,10 +440,22 @@ async def history(
             }
         else:
             continue
+        minutes += m.runtime or 0
+        if s is not None:
+            episodes_per_show[s.id] = episodes_per_show.get(s.id, 0) + 1
         h["time"] = lt.strftime("%H:%M" if ui == "en" else "%H.%M")
         per_day.setdefault(lt.date().isoformat(), []).append(h)
 
     days = [{"date": d, "rows": merge_rows(h, ui)} for d, h in sorted(per_day.items(), reverse=True)]
+    for d in days:
+        for r in d["rows"]:
+            if r["type"] == "episode":
+                mark_season_finale(r, shows.get(r["show_id"]), season_ratings)
+    top = max(episodes_per_show.items(), key=lambda kv: kv[1], default=None)
+    top_title = None
+    if top and top[1] >= 2:
+        t = series_tr.get(top[0]) or {}
+        top_title = t.get("title") or shows[top[0]].title
     # D2: the poster of the most recently watched title per day
     calendar = {d["date"]: d["rows"][0]["poster"] for d in days if d["rows"]}
     # Paging: five weeks back, or forward but never past today.
@@ -422,5 +473,8 @@ async def history(
         "totals": {
             "movies": sum(1 for _, m, _ in rows if m.media_type == MediaType.movie),
             "episodes": sum(1 for _, m, _ in rows if m.media_type == MediaType.episode),
+            # Time watched (from TMDB's runtimes; 0 when they are missing) and the series watched most.
+            "minutes": minutes,
+            "top": top_title,
         },
     }
