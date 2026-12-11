@@ -1,16 +1,17 @@
-// Scrob Mobile – the start page is /m. Fork-owned file (branch mobil), wired in
-// with one line in src/middleware.ts.
+// Scrob Mobile – the mobile app is the only interface. Wired in with one line in
+// src/middleware.ts.
 //
-// A logged-in user who goes to / (e.g. after logging in) is sent to /m.
-// "Öppna gamla Scrob" in Settings goes via /m/classic, which sets a cookie so
-// that / shows classic Scrob. The next visit to /m removes the cookie again.
+// A logged-in user who opens any page outside /m (the old interface, / after
+// logging in) is sent to /m. The old login pages lead to /m/login. Requests to
+// /api/, /logout and files (icons, scripts, the service worker) are left alone.
 //
 // The same call also moves visitors from the old Swedish page addresses
 // (/m/hyllan, /m/titel/film/123 …) to the new ones, since notifications that
 // were already sent and bookmarks on the home screen point to them, and moves
-// the old cookies (mobil_tema, mobil_kallor, scrob_klassisk) to their new names.
+// the old cookies (mobil_tema, mobil_kallor) to their new names.
 
-export const CLASSIC_COOKIE = "scrob_classic";
+/** Cookies from the time classic Scrob could be opened; removed when seen. */
+const CLASSIC_COOKIES = ["scrob_classic", "scrob_klassisk"];
 
 interface CookieOptions {
   path?: string;
@@ -38,7 +39,8 @@ const OLD_PAGES: Record<string, string> = {
   "/m/historik": "/m/history",
   "/m/sok": "/m/search",
   "/m/installningar": "/m/settings",
-  "/m/klassisk": "/m/classic",
+  "/m/klassisk": "/m",
+  "/m/classic": "/m",
 };
 
 const OLD_TYPES: Record<string, string> = { film: "movie", serie: "series" };
@@ -80,7 +82,6 @@ const ONE_YEAR = { path: "/", maxAge: 60 * 60 * 24 * 400, sameSite: "lax" } as c
 const OLD_COOKIES: [string, string, (v: string) => string, CookieOptions][] = [
   ["mobil_tema", "mobile_theme", (v) => (v === "biograf" ? "cinema" : v), ONE_YEAR],
   ["mobil_kallor", "mobile_sources", (v) => v.split(",").map((k) => (k === "publik" ? "audience" : k)).join(","), ONE_YEAR],
-  ["scrob_klassisk", CLASSIC_COOKIE, (v) => v, { path: "/", sameSite: "lax", httpOnly: true, maxAge: 60 * 60 * 24 * 30 }],
 ];
 
 /** Reads each old cookie if the new one is missing, sets the new one and removes the old one. */
@@ -93,15 +94,34 @@ export function migrateCookies(cookies: Cookies): void {
   }
 }
 
+/** Pages a logged-out visitor may open; the rest of /m needs a login. */
+export const LOGIN_PAGES = ["/m/login", "/m/welcome"];
+
+/** The login page for a logged-out visitor, with the page to come back to afterwards. */
+export function loginAddress(pathname: string, search = ""): string {
+  const inApp = pathname.startsWith("/m/") && !LOGIN_PAGES.includes(pathname.replace(/\/+$/, ""));
+  return inApp ? `/m/login?next=${encodeURIComponent(pathname + search)}` : "/m/login";
+}
+
+/** True for paths that are not pages of the interface and must never be redirected. */
+function passesThrough(pathname: string): boolean {
+  return pathname.startsWith("/api/") || pathname === "/logout" || pathname.startsWith("/_") || /\.[a-z0-9]+$/i.test(pathname);
+}
+
 /** Where the middleware should send the visitor, or null to carry on. */
 export function mobileStart(url: string | URL, cookies: Cookies, loggedIn: boolean): MobileRedirect | null {
   const { pathname, search } = typeof url === "string" ? new URL(url, "http://x") : url;
   const moved = newAddress(pathname, search);
   if (moved) return { location: moved, status: 308 };
-  if (!loggedIn) return null;
+  if (passesThrough(pathname)) return null;
+  const inApp = pathname === "/m" || pathname.startsWith("/m/");
+  if (!loggedIn) {
+    if (pathname === "/login" || pathname === "/register") return { location: `/m/login${search}`, status: 302 };
+    return null;
+  }
   migrateCookies(cookies);
-  const classic = cookies.get(CLASSIC_COOKIE)?.value === "1";
-  if (pathname === "/" && !classic) return { location: "/m", status: 302 };
-  if (classic && (pathname === "/m" || pathname === "/m/")) cookies.delete(CLASSIC_COOKIE, { path: "/" });
+  for (const name of CLASSIC_COOKIES) if (cookies.get(name) !== undefined) cookies.delete(name, { path: "/" });
+  if (LOGIN_PAGES.includes(pathname.replace(/\/+$/, ""))) return { location: "/m", status: 302 };
+  if (!inApp) return { location: "/m", status: 302 };
   return null;
 }

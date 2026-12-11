@@ -1,0 +1,356 @@
+---
+// Scrob Mobile – Settings → Services: TMDB, Jellyfin, Radarr and Sonarr (backend:
+// routers/mobile_services.py). Saved keys are never sent to the browser; a key field
+// left empty keeps the saved key.
+import MobileLayout from "../../../mobile/MobileLayout.astro";
+import { langOf, tFor } from "../../../mobile/i18n";
+
+interface Arr { configured: boolean; url: string | null; quality_profile: number | null; root_folder: string | null }
+interface Services {
+  tmdb: { configured: boolean };
+  jellyfin: { configured: boolean; url: string | null; user_id: string | null; user_name: string | null; connection_id: number | null; webhook_path: string | null };
+  radarr: Arr;
+  sonarr: Arr;
+}
+
+const lang = langOf(Astro.cookies);
+const t = tFor(lang);
+const BACKEND = `http://localhost:${(import.meta.env.BACKEND_PORT as string | undefined) ?? "7331"}`;
+let s: Services | null = null;
+try {
+  const res = await fetch(`${BACKEND}/mobile/services`, { headers: { Authorization: `Bearer ${Astro.locals.token}` } });
+  if (res.ok) s = await res.json();
+} catch (e) {
+  console.error("[mobile] Could not fetch the services:", e);
+}
+const status = (on: boolean, name?: string | null) =>
+  on ? (name ? t("settings.services.connectedAs", { name }) : t("settings.services.connected")) : t("settings.services.notConnected");
+const ARRS = [
+  { id: "radarr", name: "Radarr", placeholder: "http://radarr:7878", footer: t("settings.services.radarrFooter") },
+  { id: "sonarr", name: "Sonarr", placeholder: "http://sonarr:8989", footer: t("settings.services.sonarrFooter") },
+] as const;
+const field = { autocapitalize: "off", autocorrect: "off", spellcheck: "false" } as const;
+---
+<MobileLayout title={t("settings.services.title")} tabBar={false}>
+  <header class="top">
+    <a class="back" href="/m/settings" aria-label={t("settings.services.back")}>
+      <svg width="12" height="20" viewBox="0 0 12 20" aria-hidden="true"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </a>
+    <h1 class="serif">{t("settings.services.title")}</h1>
+  </header>
+
+  {!s ? <p class="error" role="alert">{t("settings.services.failed")}</p> : (
+    <>
+      <form data-service="tmdb" data-name="TMDB" data-configured={s.tmdb.configured ? "1" : "0"}>
+        <p class="heading">TMDB</p>
+        <ul class="group">
+          <li class="status"><span>{status(s.tmdb.configured)}</span>{s.tmdb.configured && <span class="ok" aria-hidden="true">✓</span>}</li>
+          <li><label class="field"><span>{t("settings.services.key")}</span>
+            <input name="key" type="password" autocomplete="off" required {...field} placeholder={s.tmdb.configured ? t("settings.services.keySaved") : ""} /></label></li>
+          <li><button type="submit" class="button-row">{t("settings.services.save")}</button></li>
+        </ul>
+        <p class="footer">{t("settings.services.tmdbFooter")}</p>
+      </form>
+
+      <form data-service="jellyfin" data-name="Jellyfin" data-configured={s.jellyfin.configured ? "1" : "0"}>
+        <p class="heading">Jellyfin</p>
+        <ul class="group">
+          <li class="status"><span>{status(s.jellyfin.configured, s.jellyfin.user_name)}</span>{s.jellyfin.configured && <span class="ok" aria-hidden="true">✓</span>}</li>
+          <li><label class="field"><span>{t("settings.services.url")}</span>
+            <input name="url" type="url" inputmode="url" autocomplete="off" {...field} placeholder="http://jellyfin:8096" value={s.jellyfin.url ?? ""} required /></label></li>
+          <li><label class="field"><span>{t("settings.services.key")}</span>
+            <input name="token" type="password" autocomplete="off" {...field} placeholder={s.jellyfin.configured ? t("settings.services.keySaved") : ""} /></label></li>
+          <li data-choices hidden={!s.jellyfin.configured}><label class="field"><span>{t("settings.services.jellyfinUser")}</span>
+            <select name="user_id">
+              {s.jellyfin.user_id && <option value={s.jellyfin.user_id} selected>{s.jellyfin.user_name ?? s.jellyfin.user_id}</option>}
+            </select></label></li>
+          <li><button type="button" class="button-row" data-fetch>{t("settings.services.fetchUsers")}</button></li>
+          <li data-save-row hidden={!s.jellyfin.configured}><button type="submit" class="button-row">{t("settings.services.save")}</button></li>
+        </ul>
+        <p class="footer">{t("settings.services.jellyfinFooter")}</p>
+        {s.jellyfin.configured && (
+          <>
+            <ul class="group">
+              <li><button type="button" class="button-row" data-copy-webhook={s.jellyfin.webhook_path}>{t("settings.services.copyWebhook")}</button></li>
+              <li><button type="button" class="button-row" data-sync={s.jellyfin.connection_id}>{t("settings.services.syncNow")}</button></li>
+              <li><button type="button" class="button-row danger" data-disconnect>{t("settings.services.disconnect")}</button></li>
+            </ul>
+            <p class="footer">{t("settings.services.webhookFooter")}</p>
+          </>
+        )}
+      </form>
+
+      {ARRS.map((a) => {
+        const v = s![a.id];
+        return (
+          <form data-service={a.id} data-name={a.name} data-configured={v.configured ? "1" : "0"}
+                data-profile={v.quality_profile ?? ""} data-folder={v.root_folder ?? ""}>
+            <p class="heading">{a.name}</p>
+            <ul class="group">
+              <li class="status"><span>{status(v.configured)}</span>{v.configured && <span class="ok" aria-hidden="true">✓</span>}</li>
+              <li><label class="field"><span>{t("settings.services.url")}</span>
+                <input name="url" type="url" inputmode="url" autocomplete="off" {...field} placeholder={a.placeholder} value={v.url ?? ""} required /></label></li>
+              <li><label class="field"><span>{t("settings.services.key")}</span>
+                <input name="token" type="password" autocomplete="off" {...field} placeholder={v.configured ? t("settings.services.keySaved") : ""} /></label></li>
+              <li data-choices hidden><label class="field"><span>{t("settings.services.profile")}</span><select name="quality_profile"></select></label></li>
+              <li data-choices hidden><label class="field"><span>{t("settings.services.rootFolder")}</span><select name="root_folder"></select></label></li>
+              <li><button type="button" class="button-row" data-fetch>{t("settings.services.fetchOptions")}</button></li>
+              <li data-save-row hidden><button type="submit" class="button-row">{t("settings.services.save")}</button></li>
+              {v.configured && <li><button type="button" class="button-row danger" data-disconnect>{t("settings.services.disconnect")}</button></li>}
+            </ul>
+            <p class="footer">{a.footer}</p>
+          </form>
+        );
+      })}
+    </>
+  )}
+</MobileLayout>
+
+<script>
+  import { showToast } from "../../../mobile/toast";
+  import { t } from "../../../mobile/i18n";
+
+  const API = "/api/proxy/mobile/services";
+
+  async function call(method: string, path: string, body?: unknown): Promise<any> {
+    const res = await fetch(`${API}${path}`, {
+      method,
+      credentials: "same-origin",
+      headers: body ? { "Content-Type": "application/json" } : undefined,
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : t("settings.services.failed"));
+    return data;
+  }
+
+  /** Runs `job` with the button disabled and a temporary label; shows the error as a toast. */
+  async function busy(button: HTMLButtonElement, label: string, job: () => Promise<void>): Promise<void> {
+    const before = button.textContent;
+    button.disabled = true;
+    button.textContent = label;
+    try {
+      await job();
+    } catch (e) {
+      showToast((e as Error).message);
+    } finally {
+      button.disabled = false;
+      button.textContent = before;
+    }
+  }
+
+  function fill(select: HTMLSelectElement, items: { value: string; label: string }[], current: string): void {
+    select.replaceChildren(...items.map((i) => new Option(i.label, i.value, false, i.value === current)));
+  }
+
+  function showChoices(form: HTMLFormElement): void {
+    form.querySelectorAll<HTMLElement>("[data-choices], [data-save-row]").forEach((li) => (li.hidden = false));
+  }
+
+  function value(form: HTMLFormElement, name: string): string {
+    return (form.elements.namedItem(name) as HTMLInputElement | HTMLSelectElement | null)?.value.trim() ?? "";
+  }
+
+  async function fetchArrOptions(form: HTMLFormElement): Promise<void> {
+    const kind = form.dataset.service!;
+    const o = await call("POST", `/${kind}/options`, { url: value(form, "url"), token: value(form, "token") || null });
+    const profile = form.elements.namedItem("quality_profile") as HTMLSelectElement;
+    const folder = form.elements.namedItem("root_folder") as HTMLSelectElement;
+    fill(profile, o.quality_profiles.map((p: any) => ({ value: String(p.id), label: p.name })), profile.value || form.dataset.profile || "");
+    fill(folder, o.root_folders.map((f: any) => ({ value: f.path, label: f.path })), folder.value || form.dataset.folder || "");
+    showChoices(form);
+  }
+
+  async function fetchJellyfinUsers(form: HTMLFormElement): Promise<void> {
+    const o = await call("POST", "/jellyfin/users", { url: value(form, "url"), token: value(form, "token") || null });
+    const select = form.elements.namedItem("user_id") as HTMLSelectElement;
+    fill(select, o.users.map((u: any) => ({ value: u.id, label: u.name })), select.value);
+    showChoices(form);
+  }
+
+  async function save(form: HTMLFormElement): Promise<void> {
+    const kind = form.dataset.service!;
+    if (kind === "tmdb") {
+      await call("POST", "/tmdb", { key: value(form, "key") });
+    } else if (kind === "jellyfin") {
+      await call("POST", "/jellyfin", { url: value(form, "url"), token: value(form, "token") || null, user_id: value(form, "user_id") || null });
+    } else {
+      const profile = value(form, "quality_profile");
+      await call("POST", `/${kind}`, {
+        url: value(form, "url"),
+        token: value(form, "token") || null,
+        quality_profile: profile ? Number(profile) : null,
+        root_folder: value(form, "root_folder") || null,
+      });
+    }
+    showToast(t("settings.services.saved"));
+    location.reload();
+  }
+
+  function initServices(): void {
+    for (const form of document.querySelectorAll<HTMLFormElement>("form[data-service]")) {
+      const kind = form.dataset.service!;
+      const name = form.dataset.name!;
+      form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const button = form.querySelector<HTMLButtonElement>("button[type=submit]")!;
+        void busy(button, t("settings.services.saving"), () => save(form));
+      });
+      form.querySelector<HTMLButtonElement>("[data-fetch]")?.addEventListener("click", (e) => {
+        const button = e.currentTarget as HTMLButtonElement;
+        if (!form.reportValidity()) return;
+        void busy(button, t("settings.services.fetching"), () => (kind === "jellyfin" ? fetchJellyfinUsers(form) : fetchArrOptions(form)));
+      });
+      form.querySelector<HTMLButtonElement>("[data-disconnect]")?.addEventListener("click", (e) => {
+        if (!confirm(t("settings.services.disconnectConfirm", { name }))) return;
+        void busy(e.currentTarget as HTMLButtonElement, t("settings.services.saving"), async () => {
+          await call("DELETE", `/${kind}`);
+          showToast(t("settings.services.disconnected", { name }));
+          location.reload();
+        });
+      });
+      // A saved Radarr or Sonarr: fetch its choices right away, with the saved key.
+      if (kind !== "tmdb" && kind !== "jellyfin" && form.dataset.configured === "1") {
+        void fetchArrOptions(form).catch(() => {});
+      }
+    }
+
+    document.querySelector<HTMLButtonElement>("[data-copy-webhook]")?.addEventListener("click", async (e) => {
+      const path = (e.currentTarget as HTMLButtonElement).dataset.copyWebhook!;
+      try {
+        await navigator.clipboard.writeText(`${location.origin}${path}`);
+        showToast(t("settings.services.webhookCopied"));
+      } catch {
+        showToast(t("settings.services.failed"));
+      }
+    });
+    document.querySelector<HTMLButtonElement>("[data-sync]")?.addEventListener("click", (e) => {
+      const button = e.currentTarget as HTMLButtonElement;
+      void busy(button, t("settings.services.fetching"), async () => {
+        const res = await fetch(`/api/proxy/sync/connection/${button.dataset.sync}`, { method: "POST", credentials: "same-origin" });
+        if (!res.ok) throw new Error(t("settings.services.failed"));
+        showToast(t("settings.services.syncStarted"));
+      });
+    });
+  }
+
+  document.addEventListener("astro:page-load", initServices);
+</script>
+
+<style>
+  .top {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 4px 0 8px -12px;
+  }
+  .back {
+    width: 44px;
+    height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text);
+  }
+  h1 {
+    margin: 0;
+    font-size: var(--t-title-l);
+    line-height: 1;
+  }
+  .heading {
+    margin: 22px 4px 8px;
+    font-size: var(--t-small);
+    font-weight: 600;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+    color: var(--text-3);
+  }
+  .group {
+    list-style: none;
+    margin: 0 0 12px;
+    padding: 0;
+    border-radius: var(--radius-m);
+    background: var(--surface);
+    overflow: hidden;
+  }
+  .group li[hidden] {
+    display: none;
+  }
+  .group li + li {
+    border-top: 1px solid var(--line-2);
+  }
+  .group li {
+    display: flex;
+    align-items: center;
+    min-height: 50px;
+    padding: 0 16px;
+  }
+  .group li:has(> .button-row) {
+    padding: 0;
+  }
+  .status {
+    justify-content: space-between;
+    color: var(--text-2);
+  }
+  .ok {
+    color: var(--ok, #34c759);
+    font-weight: 700;
+  }
+  .field {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 50px;
+  }
+  .field > span {
+    flex: none;
+    width: 92px;
+  }
+  /* 16px so that Safari does not zoom in on focus. */
+  .field input,
+  .field select {
+    flex: 1;
+    min-width: 0;
+    height: 44px;
+    border: 0;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    font-size: 16px;
+    text-align: right;
+    text-align-last: right;
+  }
+  .field input::placeholder {
+    color: var(--text-3);
+  }
+  .field input:focus,
+  .field select:focus {
+    outline: none;
+  }
+  .button-row {
+    flex: 1;
+    min-height: 50px;
+    padding: 0 16px;
+    border: 0;
+    background: none;
+    color: var(--accent);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .button-row:disabled {
+    opacity: 0.5;
+  }
+  .danger {
+    color: var(--danger);
+  }
+  .footer {
+    margin: -4px 16px 12px;
+    font-size: var(--t-footnote);
+    color: var(--text-3);
+  }
+  .error {
+    color: var(--text-2);
+  }
+</style>

@@ -1,7 +1,6 @@
 ---
 // Scrob Mobile – Settings (reached via the account button): account, theme (S2),
-// which rating sources are shown and links to classic Scrob. Links to classic
-// Scrob reload the page, since they are outside the mobile app.
+// which rating sources are shown, notifications and the services (Settings → Services).
 import MobileLayout from "../../mobile/MobileLayout.astro";
 import { RATING_SOURCES, THEMES, isTheme, fetchSettings, sourcesCookie, readSources, type ForYouPrefs, type RatingSourceId, type Theme } from "../../mobile/api";
 import RatingSourceIcon from "../../mobile/RatingSourceIcon.astro";
@@ -212,12 +211,11 @@ const name = user?.display_name || user?.username || "";
 
   <p class="heading">{t("settings.scrob.heading")}</p>
   <ul class="group">
-    <li><a href="/connections" data-astro-reload><span>{t("settings.scrob.connections")}</span><span class="arrow" aria-hidden="true">›</span></a></li>
-    <li><a href="/m/classic" data-astro-reload><span>{t("settings.scrob.openClassic")}</span><span class="arrow" aria-hidden="true">›</span></a></li>
+    <li><a href="/m/settings/services"><span class="theme-text"><span class="theme-name">{t("settings.scrob.services")}</span><span class="theme-desc">{t("settings.scrob.servicesDesc")}</span></span><span class="arrow" aria-hidden="true">›</span></a></li>
   </ul>
 
   <ul class="group">
-    <li><a href="/logout" data-astro-reload class="danger"><span>{t("settings.scrob.logout")}</span></a></li>
+    <li><form method="post" action="/logout" class="logout" data-astro-reload><button type="submit" class="button-row danger">{t("settings.scrob.logout")}</button></form></li>
   </ul>
 </MobileLayout>
 
@@ -640,6 +638,11 @@ const name = user?.display_name || user?.username || "";
   }
   .danger {
     color: var(--danger);
+  }
+  .logout {
+    flex: 1;
+    display: flex;
+    margin: 0 -16px;
   }
   .sources li {
     padding: 0;

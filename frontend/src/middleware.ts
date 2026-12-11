@@ -3,9 +3,9 @@ import { api } from "./lib/api";
 import { paraglideMiddleware } from "./paraglide/server.js";
 import { cookieMaxAge, cookieName, isLocale } from "./paraglide/runtime.js";
 import { setAccountLocale, withRequestRegion } from "./lib/ui-locale";
-import { mobileStart } from "./mobile/startPage"; // glenninja/scrob, branch mobil
+import { loginAddress, mobileStart } from "./mobile/startPage";
 
-const PUBLIC_ROUTES = ["/login", "/register", "/logout", "/oidc-callback", "/oidc-start", "/link", "/site.webmanifest", "/favicon.ico", "/favicon.svg", "/apple-touch-icon.png", "/sw.js", "/offline.html"];
+const PUBLIC_ROUTES = ["/m/login", "/m/welcome", "/login", "/register", "/logout", "/oidc-callback", "/oidc-start", "/link", "/site.webmanifest", "/favicon.ico", "/favicon.svg", "/apple-touch-icon.png", "/sw.js", "/offline.html"];
 // /api/proxy/auth/device/code and /device/token are the RFC 8628 endpoints a
 // third-party client hits with no Scrob session at all (#331) — the backend
 // leaves them unauthenticated by design, so the cookie gate must let them
@@ -176,13 +176,13 @@ export const onRequest = defineMiddleware(async (context, next) => {
         context.cookies.delete("token", { path: "/" });
       }
       if (!isPublicRoute && !(await isAllowedAnonymousPublicPage())) {
-        return context.redirect("/login", 302);
+        return context.redirect(loginAddress(pathname, context.url.search), 302);
       }
     }
   } else {
     // No token, redirect to login if not a public route
     if (!isPublicRoute && !(await isAllowedAnonymousPublicPage())) {
-      return context.redirect("/login", 302);
+      return context.redirect(loginAddress(pathname, context.url.search), 302);
     }
   }
 

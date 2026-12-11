@@ -1,0 +1,45 @@
+---
+// Scrob Mobile – first start: create the account (the first one becomes admin), sign in
+// and go on to Settings → Services. Only reachable while there is no account.
+import AuthShell from "../../mobile/AuthShell.astro";
+import { hasUsers, isSecure, login, register, setSession } from "../../mobile/auth";
+import { langOf, tFor } from "../../mobile/i18n";
+
+const t = tFor(langOf(Astro.cookies));
+if (await hasUsers()) return Astro.redirect("/m/login");
+
+let error = "";
+let username = "";
+let email = "";
+if (Astro.request.method === "POST") {
+  const data = await Astro.request.formData();
+  username = String(data.get("username") ?? "").trim();
+  email = String(data.get("email") ?? "").trim();
+  const password = String(data.get("password") ?? "");
+  const failed = await register(username, email, password).catch(() => ({ error: 503, detail: "" }));
+  if (failed) {
+    error = failed.detail ? `${t("settings.welcome.failed")} ${failed.detail}` : t("settings.welcome.failed");
+  } else {
+    const r = await login(username, password).catch(() => null);
+    if (r && "token" in r) {
+      setSession(Astro.cookies, r.token, r.expiresIn, isSecure(Astro.url, Astro.request));
+      return Astro.redirect("/m/settings/services");
+    }
+    return Astro.redirect("/m/login");
+  }
+}
+---
+<AuthShell title={t("settings.welcome.title")} lede={t("settings.welcome.lede")} error={error}>
+  <form method="post" data-astro-reload>
+    <ul class="fields">
+      <li><label><span>{t("settings.login.username")}</span>
+        <input name="username" value={username} autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" required /></label></li>
+      <li><label><span>{t("settings.welcome.email")}</span>
+        <input name="email" type="email" value={email} autocomplete="email" autocapitalize="off" spellcheck="false" required /></label></li>
+      <li><label><span>{t("settings.login.password")}</span>
+        <input name="password" type="password" autocomplete="new-password" minlength="8" required /></label></li>
+    </ul>
+    <p class="hint">{t("settings.welcome.passwordHint")}</p>
+    <button type="submit" class="submit">{t("settings.welcome.submit")}</button>
+  </form>
+</AuthShell>

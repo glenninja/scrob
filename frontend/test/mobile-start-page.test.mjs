@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { CLASSIC_COOKIE, mobileStart, newAddress } from "../src/mobile/startPage.ts";
+import { loginAddress, mobileStart, newAddress } from "../src/mobile/startPage.ts";
 
 function cookies(values = {}) {
   const k = { ...values };
@@ -19,21 +19,36 @@ test("mobile: logged in on / is sent to /m", () => {
   assert.deepEqual(mobileStart("/", cookies(), true), { location: "/m", status: 302 });
 });
 
-test("mobile: logged out is not sent on", () => {
+test("mobile: logged out is not sent on (the middleware sends to the login)", () => {
   assert.equal(mobileStart("/", cookies(), false), null);
 });
 
-test("mobile: other pages are left alone", () => {
-  assert.equal(mobileStart("/history", cookies(), true), null);
+test("mobile: every page outside /m leads to /m when logged in", () => {
+  for (const p of ["/history", "/settings", "/connections", "/admin", "/movies/603", "/login", "/register", "/m/login", "/m/welcome"]) {
+    assert.deepEqual(mobileStart(p, cookies(), true), { location: "/m", status: 302 }, p);
+  }
   assert.equal(mobileStart("/m/explore", cookies(), true), null);
+  assert.equal(mobileStart("/m", cookies(), true), null);
 });
 
-test("mobile: classic Scrob is shown while the cookie exists, /m removes it", () => {
-  const c = cookies({ [CLASSIC_COOKIE]: "1" });
-  assert.equal(mobileStart("/", c, true), null);
+test("mobile: api, logout and files pass through", () => {
+  for (const p of ["/api/proxy/mobile/home", "/logout", "/sw.js", "/mobil/icon-180.png", "/_astro/x.js", "/site.webmanifest"]) {
+    assert.equal(mobileStart(p, cookies(), true), null, p);
+    assert.equal(mobileStart(p, cookies(), false), null, p);
+  }
+});
+
+test("mobile: the old login pages lead to /m/login when logged out", () => {
+  assert.deepEqual(mobileStart("/login", cookies(), false), { location: "/m/login", status: 302 });
+  assert.deepEqual(mobileStart("/register", cookies(), false), { location: "/m/login", status: 302 });
+  assert.equal(mobileStart("/login?next=%2Fm%2Fshelf", cookies(), false).location, "/m/login?next=%2Fm%2Fshelf");
+  assert.equal(mobileStart("/m/login", cookies(), false), null);
+});
+
+test("mobile: cookies from classic Scrob are removed", () => {
+  const c = cookies({ scrob_classic: "1", scrob_klassisk: "1" });
   assert.equal(mobileStart("/m", c, true), null);
-  assert.deepEqual(c.deleted, [CLASSIC_COOKIE]);
-  assert.deepEqual(mobileStart("/", c, true), { location: "/m", status: 302 });
+  assert.deepEqual(c.deleted.sort(), ["scrob_classic", "scrob_klassisk"]);
 });
 
 test("mobile: old page addresses are redirected permanently", () => {
@@ -45,7 +60,8 @@ test("mobile: old page addresses are redirected permanently", () => {
   assert.equal(r("/m/historik?till=2026-11-02").location, "/m/history?until=2026-11-02");
   assert.equal(r("/m/sok?q=dune").location, "/m/search?q=dune");
   assert.equal(r("/m/installningar").location, "/m/settings");
-  assert.equal(r("/m/klassisk").location, "/m/classic");
+  assert.equal(r("/m/klassisk").location, "/m");
+  assert.equal(r("/m/classic").location, "/m");
   assert.equal(r("/m/titel/film/603").location, "/m/title/movie/603");
   assert.equal(r("/m/titel/serie/1399?varfor=Eftersom%20du").location, "/m/title/series/1399?reason=Eftersom+du");
   assert.equal(r("/m/titel/film/603/mer").location, "/m/title/movie/603/more");
@@ -56,13 +72,20 @@ test("mobile: old page addresses are redirected permanently", () => {
 });
 
 test("mobile: old cookies move to the new names once", () => {
-  const c = cookies({ mobil_tema: "biograf", mobil_kallor: "imdb,publik", scrob_klassisk: "1" });
+  const c = cookies({ mobil_tema: "biograf", mobil_kallor: "imdb,publik" });
   assert.equal(mobileStart("/m/explore", c, true), null);
-  assert.deepEqual(c.k, { mobile_theme: "cinema", mobile_sources: "imdb,audience", scrob_classic: "1" });
-  assert.deepEqual(c.deleted.sort(), ["mobil_kallor", "mobil_tema", "scrob_klassisk"]);
+  assert.deepEqual(c.k, { mobile_theme: "cinema", mobile_sources: "imdb,audience" });
+  assert.deepEqual(c.deleted.sort(), ["mobil_kallor", "mobil_tema"]);
 
   // A new cookie that already exists wins; the old one is only removed.
   const d = cookies({ mobile_theme: "scrob", mobil_tema: "biograf", mobil_kallor: "-" });
   mobileStart("/m", d, true);
   assert.deepEqual(d.k, { mobile_theme: "scrob", mobile_sources: "-" });
+});
+
+test("mobile: the login remembers the page under /m", () => {
+  assert.equal(loginAddress("/m/shelf", "?show=watchlist"), "/m/login?next=%2Fm%2Fshelf%3Fshow%3Dwatchlist");
+  assert.equal(loginAddress("/"), "/m/login");
+  assert.equal(loginAddress("/movies"), "/m/login");
+  assert.equal(loginAddress("/m/login"), "/m/login");
 });

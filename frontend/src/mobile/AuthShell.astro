@@ -1,0 +1,117 @@
+---
+// Scrob Mobile – the frame around the login and first-start pages: icon, heading and a form.
+import MobileLayout from "./MobileLayout.astro";
+
+interface Props {
+  title: string;
+  lede?: string;
+  error?: string;
+}
+const { title, lede, error } = Astro.props;
+---
+<MobileLayout title={title} tabBar={false}>
+  <main class="auth">
+    <img class="icon" src="/mobil/ikon-180.png" alt="" width="72" height="72" />
+    <h1 class="serif">{title}</h1>
+    {lede && <p class="lede">{lede}</p>}
+    {error && <p class="error" role="alert">{error}</p>}
+    <slot />
+  </main>
+</MobileLayout>
+
+<style>
+  .auth {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    max-width: 420px;
+    margin: 0 auto;
+    padding-top: max(8vh, 24px);
+  }
+  .icon {
+    align-self: center;
+    border-radius: 16px;
+    margin-bottom: 18px;
+  }
+  h1 {
+    margin: 0 0 8px;
+    text-align: center;
+    font-size: var(--t-title-l);
+    line-height: 1.1;
+  }
+  .lede {
+    margin: 0 0 18px;
+    text-align: center;
+    color: var(--text-2);
+    text-wrap: balance;
+  }
+  .error {
+    margin: 0 0 14px;
+    padding: 12px 14px;
+    border-radius: var(--radius-m);
+    background: color-mix(in srgb, var(--danger) 16%, transparent);
+    color: var(--text);
+  }
+  .auth :global(form) {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-top: 10px;
+  }
+  .auth :global(.fields) {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border-radius: var(--radius-m);
+    background: var(--surface);
+    overflow: hidden;
+  }
+  .auth :global(.fields li + li) {
+    border-top: 1px solid var(--line-2);
+  }
+  .auth :global(.fields label) {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 10px 16px;
+  }
+  .auth :global(.fields label > span) {
+    font-size: var(--t-footnote);
+    color: var(--text-2);
+  }
+  /* 16px so that Safari does not zoom in on focus. */
+  .auth :global(.fields input) {
+    height: 30px;
+    border: 0;
+    padding: 0;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    font-size: 16px;
+  }
+  .auth :global(.fields input:focus) {
+    outline: none;
+  }
+  .auth :global(.fields label:focus-within) {
+    background: var(--surface-2);
+  }
+  .auth :global(.hint) {
+    margin: -4px 16px 0;
+    font-size: var(--t-footnote);
+    color: var(--text-3);
+  }
+  .auth :global(.submit) {
+    height: 52px;
+    margin-top: 6px;
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: var(--accent);
+    color: var(--accent-text);
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .auth :global(.submit:active) {
+    transform: scale(0.98);
+  }
+</style>
