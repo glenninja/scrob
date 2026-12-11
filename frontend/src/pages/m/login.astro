@@ -1,0 +1,68 @@
+---
+// Scrob Mobile – sign in. Before the first account exists, /m/welcome is shown instead.
+import AuthShell from "../../mobile/AuthShell.astro";
+import { hasUsers, isSecure, login, safeNext, setSession, verifyTwoFactor, type LoginResult } from "../../mobile/auth";
+import { langOf, tFor } from "../../mobile/i18n";
+
+const t = tFor(langOf(Astro.cookies));
+if (!(await hasUsers())) return Astro.redirect("/m/welcome");
+
+let error = "";
+let tempToken = "";
+let username = "";
+const next = safeNext(Astro.url.searchParams.get("next"));
+
+function errorText(r: { error: number }, twoFactor = false): string {
+  if (r.error === 401 || r.error === 400) return twoFactor ? t("settings.login.wrongCode") : t("settings.login.wrong");
+  if (r.error === 429) return t("settings.login.tooMany");
+  return t("settings.login.failed");
+}
+
+if (Astro.request.method === "POST") {
+  const data = await Astro.request.formData();
+  const goTo = safeNext(String(data.get("next") ?? ""));
+  let result: LoginResult;
+  const temp = String(data.get("temp_token") ?? "");
+  try {
+    result = temp
+      ? await verifyTwoFactor(temp, String(data.get("code") ?? "").replace(/\s/g, ""))
+      : await login((username = String(data.get("username") ?? "").trim()), String(data.get("password") ?? ""));
+  } catch {
+    result = { error: 503, detail: "" };
+  }
+  if ("token" in result) {
+    setSession(Astro.cookies, result.token, result.expiresIn, isSecure(Astro.url, Astro.request));
+    return Astro.redirect(goTo);
+  }
+  if ("twoFactor" in result) tempToken = result.twoFactor;
+  else {
+    error = errorText(result, !!temp);
+    if (temp) tempToken = temp;
+  }
+}
+---
+<AuthShell title={t("settings.login.title")} error={error}>
+  {tempToken ? (
+    <form method="post" data-astro-reload>
+      <input type="hidden" name="temp_token" value={tempToken} />
+      <input type="hidden" name="next" value={next} />
+      <ul class="fields">
+        <li><label><span>{t("settings.login.code")}</span>
+          <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]*" required autofocus /></label></li>
+      </ul>
+      <p class="hint">{t("settings.login.codeHint")}</p>
+      <button type="submit" class="submit">{t("settings.login.verify")}</button>
+    </form>
+  ) : (
+    <form method="post" data-astro-reload>
+      <input type="hidden" name="next" value={next} />
+      <ul class="fields">
+        <li><label><span>{t("settings.login.username")}</span>
+          <input name="username" value={username} autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" required /></label></li>
+        <li><label><span>{t("settings.login.password")}</span>
+          <input name="password" type="password" autocomplete="current-password" required /></label></li>
+      </ul>
+      <button type="submit" class="submit">{t("settings.login.submit")}</button>
+    </form>
+  )}
+</AuthShell>
