@@ -14,10 +14,12 @@ Den är ingen färdig design.
 - **Ändringar görs bara i forken glenninja/scrob.** Pusha aldrig till ellite/scrob, öppna inga PR:er där och skriv inga issues eller kommentarer där.
 - `main` är en ren spegel av upstream. `glenn` är den befintliga anpassningen och driver dagens testinstans; rör den inte härifrån.
   Arbetet sker på `mobil`.
+- `mobil` är frikopplad från upstream (beslut 2026-12-11): ändringar från ellite/scrob tas inte längre in, och kod som appen
+  inte behöver tas bort. Appen ska få ett nytt namn och köras som en ny instans.
 - Committa som `glenninja <glenninja@users.noreply.github.com>`:
   `git -c user.name="glenninja" -c user.email="glenninja@users.noreply.github.com" commit ...`
 - Före varje push måste `npm run build` och `npm test` gå igenom i `frontend/`.
-- Skapa inga egna Alembic-migrationer, eftersom de krockar med upstreams kedja. Lagra inställningar i `user_settings.preferences` (JSONB).
+- Egna Alembic-migreringar är tillåtna sedan frikopplingen. Bygg dem på den befintliga kedjan och rör inte gamla migreringar.
 - `CLAUDE.md` står i upstreams `.gitignore`. Lägg till den med `git add -f CLAUDE.md`.
 
 ## Stack
