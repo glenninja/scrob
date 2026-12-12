@@ -8,7 +8,8 @@ import { langOf, tFor } from "../../../mobile/i18n";
 interface Arr { configured: boolean; url: string | null; quality_profile: number | null; root_folder: string | null }
 interface Services {
   tmdb: { configured: boolean };
-  jellyfin: { configured: boolean; url: string | null; user_id: string | null; user_name: string | null; connection_id: number | null; webhook_path: string | null };
+  jellyfin: { configured: boolean; url: string | null; user_id: string | null; user_name: string | null; connection_id: number | null; webhook_path: string | null;
+    auto_sync_hours?: number | null; last_sync?: { status: string; at: string; error: string | null } | null };
   radarr: Arr;
   sonarr: Arr;
 }
@@ -29,6 +30,16 @@ const ARRS = [
   { id: "radarr", name: "Radarr", placeholder: "http://radarr:7878", footer: t("settings.services.radarrFooter") },
   { id: "sonarr", name: "Sonarr", placeholder: "http://sonarr:8989", footer: t("settings.services.sonarrFooter") },
 ] as const;
+// The latest pull from Jellyfin, shown so it's clear whether fetching works.
+const sync = s?.jellyfin.last_sync;
+const syncText = !sync
+  ? t("settings.services.neverSynced")
+  : sync.status === "pending" || sync.status === "running"
+    ? t("settings.services.syncRunning")
+    : sync.status === "completed"
+      ? t("settings.services.lastSync")
+      : t("settings.services.lastSyncFailed");
+const syncFailed = !!sync && (sync.status === "failed" || sync.status === "cancelled");
 const field = { autocapitalize: "off", autocorrect: "off", spellcheck: "false" } as const;
 ---
 <MobileLayout title={t("settings.services.title")} tabBar={false}>
@@ -71,6 +82,11 @@ const field = { autocapitalize: "off", autocorrect: "off", spellcheck: "false" }
         {s.jellyfin.configured && (
           <>
             <ul class="group">
+              <li class="status sync-status" class:list={{ failed: syncFailed }}>
+                <span>{syncText}{sync && <> <time data-at={sync.at}></time></>}</span>
+                {syncFailed && sync?.error && <small>{sync.error}</small>}
+                {s.jellyfin.auto_sync_hours == null && <small>{t("settings.services.autoSyncOff")}</small>}
+              </li>
               <li><button type="button" class="button-row" data-copy-webhook={s.jellyfin.webhook_path}>{t("settings.services.copyWebhook")}</button></li>
               <li><button type="button" class="button-row" data-sync={s.jellyfin.connection_id}>{t("settings.services.syncNow")}</button></li>
               <li><button type="button" class="button-row danger" data-disconnect>{t("settings.services.disconnect")}</button></li>
@@ -187,7 +203,16 @@ const field = { autocapitalize: "off", autocorrect: "off", spellcheck: "false" }
     location.reload();
   }
 
+  function showSyncTimes(): void {
+    const lang = document.documentElement.lang || "sv";
+    for (const el of document.querySelectorAll<HTMLTimeElement>("time[data-at]")) {
+      const at = new Date(el.dataset.at!);
+      if (!Number.isNaN(at.getTime())) el.textContent = at.toLocaleString(lang, { dateStyle: "medium", timeStyle: "short" });
+    }
+  }
+
   function initServices(): void {
+    showSyncTimes();
     for (const form of document.querySelectorAll<HTMLFormElement>("form[data-service]")) {
       const kind = form.dataset.service!;
       const name = form.dataset.name!;
@@ -291,6 +316,22 @@ const field = { autocapitalize: "off", autocorrect: "off", spellcheck: "false" }
   .status {
     justify-content: space-between;
     color: var(--text-2);
+  }
+  .sync-status {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 2px;
+    padding-block: 12px;
+  }
+  .sync-status small {
+    align-self: stretch;
+    text-align: left;
+    font-size: 13px;
+    color: var(--text-3, var(--text-2));
+  }
+  .sync-status.failed > span {
+    color: var(--danger, #ff6b6b);
   }
   .ok {
     color: var(--ok, #34c759);

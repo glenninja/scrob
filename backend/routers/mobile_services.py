@@ -21,6 +21,7 @@ from core.url_validator import validate_service_url
 from db import get_db
 from dependencies import get_current_user
 from models.connections import MediaServerConnection
+from models.sync import SyncJob
 from models.users import User, UserSettings
 
 router = APIRouter()
@@ -52,6 +53,23 @@ def webhook_path(conn: MediaServerConnection, api_key: str) -> str:
     return f"/api/proxy/webhooks/jellyfin/{conn.id}?api_key={api_key}"
 
 
+async def _last_sync(db: AsyncSession, conn: MediaServerConnection) -> dict | None:
+    """The latest pull from Jellyfin, so the app can show whether fetching works."""
+    job = (await db.execute(
+        select(SyncJob)
+        .where(SyncJob.connection_id == conn.id, SyncJob.job_type == "pull")
+        .order_by(SyncJob.created_at.desc())
+        .limit(1)
+    )).scalar_one_or_none()
+    if job is None:
+        return None
+    return {
+        "status": job.status.value,
+        "at": job.updated_at.isoformat() + "Z",
+        "error": job.error_message,
+    }
+
+
 def _arr_out(s: UserSettings, kind: Arr) -> dict:
     out = {
         "configured": bool(getattr(s, f"{kind}_url") and getattr(s, f"{kind}_token")),
@@ -79,6 +97,8 @@ async def services(db: AsyncSession = Depends(get_db), user: User = Depends(get_
             "user_name": conn.server_username if conn else None,
             "connection_id": conn.id if conn else None,
             "webhook_path": webhook_path(conn, user.api_key) if conn else None,
+            "auto_sync_hours": conn.auto_sync_interval if conn else None,
+            "last_sync": await _last_sync(db, conn) if conn else None,
         },
         "radarr": _arr_out(s, "radarr"),
         "sonarr": _arr_out(s, "sonarr"),
@@ -155,6 +175,11 @@ async def save_jellyfin(body: JellyfinIn, db: AsyncSession = Depends(get_db), us
             auto_sync_interval=AUTO_SYNC_HOURS,
         )
         db.add(conn)
+    # A connection made in the old interface may lack the scheduled pull; the app
+    # relies on it whenever the webhook isn't set up, so turn it on.
+    if conn.auto_sync_interval is None:
+        conn.auto_sync_interval = AUTO_SYNC_HOURS
+    conn.sync_watched = True
     conn.url = url
     conn.token = token
     conn.server_user_id = body.user_id
