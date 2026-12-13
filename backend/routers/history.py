@@ -1159,6 +1159,28 @@ def _has_confirmed_air_date(release_date: str | None, today: date) -> bool:
     return bool(release_date) and release_date <= today.isoformat()
 
 
+def _snapshot_says_unaired(show, season: int | None, episode: int | None, today: date) -> bool:
+    """True when the show's stored TMDB snapshot proves this episode has not
+    aired, whatever the episode row's own release_date says (#599).
+
+    An episode row is written once, often while TMDB still holds a placeholder
+    date; if that date passes and TMDB then moves the episode out (a delayed
+    season), the row keeps claiming it already aired. next_episode_to_air is the
+    show's next scheduled episode and is refreshed daily, so any episode at or
+    after it, while its date is still in the future, cannot have aired yet.
+    TVDB-shaped snapshots use different numbering and are ignored."""
+    if season is None or episode is None or show is None:
+        return False
+    data = getattr(show, "tmdb_data", None) or {}
+    if data.get("source") == "tvdb":
+        return False
+    nxt = data.get("next_episode_to_air") or {}
+    air_date, nxt_season, nxt_episode = nxt.get("air_date"), nxt.get("season_number"), nxt.get("episode_number")
+    if not air_date or nxt_season is None or nxt_episode is None or air_date <= today.isoformat():
+        return False
+    return (season, episode) >= (nxt_season, nxt_episode)
+
+
 class _NextUpEpisodeNotOnTmdb(Exception):
     """Internal signal to roll back a speculative next-up episode row when TMDB
     doesn't actually have it — not a real error, never raised past get_next_up."""
@@ -1820,6 +1842,9 @@ async def get_next_up(
         # no air date at all (a renewal placeholder TMDB hasn't dated yet) is
         # treated the same as "not aired" here, not "assume it's fine" (#111).
         and _has_confirmed_air_date(m.release_date, today)
+        # A stored date that already passed can be stale: TMDB may since have
+        # delayed the episode, which the show's next_episode_to_air reveals (#599).
+        and not _snapshot_says_unaired(m.show, m.season_number, m.episode_number, today)
     ]
     next_up.sort(key=lambda m: last_watched_at.get(m.show_id) or datetime.min, reverse=True)
     if limit is not None:
@@ -1929,7 +1954,7 @@ from core.identity import find_media, find_show, link_show_ids
 from datetime import datetime
 from fastapi import HTTPException
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy.orm.attributes import flag_modified
 from core.timeutil import utcnow
 
@@ -2607,6 +2632,15 @@ class SeasonWatchRequest(BaseModel):
     season_number: int
     episode_order: str | None = None
     watched_at: datetime | None = None  # omitted = now; explicit null = unknown date
+    # Only mark episodes up to and including this one (in the season's own
+    # numbering for the chosen order). Omitted = the whole season.
+    through_episode: int | None = Field(default=None, ge=0, strict=True)
+
+    @model_validator(mode="after")
+    def _no_cutoff_for_specials(self):
+        if self.through_episode is not None and self.season_number == 0:
+            raise ValueError("through_episode is not supported for specials")
+        return self
 
 
 class ShowWatchRequest(BaseModel):
@@ -3127,7 +3161,10 @@ async def mark_season_watched(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user_or_api_key),
 ):
-    """Mark all aired episodes of a season as watched, fetching from TMDB if needed."""
+    """Mark all aired episodes of a season as watched, fetching from TMDB if needed.
+
+    With through_episode, only the episodes up to and including that one are marked.
+    """
     # 1. Ensure show exists
     show = await _resolve_series_show(db, body.series_tmdb_id, body.series_tvdb_id)
 
@@ -3174,7 +3211,8 @@ async def mark_season_watched(
         tvdb_fallback_episodes = await _fetch_tvdb_season_episodes(db, show, body.season_number, current_user.id)
     elif not is_aired_order(_watch_order):
         target_positions = await canonical_pairs_for_display_season(
-            db, show.tmdb_id, _watch_order, body.season_number
+            db, show.tmdb_id, _watch_order, body.season_number,
+            through_episode=body.through_episode,
         )
         if not target_positions:
             target_positions = None
@@ -3216,6 +3254,11 @@ async def mark_season_watched(
         }
         for tvdb_ep in tvdb_fallback_episodes:
             if tvdb_ep.get("episode_number") is None or not _has_aired(tvdb_ep.get("air_date"), today):
+                continue
+            if body.through_episode is not None and (
+                tvdb_ep["episode_number"] > body.through_episode
+                or not _has_confirmed_air_date(tvdb_ep.get("air_date"), today)
+            ):
                 continue
             position = (body.season_number, tvdb_ep["episode_number"])
             existing = existing_map.get(position)
@@ -3280,6 +3323,12 @@ async def mark_season_watched(
             for ep in season_data.get("episodes", []):
                 position = (canonical_season, ep["episode_number"])
                 if target_positions is not None and position not in target_positions:
+                    continue
+                if (
+                    target_positions is None
+                    and body.through_episode is not None
+                    and ep["episode_number"] > body.through_episode
+                ):
                     continue
                 air_date_str = ep.get("air_date")
                 if not air_date_str:
