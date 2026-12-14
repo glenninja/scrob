@@ -18,13 +18,14 @@ Den är ingen färdig design.
   inte behöver tas bort. Appen ska få ett nytt namn och köras som en ny instans.
 - Committa som `glenninja <glenninja@users.noreply.github.com>`:
   `git -c user.name="glenninja" -c user.email="glenninja@users.noreply.github.com" commit ...`
-- Före varje push måste `npm run build` och `npm test` gå igenom i `frontend/`.
+- Före varje push måste `npm run build` och `npm test` gå igenom i `frontend/`, och backendtesterna i `backend/`:
+  `uv sync && DATABASE_URL=postgresql+asyncpg://x:x@localhost/x SECRET_KEY=x uv run python -m pytest tests -q`.
 - Egna Alembic-migreringar är tillåtna sedan frikopplingen. Bygg dem på den befintliga kedjan och rör inte gamla migreringar.
 - `CLAUDE.md` står i upstreams `.gitignore`. Lägg till den med `git add -f CLAUDE.md`.
 
 ## Stack
 Frontend är Astro SSR (Node-adapter) i `frontend/`, utan Tailwind. Sedan frikopplingens steg 2 finns bara mobilen kvar: `src/mobile/`, `src/pages/m/`, `src/middleware.ts`, proxyn `src/pages/api/proxy/` och `src/pages/logout.astro`. Backend är FastAPI, SQLAlchemy och Alembic i `backend/`, med Postgres. Sedan steg 3 finns bara det mobilen använder: routrarna `mobile_*`, inloggningen, Jellyfin-webhooken och -synken, betyg, bilder och de hjälpfunktioner i `media`, `history`, `shows`, `lists` och `calendar` som mobilen anropar. Tabellerna för borttagna tjänster finns kvar i databasen. Migreringarna importerar `core/watch_event_cleanup.py` och `core/config.py`, så de får inte tas bort.
-Omnibus-avbilden (`Dockerfile.omnibus`) innehåller en inbäddad Postgres 17.
+Omnibus-avbilden (`Dockerfile.omnibus`) innehåller en inbäddad Postgres 17 och är den enda avbilden. Den enda workflowen är `.github/workflows/mobil-image.yml`, som kör frontend- och backendtesterna och sedan bygger avbilden.
 
 ## Föreslagen uppbyggnad (bekräfta med Jacob i fas 0)
 - Bygg det nya gränssnittet i samma Astro-app, med egen layout och egna sidor i fork-egna filer.

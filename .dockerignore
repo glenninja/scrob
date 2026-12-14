@@ -16,8 +16,9 @@ CLAUDE.md
 backend/.env.test.local
 
 # Test files
-test.http
-docker-compose-test-db.yaml
+backend/tests/
+backend/tests_live/
+frontend/test/
 
 # Local build artifacts and runtime data - recreated inside the image, and a
 # local build would otherwise bake dev data and a host-specific venv into it
@@ -31,4 +32,3 @@ frontend/.astro/
 **/__pycache__/
 *.log
 *.pid
-docker-compose-test-db.yaml

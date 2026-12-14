@@ -6,10 +6,8 @@ COPY frontend/package*.json ./
 RUN npm ci
 
 COPY frontend/ .
-RUN npm run build && npm prune --omit=dev
-
 # Runtime needs only the production dependencies
-RUN npm prune --omit=dev
+RUN npm run build && npm prune --omit=dev
 
 # ── Stage 2: Runtime (Python + Node + supervisord + embedded PostgreSQL) ──────
 FROM python:3.12-alpine
@@ -63,11 +61,9 @@ COPY --from=frontend-builder /app/frontend/node_modules ./node_modules
 COPY --from=frontend-builder /app/frontend/package.json ./
 
 # ── Entrypoint & supervisor configs ───────────────────────────────────────────
-COPY entrypoint.sh /entrypoint.sh
 COPY entrypoint.omnibus.sh /entrypoint.omnibus.sh
-COPY supervisord.conf /etc/supervisor/supervisord.conf
 COPY supervisord.omnibus.conf /etc/supervisor/supervisord.omnibus.conf
-RUN chmod +x /entrypoint.sh /entrypoint.omnibus.sh
+RUN chmod +x /entrypoint.omnibus.sh
 
 # Persistent data lives here — mount a volume over both paths
 VOLUME ["/app/backend/data", "/app/postgres/data"]

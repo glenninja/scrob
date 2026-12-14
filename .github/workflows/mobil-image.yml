@@ -1,6 +1,5 @@
-# Scrob Mobil: build the test image automatically on every push to "mobil".
-# Upstream's workflows only build main and tags; this file exists only in the
-# fork, so syncing with ellite/scrob never conflicts with it.
+# Scrob Mobil: test and build the image on every push to "mobil".
+# The only workflow left since the detachment from upstream (step 4).
 #
 # Result: ghcr.io/glenninja/scrob:mobil-omnibus (+ an immutable sha-<commit>-omnibus tag)
 # On the NAS:
@@ -41,9 +40,26 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  backend:
+    name: Backend tests
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DATABASE_URL: postgresql+asyncpg://x:x@localhost/x
+      SECRET_KEY: ci-only-not-a-secret
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: pipx install uv
+      - run: uv sync --frozen
+      - run: uv run --frozen python -m pytest tests -q -p no:cacheprovider
+
   image:
     name: Build & push omnibus image (amd64)
-    needs: test
+    needs: [test, backend]
     runs-on: ubuntu-latest
     permissions:
       contents: read
