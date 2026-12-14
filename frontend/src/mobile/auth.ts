@@ -70,3 +70,29 @@ export function setSession(cookies: CookieJar, token: string, expiresIn: number,
 export function safeNext(next: string | null | undefined): string {
   return next && next.startsWith("/m") && !next.startsWith("//") ? next : "/m";
 }
+
+export interface SessionUser {
+  id: number;
+  username: string;
+  display_name?: string | null;
+  email?: string | null;
+  is_admin?: boolean;
+}
+
+/** The signed-in user. Throws AuthRejected when the token isn't valid any more. */
+export class AuthRejected extends Error {}
+
+export async function me(token: string): Promise<SessionUser> {
+  const res = await fetch(`${BASE}/auth/me`, { headers: { Authorization: `Bearer ${token}` } });
+  if (res.status === 401) throw new AuthRejected("token rejected");
+  if (!res.ok) throw new Error(`/auth/me answered ${res.status}`);
+  return res.json();
+}
+
+/** A fresh token with a new expiry (sliding session), or null. */
+export async function renewSession(token: string): Promise<{ token: string; expiresIn: number } | null> {
+  const res = await fetch(`${BASE}/auth/session/renew`, { method: "POST", headers: { Authorization: `Bearer ${token}` } });
+  if (!res.ok) return null;
+  const data = await res.json();
+  return data.access_token && data.expires_in ? { token: data.access_token, expiresIn: data.expires_in } : null;
+}

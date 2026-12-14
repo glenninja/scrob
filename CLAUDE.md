@@ -23,7 +23,7 @@ Den är ingen färdig design.
 - `CLAUDE.md` står i upstreams `.gitignore`. Lägg till den med `git add -f CLAUDE.md`.
 
 ## Stack
-Frontend är Astro SSR (Node-adapter) med Tailwind v4 i `frontend/`. Backend är FastAPI, SQLAlchemy och Alembic i `backend/`, med Postgres.
+Frontend är Astro SSR (Node-adapter) i `frontend/`, utan Tailwind. Sedan frikopplingens steg 2 finns bara mobilen kvar: `src/mobile/`, `src/pages/m/`, `src/middleware.ts`, proxyn `src/pages/api/proxy/` och `src/pages/logout.astro`. Backend är FastAPI, SQLAlchemy och Alembic i `backend/`, med Postgres.
 Omnibus-avbilden (`Dockerfile.omnibus`) innehåller en inbäddad Postgres 17.
 
 ## Föreslagen uppbyggnad (bekräfta med Jacob i fas 0)

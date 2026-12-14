@@ -105,8 +105,8 @@ self.addEventListener('push', (event) => {
   try { d = event.data ? event.data.json() : {}; } catch { /* empty or broken payload */ }
   event.waitUntil(self.registration.showNotification(d.title || d.titel || 'Scrob', {
     body: d.body || d.text || '',
-    icon: '/web-app-manifest-192x192.png',
-    badge: '/web-app-manifest-192x192.png',
+    icon: '/mobil/ikon-192.png',
+    badge: '/mobil/ikon-192.png',
     data: { url: d.url || '/m' },
   }));
 });
