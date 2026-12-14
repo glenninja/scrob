@@ -49,7 +49,7 @@ till exempel next-up, hide, watchlist, history och ratings, och vad som saknas.
 - Utforska ska ge en wow-känsla och ersätta Seerr: begäran med val av kvalitet och säsonger till Radarr och Sonarr.
 - Hyllan visar små affischer, fyra per rad, utan text.
 - Pushnotis när något jag begärt eller lagt i Att se har laddats ner.
-- Tre mörka teman att välja mellan: Biograf, Streaming och Scrob.
+- Tre mörka teman att välja mellan: Biograf, Streaming och Neutral (hette Scrob; id:t är fortfarande `scrob`).
 
 ## Testinstanser på NAS:en (ZimaOS, 10.1.0.10)
 - Den stabila instansen är containern `scrob` (bellamy/scrob:latest-omnibus). **Rör den inte.**

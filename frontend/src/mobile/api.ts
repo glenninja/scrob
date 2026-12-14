@@ -338,7 +338,7 @@ export type Theme = "cinema" | "streaming" | "scrob";
 export const THEMES: { id: Theme; name: string; description: string; bg: string; surface: string; accent: string }[] = [
   { id: "cinema", name: "Biograf", description: "Varm svart, bärnsten och serif", bg: "#0d0c0b", surface: "#201d1a", accent: "#f5b74a" },
   { id: "streaming", name: "Streaming", description: "Blåsvart med glas, vitt och SF", bg: "#080b12", surface: "#1c2230", accent: "#ffffff" },
-  { id: "scrob", name: "Scrob", description: "Neutral svart, lila och Inter", bg: "#09090b", surface: "#232327", accent: "#c084fc" },
+  { id: "scrob", name: "Neutral", description: "Neutral svart, lila och Inter", bg: "#09090b", surface: "#232327", accent: "#c084fc" },
 ];
 export function isTheme(v: unknown): v is Theme {
   return v === "cinema" || v === "streaming" || v === "scrob";
