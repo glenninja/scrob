@@ -1,4 +1,4 @@
-"""Scrob Mobile – reads Sonarr, Radarr and Jellyfin directly for Home. Fork-only file.
+"""Glimta – reads Sonarr, Radarr and Jellyfin directly for Home. Fork-only file.
 
 Read-only. Every call has a short timeout and the responses are cached for one
 minute per server, so that Home does not get slow when a service is sluggish or

@@ -1,4 +1,4 @@
-"""Scrob Mobile – the app's language (Swedish or English). Fork-owned file.
+"""Glimta – the app's language (Swedish or English). Fork-owned file.
 
 The language is chosen in Settings and stored in preferences["mobile"]["language"].
 The frontend keeps a copy in the cookie mobile_lang; the backend reads preferences,
