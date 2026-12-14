@@ -1,4 +1,4 @@
-/* Scrob Mobile – base style and themes. Fork-owned file (branch mobil).
+/* Glimta – base style and themes. Fork-owned file (branch mobil).
    Only loaded by MobileLayout, so upstream pages are not affected.
    A theme is a set of variables under [data-theme] (S2): Biograf (cinema),
    Streaming and Scrob. Components only use the variables. */

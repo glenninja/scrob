@@ -1,0 +1,26 @@
+# Glimta på NAS:en (grenen mobil i glenninja/scrob).
+# Ligger på NAS:en som /DATA/AppData/glimta/docker-compose.yml.
+# Körs bredvid scrob (stabil) och scrob-test (grenen glenn) och rör inte dem.
+#
+# Hemligheten står i /DATA/AppData/glimta/.env (spara den i Bitwarden):
+#   GLIMTA_SECRET_KEY=<openssl rand -hex 32>
+#
+# Uppdatera (docker restart räcker inte):
+#   docker pull ghcr.io/glenninja/glimta:latest && \
+#   sudo docker compose -f /DATA/AppData/glimta/docker-compose.yml up -d
+name: glimta
+services:
+  glimta:
+    container_name: glimta
+    image: ghcr.io/glenninja/glimta:latest
+    restart: unless-stopped
+    ports:
+      - "7360:7330"
+    environment:
+      SECRET_KEY: ${GLIMTA_SECRET_KEY:?saknas i .env}
+      TZ: Europe/Stockholm
+      PUID: "1000"
+      PGID: "1000"
+    volumes:
+      - /DATA/AppData/glimta/data:/app/backend/data
+      - /DATA/AppData/glimta/postgres:/app/postgres/data

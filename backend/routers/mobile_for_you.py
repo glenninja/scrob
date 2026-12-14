@@ -1,4 +1,4 @@
-"""Scrob Mobile – For You as a stack to swipe through (U2).
+"""Glimta – For You as a stack to swipe through (U2).
 
 The week's stack is saved in user_settings.preferences["mobile"]["for_you_stack"] so that it is
 the same all week. Every card gets facts and themes from TMDB (no AI): source material, part of

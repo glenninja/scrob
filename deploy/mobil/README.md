@@ -1,5 +1,7 @@
 # scrob-mobil på NAS:en
 
+> Den här instansen ersätts av **Glimta** på port 7360. Se [deploy/glimta](../glimta/README.md) för flytten.
+
 Testcontainern för grenen `mobil`. Den kör `ghcr.io/glenninja/scrob:mobil-omnibus` på port **7350**,
 bredvid `scrob` (stabil, rörs inte) och `scrob-test` (grenen `glenn`, port 7340).
 Avbilden byggs av `.github/workflows/mobil-image.yml` vid varje push till `mobil`.

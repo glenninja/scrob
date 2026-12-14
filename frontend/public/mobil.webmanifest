@@ -1,8 +1,8 @@
 {
   "id": "/m",
-  "name": "Scrob",
-  "short_name": "Scrob",
-  "description": "Scrob Mobil – vad som är värt att se, begäran och betyg.",
+  "name": "Glimta",
+  "short_name": "Glimta",
+  "description": "Glimta – vad som är värt att se, begäran och betyg.",
   "lang": "sv",
   "start_url": "/m",
   "scope": "/m",

@@ -1,4 +1,4 @@
-"""Scrob Mobile – requests to Radarr and Sonarr (B1–B3, phase 2). Fork-only file.
+"""Glimta – requests to Radarr and Sonarr (B1–B3, phase 2). Fork-only file.
 
 Replaces Seerr for a single user:
 

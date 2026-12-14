@@ -199,7 +199,7 @@ function render(): void {
     return;
   }
   if (!d.configured) {
-    const link = `<a href="/connections" data-astro-reload>${t("common.request.connections")}</a>`;
+    const link = `<a href="/m/settings/services">${t("common.request.connections")}</a>`;
     body.innerHTML = `<p class="b-error">${t("common.request.notConfigured", { service: d.service, link })}</p>`;
     submit.disabled = true;
     return;

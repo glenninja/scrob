@@ -12,7 +12,7 @@ export const explore = defineTexts({
   "explore.rail.inCinemasSoon": "Snart på bio",
   "explore.rail.newSeries": "Nya serier",
   "explore.premiere": "Premiär {date}",
-  "explore.error.text": "Utforska gick inte att hämta. Kontrollera att Scrob är igång och har en TMDB-nyckel.",
+  "explore.error.text": "Utforska gick inte att hämta. Kontrollera att servern är igång och har en TMDB-nyckel.",
   "explore.error.retry": "Försök igen",
 
   // Shared by the cards
@@ -79,7 +79,7 @@ export const explore = defineTexts({
   "explore.rail.inCinemasSoon": "Coming to cinemas",
   "explore.rail.newSeries": "New series",
   "explore.premiere": "Premieres {date}",
-  "explore.error.text": "Explore couldn't be loaded. Check that Scrob is running and has a TMDB key.",
+  "explore.error.text": "Explore couldn't be loaded. Check that the server is running and has a TMDB key.",
   "explore.error.retry": "Try again",
 
   "explore.type.movie": "Movie",

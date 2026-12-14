@@ -1,4 +1,4 @@
-"""Scrob Mobile – Home (phase 1). Fork-only file (branch mobil in glenninja/scrob).
+"""Glimta – Home (phase 1). Fork-only file (branch mobil in glenninja/scrob).
 
 One combined call for the start tab, so that the page only needs one request:
 
