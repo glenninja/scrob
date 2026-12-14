@@ -82,6 +82,9 @@ const splashScreens = [
     import "./notInterested";
     import "./requests";
 
+    // The service worker gives the offline page and push notifications.
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {});
+
     // Q4: the scroll position is saved per tab. Astro scrolls to the top on
     // forward navigation; for the tabs we restore the saved position instead.
     // Back/forward in the history is handled by Astro itself.
