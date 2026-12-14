@@ -15,7 +15,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from datetime import datetime, timedelta
+from datetime import timedelta
 from core.timeutil import utcnow
 from typing import Any
 from urllib.parse import urlsplit
@@ -204,29 +204,3 @@ async def get_ratings(
     return cached if fresh is None else sanitize(fresh)
 
 
-async def cached_map(db: AsyncSession, source: str) -> tuple[dict[str, float], list[str], list[str]]:
-    """Every cached value of one source from the last KEEP_FOR, for the page bootstrap.
-
-    Returns (values, stale, missing) with keys like "m123" (movie) / "s45" (show):
-    values  - {"m123": 94.0}
-    stale   - older than FRESH_FOR: shown, but refreshed by the browser when visible
-    missing - fetched, but MDBList has no value for this source (badge falls back to TMDB)
-    """
-    now = utcnow()
-    rows = (await db.execute(
-        select(ExternalRating.media_type, ExternalRating.tmdb_id, ExternalRating.ratings, ExternalRating.fetched_at)
-        .where(ExternalRating.fetched_at >= now - KEEP_FOR)
-    )).all()
-    values: dict[str, float] = {}
-    stale: list[str] = []
-    missing: list[str] = []
-    for media_type, tmdb_id, ratings, fetched_at in rows:
-        short = ("m" if media_type == "movie" else "s") + str(tmdb_id)
-        entry = (ratings or {}).get(source)
-        if entry and entry.get("value") is not None:
-            values[short] = entry["value"]
-        else:
-            missing.append(short)
-        if now - fetched_at >= FRESH_FOR:
-            stale.append(short)
-    return values, stale, missing

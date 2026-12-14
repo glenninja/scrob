@@ -1,4 +1,3 @@
-from datetime import datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
@@ -164,18 +163,3 @@ def apply_media_translations(items: list[dict], translations: dict[int, dict]) -
     return items
 
 
-def apply_show_translations(items: list[dict], translations: dict[int, dict]) -> list[dict]:
-    """Overlay stored translations onto format_show() dicts."""
-    for item in items:
-        t = translations.get(item.get("id"))
-        if not t:
-            continue
-        if t.get("title"):
-            item["title"] = t["title"]
-        if t.get("overview"):
-            item["overview"] = t["overview"]
-        if t.get("tagline"):
-            item["tagline"] = t["tagline"]
-        if t.get("poster_path"):
-            item["poster_path"] = _translated_poster(t["poster_path"])
-    return items

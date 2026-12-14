@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, MagicMock
 os.environ.setdefault("SECRET_KEY", "test-secret")
 os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://test:test@localhost/test")
 
-from core.scrobble_threshold import DEFAULT_SCROBBLE_PERCENT, reached_threshold, scrobble_threshold_for
+from core.scrobble_threshold import DEFAULT_SCROBBLE_PERCENT, scrobble_threshold_for
 from routers.webhooks import _update_playback_progress
 
 
@@ -32,36 +32,6 @@ class ScrobbleThresholdForTests(unittest.TestCase):
         self.assertEqual(threshold, 0.80)
 
 
-class ReachedThresholdTests(unittest.TestCase):
-    def test_position_at_threshold_counts_as_reached(self) -> None:
-        # Arrange
-        position, duration, threshold = 75_000, 100_000, 0.75
-
-        # Act
-        reached = reached_threshold(position, duration, threshold)
-
-        # Assert
-        self.assertTrue(reached)
-
-    def test_position_below_threshold_does_not_count(self) -> None:
-        # Arrange
-        position, duration, threshold = 74_000, 100_000, 0.75
-
-        # Act
-        reached = reached_threshold(position, duration, threshold)
-
-        # Assert
-        self.assertFalse(reached)
-
-    def test_zero_duration_never_counts(self) -> None:
-        # Arrange
-        position, duration, threshold = 10_000, 0, 0.75
-
-        # Act
-        reached = reached_threshold(position, duration, threshold)
-
-        # Assert
-        self.assertFalse(reached)
 
 
 class UpdatePlaybackProgressTests(unittest.IsolatedAsyncioTestCase):

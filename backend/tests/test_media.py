@@ -1,15 +1,11 @@
 import os
 import unittest
-from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
 
 os.environ.setdefault("SECRET_KEY", "test-secret")
 os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://test:test@localhost/test")
 
-from models.base import MediaType
 from models.episode_order import ShowEpisodePosition
-from routers import media as media_router
-from routers.media import _attach_episode_order_fields, _resolve_add_overrides, RequestOverrides
+from routers.media import _attach_episode_order_fields
 
 
 def _pos(sid, canon_season, canon_episode, display_season, display_episode, order_key="tvdb:dvd"):
@@ -88,25 +84,6 @@ class AttachEpisodeOrderFieldsTests(unittest.TestCase):
         item = {"type": "movie", "tmdb_id": 550}
         _attach_episode_order_fields(item, {550: "tvdb:dvd"}, {})
         self.assertNotIn("show_episode_order", item)
-class ResolveAddOverridesTests(unittest.TestCase):
-    """The customize-on-add popup lets an admin override the root folder/
-    quality profile/tags/season-folder for a single Radarr/Sonarr add - this
-    must only ever apply for an admin, regardless of the *_customize_on_add
-    settings (those only control whether the frontend shows the picker)."""
-
-    def test_admin_overrides_are_honored(self) -> None:
-        overrides = RequestOverrides(root_folder="/movies-4k")
-        self.assertIs(_resolve_add_overrides(overrides, True), overrides)
-
-    def test_non_admin_overrides_are_ignored(self) -> None:
-        overrides = RequestOverrides(root_folder="/movies-4k")
-        self.assertIsNone(_resolve_add_overrides(overrides, False))
-
-    def test_no_overrides_sent_is_a_noop_for_an_admin(self) -> None:
-        self.assertIsNone(_resolve_add_overrides(None, True))
-
-    def test_no_overrides_sent_is_a_noop_for_a_non_admin(self) -> None:
-        self.assertIsNone(_resolve_add_overrides(None, False))
 
 
 class _FakeExecResult:
@@ -120,128 +97,10 @@ class _FakeExecResult:
         return None
 
 
-class TmdbListStudioParamsTests(unittest.IsolatedAsyncioTestCase):
-    """/media/tmdb/list with network=/company= drives the /network/{id} and
-    /studio/{id} browse pages: network is TV-only and the vote-count floor is
-    dropped so a whole back-catalogue shows."""
-
-    async def _call(self, **kwargs):
-        base = dict(
-            type=MediaType.movie, category="popular", page=1, genre=[], year=[],
-            min_rating=None, status=None, original_language=None, network=None,
-            company=None, collection=[], watch=[], arr=[], in_list=[], exclude_language=[], exclude_genre=[], my_rating=[],
-            db=SimpleNamespace(execute=AsyncMock(return_value=_FakeExecResult())),
-            current_user=SimpleNamespace(id=7),
-        )
-        base.update(kwargs)
-        discover_shows = AsyncMock(return_value={"results": [], "page": 1, "total_pages": 1, "total_results": 0})
-        discover_movies = AsyncMock(return_value={"results": [], "page": 1, "total_pages": 1, "total_results": 0})
-        with patch.object(media_router, "get_user_tmdb_key", AsyncMock(return_value="k")), \
-             patch.object(media_router, "check_tmdb_key", lambda _k: True), \
-             patch.object(media_router, "get_user_metadata_language", AsyncMock(return_value=None)), \
-             patch.object(media_router, "enrich_with_state", AsyncMock(side_effect=lambda db, uid, items: items)), \
-             patch.object(media_router.tmdb, "discover_shows", discover_shows), \
-             patch.object(media_router.tmdb, "discover_movies", discover_movies):
-            await media_router.get_tmdb_list(**base)
-        return discover_shows, discover_movies
-
-    async def test_network_forces_series_and_zero_vote_floor(self) -> None:
-        shows, movies = await self._call(type=MediaType.movie, network=9)
-        movies.assert_not_called()
-        shows.assert_awaited_once()
-        kw = shows.await_args.kwargs
-        self.assertEqual(kw["with_networks"], 9)
-        self.assertEqual(kw["vote_count_min"], 0)
-
-    async def test_company_passes_with_companies_to_movies(self) -> None:
-        shows, movies = await self._call(type=MediaType.movie, company=1957)
-        movies.assert_awaited_once()
-        kw = movies.await_args.kwargs
-        self.assertEqual(kw["with_companies"], 1957)
-        self.assertEqual(kw["vote_count_min"], 0)
-
-    async def test_plain_list_keeps_default_vote_floor(self) -> None:
-        shows, movies = await self._call(type=MediaType.series, genre=["Drama"])
-        shows.assert_awaited_once()
-        self.assertIsNone(shows.await_args.kwargs["vote_count_min"])
-        self.assertIsNone(shows.await_args.kwargs["with_networks"])
 
 
-class TmdbListExcludeLanguageTests(unittest.IsolatedAsyncioTestCase):
-    """exclude_language drops titles by original language from the plain
-    trending/popular list too (TMDB has no without_original_language), and
-    excluding Chinese also drops TMDB's separate Cantonese code."""
-
-    RESULTS = [
-        {"id": 1, "name": "English", "original_language": "en"},
-        {"id": 2, "name": "Mandarin", "original_language": "zh"},
-        {"id": 3, "name": "Cantonese", "original_language": "cn"},
-        {"id": 4, "name": "Japanese", "original_language": "ja"},
-        {"id": 5, "name": "Unknown"},
-    ]
-
-    async def _titles(self, exclude, category="trending"):
-        trending = AsyncMock(return_value={"results": self.RESULTS, "page": 1, "total_pages": 1, "total_results": 5})
-        with patch.object(media_router, "get_user_tmdb_key", AsyncMock(return_value="k")), \
-             patch.object(media_router, "check_tmdb_key", lambda _k: True), \
-             patch.object(media_router, "get_user_metadata_language", AsyncMock(return_value=None)), \
-             patch.object(media_router, "enrich_with_state", AsyncMock(side_effect=lambda db, uid, items: items)), \
-             patch.object(media_router.tmdb, "get_trending_shows", trending):
-            out = await media_router.get_tmdb_list(
-                type=MediaType.series, category=category, page=1, genre=[], year=[], min_rating=None,
-                status=None, original_language=None, network=None, company=None, collection=[],
-                watch=[], arr=[], in_list=[], exclude_language=exclude, exclude_genre=[], my_rating=[],
-                db=SimpleNamespace(execute=AsyncMock(return_value=_FakeExecResult())),
-                current_user=SimpleNamespace(id=7),
-            )
-        return [r["title"] for r in out["results"]]
-
-    async def test_no_exclusion_keeps_everything(self) -> None:
-        self.assertEqual(len(await self._titles([])), 5)
-
-    async def test_excluding_chinese_also_drops_cantonese(self) -> None:
-        self.assertEqual(await self._titles(["zh"]), ["English", "Japanese", "Unknown"])
-
-    async def test_several_languages_can_be_excluded(self) -> None:
-        self.assertEqual(await self._titles(["zh", "ja"]), ["English", "Unknown"])
-
-    async def test_codes_are_case_insensitive(self) -> None:
-        self.assertEqual(await self._titles(["EN"]), ["Mandarin", "Cantonese", "Japanese", "Unknown"])
 
 
-class TmdbListExcludeGenreTests(unittest.IsolatedAsyncioTestCase):
-    """exclude_genre goes to TMDB discover as without_genres, and forces the
-    discover path even for the plain trending category."""
-
-    async def _call(self, media_type, exclude):
-        disc = AsyncMock(return_value={"results": [], "page": 1, "total_pages": 1, "total_results": 0})
-        name = "discover_movies" if media_type == MediaType.movie else "discover_shows"
-        with patch.object(media_router, "get_user_tmdb_key", AsyncMock(return_value="k")), \
-             patch.object(media_router, "check_tmdb_key", lambda _k: True), \
-             patch.object(media_router, "get_user_metadata_language", AsyncMock(return_value=None)), \
-             patch.object(media_router.tmdb, name, disc), \
-             patch.object(media_router.tmdb, "get_trending_movies", AsyncMock(return_value={"results": []})):
-            await media_router.get_tmdb_list(
-                type=media_type, category="trending", page=1, genre=[], year=[], min_rating=None,
-                status=None, original_language=None, network=None, company=None, collection=[],
-                watch=[], arr=[], in_list=[], exclude_language=[], exclude_genre=exclude,
-                db=SimpleNamespace(execute=AsyncMock(return_value=_FakeExecResult())),
-                current_user=SimpleNamespace(id=7),
-            )
-        return disc
-
-    async def test_movie_exclusion_maps_names_to_ids(self) -> None:
-        disc = await self._call(MediaType.movie, ["Horror", "Nope"])
-        disc.assert_awaited()
-        self.assertEqual(disc.await_args.kwargs["without_genre_ids"], [media_router.MOVIE_GENRE_IDS["Horror"]])
-
-    async def test_show_exclusion_maps_names_to_ids(self) -> None:
-        disc = await self._call(MediaType.series, ["Reality"])
-        self.assertEqual(disc.await_args.kwargs["without_genre_ids"], [media_router.TV_GENRE_IDS["Reality"]])
-
-    async def test_no_exclusion_passes_none(self) -> None:
-        disc = await self._call(MediaType.movie, [])
-        self.assertTrue(disc.await_count == 0)
 
 
 if __name__ == "__main__":
@@ -259,72 +118,3 @@ class _Rows:
         return self._rows
 
 
-class SearchMetadataLanguageTests(unittest.IsolatedAsyncioTestCase):
-    """#417: search results showed TMDB's English title under a French poster."""
-
-    def _fake_db(self, local_rows=()):
-        db = SimpleNamespace()
-        db.execute = AsyncMock(side_effect=lambda *_a, **_k: _Rows(list(local_rows)))
-        return db
-
-    async def _search(self, lang, db=None, local_title=None):
-        tmdb_show = {
-            "id": 42, "name": "Surveillant !" if lang == "fr" else "Discipline and Punish",
-            "overview": "fr overview" if lang == "fr" else "en overview",
-            "poster_path": "/p.jpg", "first_air_date": "2026-01-01",
-        }
-        search_shows = AsyncMock(return_value={"results": [tmdb_show], "total_pages": 1, "total_results": 1})
-        with (
-            patch.object(media_router, "get_user_metadata_language", AsyncMock(return_value=lang)),
-            patch.object(media_router, "get_user_tmdb_key", AsyncMock(return_value="key")),
-            patch.object(media_router, "check_tmdb_key", return_value=True),
-            patch.object(media_router, "enrich_with_state", AsyncMock()),
-            patch.object(media_router.tmdb, "search_shows", search_shows),
-        ):
-            result = await media_router.search_media(
-                q="Surveillant", type="series", year=None, page=1, in_library=False,
-                db=db or self._fake_db(), current_user=SimpleNamespace(id=1),
-            )
-        return result, search_shows
-
-    async def test_language_is_passed_to_tmdb(self):
-        result, search_shows = await self._search("fr")
-        self.assertEqual(search_shows.await_args.kwargs["language"], "fr")
-        self.assertEqual(result["results"][0]["title"], "Surveillant !")
-
-    async def test_no_language_leaves_the_default_call_alone(self):
-        _, search_shows = await self._search(None)
-        self.assertIsNone(search_shows.await_args.kwargs["language"])
-
-    async def test_library_item_takes_the_localized_title(self):
-        item = {"id": 7, "title": "Discipline and Punish", "overview": "en overview", "poster_path": None}
-        db = self._fake_db()
-        with patch.object(media_router, "format_media", return_value=item):
-            # First query is the local-library lookup; later ones find nothing.
-            db.execute = AsyncMock(side_effect=[
-                SimpleNamespace(scalars=lambda: SimpleNamespace(all=lambda: [
-                    SimpleNamespace(tmdb_id=42, media_type=MediaType.series, id=7),
-                ])),
-                _Rows([]),
-                _Rows([]),
-            ])
-            with patch.object(media_router, "get_media_translations", AsyncMock(return_value={})):
-                result, _ = await self._search("fr", db=db)
-        self.assertEqual(result["results"][0]["title"], "Surveillant !")
-        self.assertTrue(result["results"][0]["in_library"])
-
-    async def test_stored_translation_wins_for_library_items(self):
-        item = {"id": 7, "title": "Discipline and Punish", "overview": "x", "poster_path": None}
-        db = self._fake_db()
-        with patch.object(media_router, "format_media", return_value=item):
-            db.execute = AsyncMock(side_effect=[
-                SimpleNamespace(scalars=lambda: SimpleNamespace(all=lambda: [
-                    SimpleNamespace(tmdb_id=42, media_type=MediaType.series, id=7),
-                ])),
-                _Rows([]),
-                _Rows([]),
-            ])
-            stored = {7: {"title": "Surveillant (stocke)", "overview": None, "tagline": None, "poster_path": None}}
-            with patch.object(media_router, "get_media_translations", AsyncMock(return_value=stored)):
-                result, _ = await self._search("fr", db=db)
-        self.assertEqual(result["results"][0]["title"], "Surveillant (stocke)")

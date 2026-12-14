@@ -28,17 +28,6 @@ from core.timeutil import utcnow
 DEFAULT_DEDUP_WINDOW_MINUTES = 5
 
 
-async def get_dedup_window_minutes(db: AsyncSession, user_id: int) -> int:
-    """The effective duplicate-watch window for this user, in minutes. Prefer
-    dedup_window_from_settings when the caller already has a loaded
-    UserSettings, to avoid a redundant query."""
-    result = await db.execute(
-        select(UserSettings.duplicate_watch_window_minutes).where(UserSettings.user_id == user_id)
-    )
-    configured = result.scalar_one_or_none()
-    return max(DEFAULT_DEDUP_WINDOW_MINUTES, configured or 0)
-
-
 def dedup_window_from_settings(settings: Optional[UserSettings]) -> int:
     """Same as get_dedup_window_minutes, from an already-loaded UserSettings -
     for hot paths (e.g. real-time webhooks) that load it anyway. getattr'd
@@ -93,36 +82,6 @@ def _same_episode_media_ids(media_id: int):
     )
 
 
-async def expand_to_same_episode_media_ids(db: AsyncSession, media_ids) -> list[int]:
-    """Given Media ids, return them plus every other Media row that is the same
-    episode (same show, season and episode number, #527). For reading or
-    clearing a play history, where a play recorded against a sibling row is
-    still a play of this episode. Non-episodes and episodes without a full
-    position come back unchanged."""
-    ids = {i for i in media_ids if i is not None}
-    if not ids:
-        return []
-    watched = select(Media.show_id, Media.season_number, Media.episode_number).where(
-        Media.id.in_(ids),
-        Media.media_type == MediaType.episode,
-        Media.show_id.isnot(None),
-        Media.season_number.isnot(None),
-        Media.episode_number.isnot(None),
-    ).distinct().subquery()
-    siblings = await db.execute(
-        select(Media.id).join(
-            watched,
-            and_(
-                Media.show_id == watched.c.show_id,
-                Media.season_number == watched.c.season_number,
-                Media.episode_number == watched.c.episode_number,
-            ),
-        ).where(Media.media_type == MediaType.episode)
-    )
-    ids.update(row[0] for row in siblings.all())
-    return sorted(ids)
-
-
 async def find_duplicate_watch_event(
     db: AsyncSession,
     user_id: int,
@@ -163,71 +122,3 @@ async def find_duplicate_watch_event(
     return result.scalar_one_or_none()
 
 
-async def load_existing_watch_times(db: AsyncSession, user_id: int) -> dict[int, list[datetime]]:
-    """Preload every existing WatchEvent's effective time for this user,
-    grouped by media_id - for bulk import loops (Trakt/Simkl/etc.) that would
-    otherwise run one duplicate-check query per item. Pair with
-    is_duplicate_watch_time.
-
-    An episode that exists as several Media rows (same show/season/episode,
-    #527) shares one list of times across all of them, so a play recorded
-    against one row is seen as a duplicate when the import resolves the same
-    episode to another."""
-    result = await db.execute(
-        select(WatchEvent.media_id, func.coalesce(WatchEvent.watched_at, WatchEvent.created_at))
-        .where(WatchEvent.user_id == user_id)
-    )
-    times: dict[int, list[datetime]] = {}
-    for media_id, at in result.all():
-        times.setdefault(media_id, []).append(at)
-    if not times:
-        return times
-
-    # Every Media row sharing an episode position with a watched episode.
-    watched = select(Media.show_id, Media.season_number, Media.episode_number).where(
-        Media.id.in_(times.keys()),
-        Media.media_type == MediaType.episode,
-        Media.show_id.isnot(None),
-        Media.season_number.isnot(None),
-        Media.episode_number.isnot(None),
-    ).distinct().subquery()
-    siblings = await db.execute(
-        select(Media.id, Media.show_id, Media.season_number, Media.episode_number)
-        .join(
-            watched,
-            and_(
-                Media.show_id == watched.c.show_id,
-                Media.season_number == watched.c.season_number,
-                Media.episode_number == watched.c.episode_number,
-            ),
-        )
-        .where(Media.media_type == MediaType.episode)
-    )
-    groups: dict[tuple, list[int]] = {}
-    for media_id, show_id, season, episode in siblings.all():
-        groups.setdefault((show_id, season, episode), []).append(media_id)
-    for ids in groups.values():
-        if len(ids) < 2:
-            continue
-        merged = [t for i in ids for t in times.get(i, ())]
-        for i in ids:
-            times[i] = list(merged)
-    return times
-
-
-def is_duplicate_watch_time(
-    existing_times: dict[int, list[datetime]],
-    media_id: int,
-    candidate_time: Optional[datetime],
-    window_minutes: int,
-) -> bool:
-    """In-memory counterpart to find_duplicate_watch_event, for loops that
-    preloaded existing times with load_existing_watch_times."""
-    if not window_minutes:
-        return False
-    at = candidate_time or utcnow()
-    tolerance = timedelta(minutes=window_minutes).total_seconds()
-    return any(
-        abs((existing_at - at).total_seconds()) <= tolerance
-        for existing_at in existing_times.get(media_id, ())
-    )

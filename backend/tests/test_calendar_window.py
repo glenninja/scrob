@@ -67,7 +67,7 @@ def test_seasons_to_scan_combines_next_last_and_specials():
 # --- an incomplete calendar must not stick for the day (airing-today bug) -----
 
 import asyncio
-from datetime import datetime, timedelta
+from datetime import timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 

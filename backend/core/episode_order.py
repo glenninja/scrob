@@ -198,107 +198,6 @@ async def get_position_maps(
     return by_canonical, by_display
 
 
-async def canonical_pairs_for_display_season(
-    db: AsyncSession, series_tmdb_id: int, order_key: str | None, display_season: int,
-) -> set[tuple[int, int]]:
-    """The canonical (season, episode) pairs a non-aired order groups into the
-    given *display* season - what a bulk season action (collect/watch a season)
-    needs to translate its target. Empty for aired order or an order whose
-    positions haven't been built yet."""
-    key = normalize_order_key(order_key)
-    if is_aired_order(key):
-        return set()
-    rows = (await db.execute(
-        select(
-            ShowEpisodePosition.tmdb_season_number,
-            ShowEpisodePosition.tmdb_episode_number,
-        ).where(
-            ShowEpisodePosition.series_tmdb_id == series_tmdb_id,
-            ShowEpisodePosition.order_key == key,
-            ShowEpisodePosition.display_season == display_season,
-        )
-    )).all()
-    return {(s, e) for s, e in rows}
-
-
-async def resolve_display_to_canonical(
-    db: AsyncSession, series_tmdb_id: int, order_key: str | None,
-    display_season: int, display_episode: int,
-) -> tuple[int, int] | None:
-    """Translate a `(display_season, display_episode)` the user acted on in a
-    non-aired view back to the canonical `(tmdb_season, tmdb_episode)` before a
-    write touches Media. Aired order is the identity; an unknown position
-    returns None (caller decides whether to fall through to raw numbers)."""
-    key = normalize_order_key(order_key)
-    if is_aired_order(key):
-        return (display_season, display_episode)
-    r = (await db.execute(
-        select(ShowEpisodePosition).where(
-            ShowEpisodePosition.series_tmdb_id == series_tmdb_id,
-            ShowEpisodePosition.order_key == key,
-            ShowEpisodePosition.display_season == display_season,
-            ShowEpisodePosition.display_episode == display_episode,
-        )
-    )).scalar_one_or_none()
-    return (r.tmdb_season_number, r.tmdb_episode_number) if r else None
-
-
-async def list_available_orders(
-    db: AsyncSession,
-    series_tmdb_id: int,
-    show: ShowModel | None,
-    tmdb_api_key: str | None,
-    tvdb_api_key: str | None,
-) -> list[dict]:
-    """Every ordering offered for this show: always aired order, plus any TMDB
-    episode groups and TVDB season types the providers expose. Never raises -
-    a provider failing just trims its section."""
-    orders: list[dict] = [{"key": ORDER_AIRED, "label": "Aired Order", "provider": "tmdb"}]
-
-    if tmdb_api_key:
-        try:
-            data = await tmdb.get_episode_groups(series_tmdb_id, api_key=tmdb_api_key)
-            for g in data.get("results") or []:
-                if not g.get("id") or (g.get("episode_count") or 0) == 0 or g.get("type") == 1:
-                    continue
-                label = g.get("name") or tmdb.EPISODE_GROUP_TYPE_LABELS.get(g.get("type"), "Alternate Order")
-                orders.append({"key": f"tmdb:group:{g['id']}", "label": label, "provider": "tmdb"})
-        except Exception:
-            logger.exception("episode-orders: TMDB episode groups failed for %s", series_tmdb_id)
-
-    tvdb_id = getattr(show, "tvdb_id", None) if show else None
-    if not tvdb_id and tmdb_api_key:
-        try:
-            sd = await tmdb.get_show(series_tmdb_id, api_key=tmdb_api_key)
-            tvdb_id = (sd.get("external_ids") or {}).get("tvdb_id")
-        except Exception:
-            tvdb_id = None
-    if tvdb_id and tvdb_api_key:
-        try:
-            raw = await tvdb.get_series(int(tvdb_id), tvdb_api_key)
-            seen: set[str] = set()
-            for s in raw.get("seasons") or []:
-                t = s.get("type") or {}
-                slug = t.get("type")
-                if not slug or slug in seen:
-                    continue
-                seen.add(slug)
-                if slug == "official":
-                    key, label = "tvdb:official", "Aired Order"
-                elif slug in _TVDB_NAMED_TYPES:
-                    key, label = f"tvdb:{slug}", (t.get("name") or f"TVDB {slug.title()}")
-                else:
-                    key, label = f"tvdb:type:{t.get('id')}", (t.get("name") or "TVDB Custom Order")
-                orders.append({"key": key, "label": label, "provider": "tvdb"})
-        except Exception:
-            logger.exception("episode-orders: TVDB season types failed for %s", tvdb_id)
-
-    deduped: dict[str, dict] = {}
-    for o in orders:
-        deduped.setdefault(o["key"], o)
-    return list(deduped.values())
-
-
 async def _order_positions_from_tmdb_group(
     series_tmdb_id: int, order_key: str, tmdb_api_key: str, cache_ttl: float | None,
 ) -> list[ShowEpisodePosition]:
@@ -513,22 +412,6 @@ async def get_default_episode_order(db: AsyncSession, user_id: int) -> str:
     return normalize_order_key(gs_result.scalar_one_or_none())
 
 
-def validate_default_episode_order(value: str) -> str:
-    """Like validate_episode_order, but for the server-wide/per-user default,
-    which has to mean something for *every* show. Only aired order and TVDB's
-    official order do: a `tmdb:group:<id>` key names one specific show's
-    episode group, and the other TVDB season types (dvd, absolute, ...) exist
-    for some shows and not others, so as a default they would be stored and
-    then fail per show at position-building time."""
-    key = validate_episode_order(value)
-    if key not in (ORDER_AIRED, "tvdb:official"):
-        raise ValueError(
-            f"Unsupported default episode order: {value} - a default has to be "
-            f"{ORDER_AIRED} or tvdb:official, the two orders every show has"
-        )
-    return key
-
-
 async def series_tmdb_ids_for_media(db: AsyncSession, media_ids: set[int]) -> list[int]:
     """The series TMDB ids behind a set of Media ids - how the post-sync hook
     turns "these items are new" into "these shows are new"."""
@@ -548,26 +431,6 @@ async def series_tmdb_ids_for_media(db: AsyncSession, media_ids: set[int]) -> li
     return sorted(out)
 
 
-async def user_series_tmdb_ids(db: AsyncSession, user_id: int) -> list[int]:
-    """Every show the user collected or watched, by series TMDB id - the set the
-    global default applies to. Watch history is included because a show can be
-    tracked (Trakt/Simkl import, manual log) without any local file."""
-    collected = (
-        select(Show.tmdb_id)
-        .join(Media, Media.show_id == Show.id)
-        .join(Collection, Collection.media_id == Media.id)
-        .where(Collection.user_id == user_id, Show.tmdb_id.isnot(None))
-    )
-    watched = (
-        select(Show.tmdb_id)
-        .join(Media, Media.show_id == Show.id)
-        .join(WatchEvent, WatchEvent.media_id == Media.id)
-        .where(WatchEvent.user_id == user_id, Show.tmdb_id.isnot(None))
-    )
-    result = await db.execute(collected.union(watched))
-    return [row[0] for row in result.all()]
-
-
 async def series_tmdb_ids_with_preference(db: AsyncSession, user_id: int) -> set[int]:
     """Shows the user already made an explicit episode-order choice for."""
     result = await db.execute(
@@ -576,22 +439,6 @@ async def series_tmdb_ids_with_preference(db: AsyncSession, user_id: int) -> set
         )
     )
     return {row[0] for row in result.all()}
-
-
-async def get_mappings_for_tvdb_season(
-    db: AsyncSession,
-    series_tmdb_id: int,
-    tvdb_season_number: int,
-) -> list[EpisodeOrderMapping]:
-    result = await db.execute(
-        select(EpisodeOrderMapping)
-        .where(
-            EpisodeOrderMapping.series_tmdb_id == series_tmdb_id,
-            EpisodeOrderMapping.tvdb_season_number == tvdb_season_number,
-        )
-        .order_by(EpisodeOrderMapping.tvdb_episode_number)
-    )
-    return list(result.scalars().all())
 
 
 async def get_mapping_by_tvdb_position(
@@ -660,58 +507,6 @@ async def get_episode_orders_for_series(
         )
     )
     return {row.series_tmdb_id: row for row in result.scalars().all()}
-
-
-async def get_tmdb_to_tvdb_positions(
-    db: AsyncSession,
-    series_tmdb_ids: list[int],
-) -> dict[tuple[int, int, int], EpisodeOrderMapping]:
-    """Batched forward lookup (TMDB season/episode -> TVDB position) across
-    many shows at once - the counterpart to get_mapping_by_tvdb_position's
-    reverse lookup. Keyed by (series_tmdb_id, tmdb_season_number,
-    tmdb_episode_number), which is unique per this table's own constraint.
-    Callers should pass only the shows actually known to have a "tvdb"
-    episode_order preference (see get_episode_orders_for_series) - passing
-    every show on a page would turn this into a full-table fetch for no
-    reason, since shows without that preference never need translated
-    positions."""
-    if not series_tmdb_ids:
-        return {}
-    result = await db.execute(
-        select(EpisodeOrderMapping).where(
-            EpisodeOrderMapping.series_tmdb_id.in_(series_tmdb_ids)
-        )
-    )
-    return {
-        (m.series_tmdb_id, m.tmdb_season_number, m.tmdb_episode_number): m
-        for m in result.scalars().all()
-    }
-
-
-async def to_simkl_positions(
-    db: AsyncSession,
-    positions: list[tuple[int, int, int]],
-) -> list[tuple[int, int, int]]:
-    """Translate (show_tmdb_id, season, episode) triples, which are TMDB
-    coordinates, into the TVDB ones Simkl indexes episodes by (#453).
-
-    Simkl resolves a show's episodes through TVDB's season layout, so an
-    episode TMDB numbers S2E91 is S2E33 to it and the TMDB coordinates are
-    rejected as not found. Scrob already stores that TMDB -> TVDB mapping for
-    shows whose episodes it has matched; an episode with no stored mapping is
-    returned unchanged, so shows where the two providers agree (or that were
-    never mapped) behave exactly as before. Output has the same length and
-    order as the input."""
-    if not positions:
-        return []
-    by_key = await get_tmdb_to_tvdb_positions(db, sorted({show_id for show_id, _, _ in positions}))
-    translated: list[tuple[int, int, int]] = []
-    for show_id, season, episode in positions:
-        mapping = by_key.get((show_id, season, episode))
-        translated.append(
-            (show_id, mapping.tvdb_season_number, mapping.tvdb_episode_number) if mapping else (show_id, season, episode)
-        )
-    return translated
 
 
 async def _match_tmdb_to_tvdb_episodes(
@@ -1022,12 +817,6 @@ async def ensure_episode_order_mapping(
 _SEASON_MAPPING_ATTEMPT_TTL = tmdb.DEFAULT_CACHE_TTL
 _season_mapping_locks: dict[int, asyncio.Lock] = {}
 _season_mapping_attempts: dict[int, float] = {}
-
-
-def _reset_season_mapping_guards() -> None:
-    """Test hook - forget in-flight locks and recent attempts."""
-    _season_mapping_locks.clear()
-    _season_mapping_attempts.clear()
 
 
 async def ensure_episode_order_mapping_for_season(

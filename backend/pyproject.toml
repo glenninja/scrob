@@ -39,7 +39,6 @@ dependencies = [
     "uvloop==0.22.1",
     "watchfiles==1.1.1",
     "websockets==16.0",
-    "xmltodict>=1.0.4",
     "pyotp>=2.9.0",
     "slowapi>=0.1.9",
 ]

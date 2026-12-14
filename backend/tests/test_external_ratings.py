@@ -99,19 +99,6 @@ class GetRatingsTests(unittest.IsolatedAsyncioTestCase):
         fetch.assert_not_called()
 
 
-class CachedMapTests(unittest.IsolatedAsyncioTestCase):
-    async def test_splits_values_stale_and_missing(self) -> None:
-        now = utcnow()
-        rows = [
-            ("movie", 1, {"popcornmeter": {"value": 94.0}}, now),
-            ("show", 2, {"imdb": {"value": 8.0}}, now),            # no popcornmeter -> missing
-            ("movie", 3, {"popcornmeter": {"value": 50.0}}, now - timedelta(days=2)),  # stale
-        ]
-        db = SimpleNamespace(execute=AsyncMock(return_value=SimpleNamespace(all=lambda: rows)))
-        values, stale, missing = await er.cached_map(db, "popcornmeter")
-        self.assertEqual(values, {"m1": 94.0, "m3": 50.0})
-        self.assertEqual(stale, ["m3"])
-        self.assertEqual(missing, ["s2"])
 
 
 

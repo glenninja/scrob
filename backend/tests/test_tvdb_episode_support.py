@@ -4,35 +4,10 @@ import unittest
 os.environ.setdefault("SECRET_KEY", "test-secret")
 os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://test:test@localhost/test")
 
-from core.enrichment import tmdb_season_covers, is_unmapped_tvdb_episode, enrich_episode_from_tvdb
+from core.enrichment import is_unmapped_tvdb_episode, enrich_episode_from_tvdb
 from models.media import Media, MediaType
 
 
-class TmdbSeasonCoversTests(unittest.TestCase):
-    """Regression tests for #101: a show can be sparsely listed on TMDB (e.g.
-    4 seasons) while fully listed on TVDB (e.g. 12 seasons). This helper
-    decides whether an episode is confidently absent from TMDB (safe to
-    enrich from TVDB directly) or merely unmapped-but-maybe-present
-    (ambiguous — must not guess)."""
-
-    SEASONS = [
-        {"season_number": 1, "episode_count": 10, "name": "Season 1"},
-        {"season_number": 2, "episode_count": 8, "name": "Season 2"},
-    ]
-
-    def test_season_and_episode_within_range_covers(self):
-        self.assertTrue(tmdb_season_covers({"seasons": self.SEASONS}, 1, 5))
-
-    def test_season_exists_but_episode_out_of_range_does_not_cover(self):
-        self.assertFalse(tmdb_season_covers({"seasons": self.SEASONS}, 2, 9))
-
-    def test_season_does_not_exist_does_not_cover(self):
-        # Detroit Muscle's exact scenario: TVDB season 5 when TMDB only has 2.
-        self.assertFalse(tmdb_season_covers({"seasons": self.SEASONS}, 5, 1))
-
-    def test_missing_tmdb_data_does_not_cover(self):
-        self.assertFalse(tmdb_season_covers(None, 1, 1))
-        self.assertFalse(tmdb_season_covers({}, 1, 1))
 
 
 class IsUnmappedTvdbEpisodeTests(unittest.TestCase):

@@ -3,7 +3,6 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from sqlalchemy import select
 
 from core.watch_dedup import find_duplicate_watch_event
 
@@ -29,7 +28,6 @@ async def test_duplicate_check_only_matches_completed_rows():
 
 import os
 import unittest
-from types import SimpleNamespace
 
 os.environ.setdefault("SECRET_KEY", "test-secret")
 os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://test:test@localhost/test")
@@ -39,7 +37,6 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.pool import StaticPool
 
-from core.watch_dedup import is_duplicate_watch_time, load_existing_watch_times
 from models.events import WatchEvent
 from models.media import Media, MediaType
 
@@ -90,59 +87,7 @@ class SameEpisodeTwoMediaRowsTests(unittest.IsolatedAsyncioTestCase):
         async with self.Session() as db:
             self.assertIsNone(await find_duplicate_watch_event(db, 1, 2, self.PLEX_PLAY + timedelta(hours=3), 10))
 
-    async def test_preload_shares_times_between_rows_of_the_same_episode(self):
-        async with self.Session() as db:
-            times = await load_existing_watch_times(db, 1)
-        self.assertTrue(is_duplicate_watch_time(times, 2, self.TRAKT_PLAY, 10))
-        self.assertFalse(is_duplicate_watch_time(times, 3, self.TRAKT_PLAY, 10))
 
-    async def test_heal_collapses_a_play_split_across_two_rows(self):
-        from routers import sync
 
-        async with self.Session() as db:
-            db.add_all([
-                WatchEvent(user_id=1, media_id=2, watched_at=self.TRAKT_PLAY, completed=True),
-                WatchEvent(user_id=1, media_id=3, watched_at=self.TRAKT_PLAY, completed=True),
-            ])
-            await db.commit()
-            result = await sync.heal_duplicate_history(
-                sync.HealDuplicateHistoryBody(window_minutes=10), db=db, current_user=SimpleNamespace(id=1),
-            )
-            self.assertEqual(result["healed"], 1)
-            remaining = (await db.execute(select(WatchEvent.media_id).order_by(WatchEvent.id))).scalars().all()
-        # The earlier Plex play on row 1 is kept; episode 17 is untouched.
-        self.assertEqual(remaining, [1, 3])
 
-    async def test_item_events_shows_plays_from_both_rows_whichever_id_is_asked(self):
-        from routers import history
 
-        async with self.Session() as db:
-            db.add(WatchEvent(user_id=1, media_id=2, watched_at=self.TRAKT_PLAY, completed=True))
-            await db.commit()
-            for kwargs in ({"media_id": 1}, {"media_id": 2}, {"tmdb_id": 222}):
-                result = await history.get_item_events(
-                    media_type=MediaType.episode, tmdb_id=kwargs.get("tmdb_id"), tvdb_id=None,
-                    media_id=kwargs.get("media_id"), series_tmdb_id=None, series_tvdb_id=None,
-                    db=db, current_user=SimpleNamespace(id=1),
-                )
-                self.assertEqual(len(result["events"]), 2, kwargs)
-
-    async def test_item_events_leaves_other_episodes_and_movies_alone(self):
-        from routers import history
-
-        async with self.Session() as db:
-            db.add(WatchEvent(user_id=1, media_id=3, watched_at=self.TRAKT_PLAY, completed=True))
-            await db.commit()
-            result = await history.get_item_events(
-                media_type=MediaType.episode, tmdb_id=None, tvdb_id=None, media_id=3,
-                series_tmdb_id=None, series_tvdb_id=None, db=db, current_user=SimpleNamespace(id=1),
-            )
-        self.assertEqual(len(result["events"]), 1)
-
-    async def test_expand_returns_both_rows_and_ignores_movies(self):
-        from core.watch_dedup import expand_to_same_episode_media_ids
-
-        async with self.Session() as db:
-            self.assertEqual(await expand_to_same_episode_media_ids(db, [1]), [1, 2])
-            self.assertEqual(await expand_to_same_episode_media_ids(db, [4]), [4])
-            self.assertEqual(await expand_to_same_episode_media_ids(db, []), [])

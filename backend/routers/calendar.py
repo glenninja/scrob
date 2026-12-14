@@ -514,10 +514,3 @@ async def get_calendar(
     return await _apply_sonarr(db, current_user.id, result, sonarr_only, sonarr_monitored)
 
 
-@router.post("/refresh")
-async def refresh_calendar(
-    days: int = Query(CALENDAR_DEFAULT_DAYS, ge=1, le=CALENDAR_WINDOW_DAYS),
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user_or_api_key),
-):
-    return _trim_window(await _load_or_compute(db, current_user.id, force=True), days)

@@ -261,18 +261,3 @@ async def pre_cache_all_collected_bg():
             await prune_cache(db, row.image_cache_limit_gb)
 
 
-async def clear_image_cache(db):
-    """Safely delete all local image cache files and clear database cache metadata."""
-    import shutil
-
-    await db.execute(sa_delete(ImageCache))
-    await db.commit()
-
-    cache_dir = settings.data_dir / "image_cache"
-    if cache_dir.exists():
-        try:
-            shutil.rmtree(cache_dir)
-        except Exception as e:
-            logger.error(f"Failed to remove image cache directory: {e}")
-
-    cache_dir.mkdir(parents=True, exist_ok=True)

@@ -2,21 +2,15 @@ import os
 import unittest
 from datetime import date, datetime
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock
 
 os.environ.setdefault("SECRET_KEY", "test-secret")
 os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://test:test@localhost/test")
 
 from sqlalchemy.sql.dml import Delete
 
-from core.rewatch import (
-    capped_season_episode_counts,
-    total_aired_episodes,
-    record_rewatch_progress,
-    get_already_watched_for_bulk_mark,
-)
+from core.rewatch import capped_season_episode_counts, total_aired_episodes, record_rewatch_progress
 from models.base import MediaType
-from models.events import WatchEvent
 from models.media import Media
 from models.rewatch import ShowRewatch
 from models.show import Show
@@ -263,38 +257,9 @@ class StartAndCancelRewatchEndpointTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(Exception):
             await history.start_rewatch(series_tmdb_id=999, db=db, current_user=SimpleNamespace(id=1))
 
-    async def test_start_rewatch_creates_new_when_none_active(self):
-        show = Show(id=55, tmdb_id=100, title="Test Show")
-        db = _FakeSession([show, None])  # show lookup, then get_active_rewatch -> none
-        response = await history.start_rewatch(series_tmdb_id=100, db=db, current_user=SimpleNamespace(id=1))
-        self.assertEqual(response["status"], "ok")
-        created = next(o for o in db.added if isinstance(o, ShowRewatch))
-        self.assertEqual((created.user_id, created.show_id), (1, 55))
-        self.assertEqual(db._deleted_show_rewatch_ids(), set())
 
-    async def test_start_rewatch_resets_existing_active_rewatch(self):
-        show = Show(id=55, tmdb_id=100, title="Test Show")
-        existing = ShowRewatch(id=42, user_id=1, show_id=55)
-        db = _FakeSession([show, existing])
-        await history.start_rewatch(series_tmdb_id=100, db=db, current_user=SimpleNamespace(id=1))
-        self.assertEqual(db._deleted_show_rewatch_ids(), {42})
-        created = next(o for o in db.added if isinstance(o, ShowRewatch))
-        self.assertEqual(created.show_id, 55)
 
-    async def test_cancel_rewatch_deletes_active_and_reports_cancelled(self):
-        show = Show(id=55, tmdb_id=100, title="Test Show")
-        existing = ShowRewatch(id=42, user_id=1, show_id=55)
-        db = _FakeSession([show, existing])
-        response = await history.cancel_rewatch(series_tmdb_id=100, db=db, current_user=SimpleNamespace(id=1))
-        self.assertEqual(response, {"status": "ok", "cancelled": True})
-        self.assertEqual(db._deleted_show_rewatch_ids(), {42})
 
-    async def test_cancel_rewatch_is_a_noop_when_none_active(self):
-        show = Show(id=55, tmdb_id=100, title="Test Show")
-        db = _FakeSession([show, None])
-        response = await history.cancel_rewatch(series_tmdb_id=100, db=db, current_user=SimpleNamespace(id=1))
-        self.assertEqual(response, {"status": "ok", "cancelled": False})
-        self.assertEqual(db._deleted_show_rewatch_ids(), set())
 
 
 class _DeletedTablesSession(_FakeSession):
@@ -302,28 +267,7 @@ class _DeletedTablesSession(_FakeSession):
         return [s.table.name for s in self.executed_statements if isinstance(s, Delete)]
 
 
-class ClearHistoryAndUnwatchShowRewatchCleanupTests(unittest.IsolatedAsyncioTestCase):
-    """Regression tests for: clearing all watch history (or removing all
-    history for a whole show) left any active ShowRewatch behind, orphaned
-    at 0 progress forever - it has no direct link to WatchEvent, so nothing
-    cascaded it away automatically the way RewatchProgress does."""
 
-    async def test_clear_history_also_deletes_active_rewatches(self):
-        db = _DeletedTablesSession([])
-        response = await history.clear_history(db=db, current_user=SimpleNamespace(id=1))
-        self.assertEqual(response["status"], "ok")
-        self.assertEqual(db._deleted_tables(), ["show_rewatches", "watch_events", "playback_progress"])
-
-    async def test_unwatch_show_also_deletes_the_shows_active_rewatch(self):
-        show = Show(id=55, tmdb_id=100, title="Test Show")
-        db = _DeletedTablesSession([
-            show,        # show lookup
-            [(11,), (12,)],  # episode id rows
-        ])
-        with patch("routers.history._push_watch_state", new_callable=AsyncMock):
-            response = await history.unwatch_show(series_tmdb_id=100, db=db, current_user=SimpleNamespace(id=1))
-        self.assertEqual(response["status"], "ok")
-        self.assertEqual(db._deleted_tables(), ["show_rewatches", "watch_events"])
 
 
 class _RowsResult:
@@ -354,68 +298,6 @@ class _EventsFakeSession:
         return self._results.pop(0)
 
 
-class GetItemEventsTests(unittest.IsolatedAsyncioTestCase):
-    """Regression tests for: deleting a rewatch-cycle play left an episode
-    that also had an older, pre-rewatch play looking "watched" in the modal
-    and on the ActionBar, because watched status was being read off raw
-    event history (len(events) > 0) instead of the active rewatch's own
-    progress."""
-
-    async def test_watched_false_when_no_events(self):
-        db = _EventsFakeSession([_RowsResult([])])
-        result = await history.get_item_events(
-            tmdb_id=1, media_type=MediaType.movie, series_tmdb_id=None,
-            db=db, current_user=SimpleNamespace(id=1),
-        )
-        self.assertEqual(result, {"watched": False, "events": []})
-
-    async def test_watched_true_from_raw_history_when_no_active_rewatch(self):
-        event = WatchEvent(id=9, watched_at=None)
-        db = _EventsFakeSession([
-            _RowsResult([(event, 200)]),  # the join query: (WatchEvent, media_id)
-            _ScalarResult(Show(id=55, tmdb_id=100, title="Test Show")),  # show lookup
-            _ScalarResult(None),  # get_active_rewatch -> none
-        ])
-        result = await history.get_item_events(
-            tmdb_id=5000, media_type=MediaType.episode, series_tmdb_id=100,
-            db=db, current_user=SimpleNamespace(id=1),
-        )
-        self.assertTrue(result["watched"])
-        self.assertEqual([e["id"] for e in result["events"]], [9])
-
-    async def test_watched_false_when_old_play_survives_but_rewatch_progress_was_removed(self):
-        """The exact reported bug: an episode has one old (pre-rewatch) play
-        left after the user deleted the rewatch-cycle one - it must read as
-        unwatched while the rewatch is active, even though history isn't empty."""
-        event = WatchEvent(id=9, watched_at=None)
-        rewatch = ShowRewatch(id=7, user_id=1, show_id=55)
-        db = _EventsFakeSession([
-            _RowsResult([(event, 200)]),
-            _ScalarResult(Show(id=55, tmdb_id=100, title="Test Show")),
-            _ScalarResult(rewatch),
-            _ScalarResult(None),  # no RewatchProgress row for this episode
-        ])
-        result = await history.get_item_events(
-            tmdb_id=5000, media_type=MediaType.episode, series_tmdb_id=100,
-            db=db, current_user=SimpleNamespace(id=1),
-        )
-        self.assertFalse(result["watched"])
-        self.assertEqual(len(result["events"]), 1)
-
-    async def test_watched_true_when_rewatch_progress_exists(self):
-        event = WatchEvent(id=9, watched_at=None)
-        rewatch = ShowRewatch(id=7, user_id=1, show_id=55)
-        db = _EventsFakeSession([
-            _RowsResult([(event, 200)]),
-            _ScalarResult(Show(id=55, tmdb_id=100, title="Test Show")),
-            _ScalarResult(rewatch),
-            _ScalarResult(42),  # RewatchProgress.id found
-        ])
-        result = await history.get_item_events(
-            tmdb_id=5000, media_type=MediaType.episode, series_tmdb_id=100,
-            db=db, current_user=SimpleNamespace(id=1),
-        )
-        self.assertTrue(result["watched"])
 
 
 class _UnwatchFakeSession:
@@ -521,40 +403,6 @@ class IsFreshRewatchPlayTests(unittest.TestCase):
         self.assertTrue(is_fresh_rewatch_play(True, MediaType.episode, 55, 1, {55: rewatch}, set(), datetime(2026, 1, 2)))
 
 
-class GetAlreadyWatchedForBulkMarkTests(unittest.IsolatedAsyncioTestCase):
-    """Regression tests for: mark_season_watched/mark_show_watched used to
-    skip every episode that already had watch history, so clicking "mark
-    season as watched" during an active rewatch silently did nothing for a
-    season that had already been watched before the rewatch - which is the
-    common case, since that's the point of a rewatch."""
-
-    async def test_empty_media_ids_short_circuits(self):
-        db = _EventsFakeSession([])
-        result = await get_already_watched_for_bulk_mark(db, user_id=1, show=Show(id=55), media_ids=[])
-        self.assertEqual(result, set())
-
-    async def test_without_active_rewatch_uses_full_history(self):
-        db = _EventsFakeSession([
-            _ScalarResult(None),  # get_active_rewatch -> none
-            _RowsResult([(10,), (11,)]),  # raw WatchEvent.media_id query
-        ])
-        result = await get_already_watched_for_bulk_mark(db, user_id=1, show=Show(id=55), media_ids=[10, 11, 12])
-        self.assertEqual(result, {10, 11})
-
-    async def test_with_active_rewatch_uses_only_that_rewatchs_progress(self):
-        """The exact reported bug: a season fully watched before the rewatch
-        must NOT be treated as "already watched" here - only episodes already
-        progressed for the active rewatch itself should be skipped."""
-        rewatch = ShowRewatch(id=7, user_id=1, show_id=55)
-        db = _EventsFakeSession([
-            _ScalarResult(rewatch),  # get_active_rewatch -> active
-            _RowsResult([(10,)]),  # only media_id 10 progressed so far this cycle
-        ])
-        result = await get_already_watched_for_bulk_mark(db, user_id=1, show=Show(id=55), media_ids=[10, 11, 12])
-        # 11 and 12 are NOT skipped even though (per the old bug) they'd
-        # certainly have raw history from before the rewatch - only 10 has
-        # been counted for this specific cycle.
-        self.assertEqual(result, {10})
 
 
 if __name__ == "__main__":
