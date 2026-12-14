@@ -42,3 +42,10 @@ dependencies = [
     "pyotp>=2.9.0",
     "slowapi>=0.1.9",
 ]
+
+[dependency-groups]
+dev = [
+    "aiosqlite>=0.22",
+    "pytest>=8",
+    "pytest-asyncio>=1.5",
+]
