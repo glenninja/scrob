@@ -355,7 +355,7 @@ async def lifespan(app: FastAPI):
 
 
 # Rate limiter keyed by client IP, in memory (one instance). No public API docs.
-app = FastAPI(title="Scrob", version=settings.app_version, lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+app = FastAPI(title="Glimta", version=settings.app_version, lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 app.add_middleware(SlowAPIMiddleware)
@@ -390,5 +390,5 @@ async def health():
         async with engine.connect() as conn:
             await conn.execute(text("SELECT 1"))
     except Exception:
-        return JSONResponse(status_code=503, content={"status": "error", "app": "Scrob"})
-    return {"status": "ok", "app": "Scrob"}
+        return JSONResponse(status_code=503, content={"status": "error", "app": "Glimta"})
+    return {"status": "ok", "app": "Glimta"}

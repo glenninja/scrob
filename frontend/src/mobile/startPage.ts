@@ -1,4 +1,4 @@
-// Scrob Mobile – the mobile app is the only interface. Wired in with one line in
+// Glimta – the app is the only interface. Wired in with one line in
 // src/middleware.ts.
 //
 // A logged-in user who opens any page outside /m (the old interface, / after
@@ -10,7 +10,7 @@
 // were already sent and bookmarks on the home screen point to them, and moves
 // the old cookies (mobil_tema, mobil_kallor) to their new names.
 
-/** Cookies from the time classic Scrob could be opened; removed when seen. */
+/** Cookies from the time the old interface could be opened; removed when seen. */
 const CLASSIC_COOKIES = ["scrob_classic", "scrob_klassisk"];
 
 interface CookieOptions {

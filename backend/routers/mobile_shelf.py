@@ -1,4 +1,4 @@
-"""Scrob Mobile – Shelf and History (phase 3). Fork-only file (branch mobil).
+"""Glimta – Shelf and History (phase 3). Fork-only file (branch mobil).
 
 - GET /mobile/shelf: what I have on the NAS (in Jellyfin) and what I have put in
   the watchlist, as small items (Y1–Y3). Filtering and sorting happen on the phone,

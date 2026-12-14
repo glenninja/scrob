@@ -1,4 +1,4 @@
-"""Scrob Mobile – the quick menu on long press on a poster (Y4). Fork-only file.
+"""Glimta – the quick menu on long press on a poster (Y4). Fork-only file.
 
 - GET    /mobile/menu/{movie|series}/{tmdb_id}: everything the menu needs to show
   the right choices: watchlist, rating, whether the title is watched, whether it is

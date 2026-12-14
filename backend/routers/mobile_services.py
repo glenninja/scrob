@@ -1,4 +1,4 @@
-"""Scrob Mobile – the services the app uses: TMDB, Jellyfin, Radarr and Sonarr.
+"""Glimta – the services the app uses: TMDB, Jellyfin, Radarr and Sonarr.
 
 Settings → Services in the app. Everything is stored per user, where the rest of the
 backend already looks first (UserSettings for TMDB/Radarr/Sonarr, one

@@ -103,7 +103,7 @@ function isStaticAsset(pathname) {
 self.addEventListener('push', (event) => {
   let d = {};
   try { d = event.data ? event.data.json() : {}; } catch { /* empty or broken payload */ }
-  event.waitUntil(self.registration.showNotification(d.title || d.titel || 'Scrob', {
+  event.waitUntil(self.registration.showNotification(d.title || d.titel || 'Glimta', {
     body: d.body || d.text || '',
     icon: '/mobil/ikon-192.png',
     badge: '/mobil/ikon-192.png',

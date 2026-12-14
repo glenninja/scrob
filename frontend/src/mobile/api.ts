@@ -324,13 +324,12 @@ export function image(path: string | null | undefined, size = "w342"): string | 
   return `/api/proxy/media/image/${size}${path.startsWith("/") ? path : `/${path}`}`;
 }
 
-/** Link to the title page. Series that only exist at TheTVDB open in classic Scrob. */
-export function titleLink(type: MediaKind, tmdbId: number | null, tvdbId?: number | null): string | null {
-  if (tmdbId) return `/m/title/${type}/${tmdbId}`;
-  return type === "series" && tvdbId ? `/show/tvdb/${tvdbId}` : null;
+/** Link to the title page. Titles without a TMDB id (series only at TheTVDB) have none. */
+export function titleLink(type: MediaKind, tmdbId: number | null, _tvdbId?: number | null): string | null {
+  return tmdbId ? `/m/title/${type}/${tmdbId}` : null;
 }
 
-/** Classic Scrob pages reload fully; pages in the mobile app swap the view without reloading. */
+/** Pages outside /m/ reload fully; pages in the app swap the view without reloading. */
 export const isMobile = (href: string | null | undefined) => !!href && href.startsWith("/m/");
 
 export type Theme = "cinema" | "streaming" | "scrob";

@@ -1,11 +1,13 @@
-# Scrob Mobil: test and build the image on every push to "mobil".
+# Glimta: test and build the image on every push to "mobil".
 # The only workflow left since the detachment from upstream (step 4).
 #
-# Result: ghcr.io/glenninja/scrob:mobil-omnibus (+ an immutable sha-<commit>-omnibus tag)
+# Result:
+#   ghcr.io/glenninja/glimta:latest (+ an immutable sha-<commit> tag), for the glimta container
+#   ghcr.io/glenninja/scrob:mobil-omnibus, the old name, kept while scrob-mobil still runs
 # On the NAS:
-#   docker pull ghcr.io/glenninja/scrob:mobil-omnibus && \
-#   sudo docker compose -f /DATA/AppData/scrob-mobil/docker-compose.yml up -d
-name: mobil – test image
+#   docker pull ghcr.io/glenninja/glimta:latest && \
+#   sudo docker compose -f /DATA/AppData/glimta/docker-compose.yml up -d
+name: Glimta – image
 
 on:
   push:
@@ -58,7 +60,7 @@ jobs:
       - run: uv run --frozen python -m pytest tests -q -p no:cacheprovider
 
   image:
-    name: Build & push omnibus image (amd64)
+    name: Build & push image (amd64)
     needs: [test, backend]
     runs-on: ubuntu-latest
     permissions:
@@ -85,14 +87,26 @@ jobs:
             type=raw,value=mobil
             type=sha,format=short
 
+      - id: glimta
+        uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5.10.0
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/glimta
+          tags: |
+            type=raw,value=latest
+            type=sha,format=short
+          labels: |
+            org.opencontainers.image.title=Glimta
+
       - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
           file: Dockerfile.omnibus
           platforms: linux/amd64
           push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
+          tags: |
+            ${{ steps.glimta.outputs.tags }}
+            ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.glimta.outputs.labels }}
           cache-from: type=gha,scope=mobil-omnibus-x64
           cache-to: type=gha,mode=max,scope=mobil-omnibus-x64
 
@@ -101,6 +115,6 @@ jobs:
           {
             echo "### Image ready"
             echo '```'
-            echo "docker pull ghcr.io/${{ github.repository }}:mobil-omnibus && sudo docker compose -f /DATA/AppData/scrob-mobil/docker-compose.yml up -d"
+            echo "docker pull ghcr.io/${{ github.repository_owner }}/glimta:latest && sudo docker compose -f /DATA/AppData/glimta/docker-compose.yml up -d"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"

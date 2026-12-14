@@ -1,4 +1,4 @@
-"""Scrob Mobile – trailers as standalone video files (fork-owned file, glenninja/scrob branch mobil).
+"""Glimta – trailers as standalone video files (fork-owned file, glenninja/scrob branch mobil).
 
 YouTube's embedded player always shows the title, logo and buttons. Here the server instead
 fetches the trailer as an mp4 with yt-dlp, so that the app can play it in Safari's own <video>

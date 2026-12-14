@@ -1,4 +1,4 @@
-"""Scrob Mobile – push notifications (N1, fork-only file, glenninja/scrob branch mobil).
+"""Glimta – push notifications (N1, fork-only file, glenninja/scrob branch mobil).
 
 When Radarr or Sonarr has imported something I requested, or put in the watchlist, a push is sent
 to the iPhone. Tapping the notification opens the title page.
@@ -53,7 +53,7 @@ hook_router = APIRouter()  # mounted under /webhooks, which is open outside the 
 MAX_DEVICES = 5
 MAX_REQUESTED = 500
 GROUP_SECONDS = 10 * 60  # several episodes of the same series within ten minutes become one notification
-SUBJECT = os.environ.get("VAPID_SUBJECT", "mailto:scrob@example.com")
+SUBJECT = os.environ.get("VAPID_SUBJECT", "mailto:glimta@example.com")
 
 
 # ── Pure logic (tested in tests/test_mobile_push.py) ─────────────────────────
@@ -280,7 +280,7 @@ async def unsubscribe(body: UnsubscribeIn, db: AsyncSession = Depends(get_db), u
 async def test(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user_or_api_key)):
     row = await _my_row(db, user)
     body = pick(language_of(_read_mobile(row)), "Notiser fungerar.", "Notifications work.")
-    ok, responses = await send_all(db, row, {"title": "Scrob", "body": body, "url": "/m/settings"})
+    ok, responses = await send_all(db, row, {"title": "Glimta", "body": body, "url": "/m/settings"})
     return {"sent": ok, "responses": responses}
 
 

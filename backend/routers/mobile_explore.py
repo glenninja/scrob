@@ -1,4 +1,4 @@
-"""Scrob Mobile – Explore, search and the title page (phase 2). Fork-owned file (branch mobil).
+"""Glimta – Explore, search and the title page (phase 2). Fork-owned file (branch mobil).
 
 Each view gets one combined, slim response:
 

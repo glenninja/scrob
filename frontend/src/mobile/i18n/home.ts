@@ -14,7 +14,7 @@ const and = (parts: string[], word: string): string => parts.filter(Boolean).joi
 export const home = defineTexts({
   // Page
   "home.page.title": "Hem",
-  "home.page.error": "Hem gick inte att hämta från Scrob. Kontrollera att servern är igång.",
+  "home.page.error": "Hem gick inte att hämta. Kontrollera att servern är igång.",
   "home.page.retry": "Försök igen",
 
   // Just watched
@@ -110,7 +110,7 @@ export const home = defineTexts({
 }, {
   // Page
   "home.page.title": "Home",
-  "home.page.error": "Couldn't load Home from Scrob. Check that the server is running.",
+  "home.page.error": "Couldn't load Home. Check that the server is running.",
   "home.page.retry": "Try again",
 
   // Just watched

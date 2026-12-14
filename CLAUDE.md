@@ -4,7 +4,7 @@ Den här filen ger Claude Code sammanhang och finns bara på grenen `mobil` i fo
 Ägaren heter Jacob (GitHub: glenninja). Skriv till honom på svenska.
 
 ## Vad grenen är till för
-`mobil` är ett nytt gränssnitt för Scrob, byggt för en enda användare på **iPhone i Safari**. Det ska ersätta
+`mobil` är appen **Glimta** (tidigare Scrob Mobil), ett nytt gränssnitt som började som en del av Scrob, byggt för en enda användare på **iPhone i Safari**. Det ska ersätta
 både dagens Scrob-gränssnitt och Seerr. Kraven står i `docs/mobil/KRAVLISTA.md`; läs den först.
 Originalet ligger i Claude Docs: https://claude.ai/artifact/SJzCw3qCiYVJSadT2gz5gS
 `docs/mobil/prototyp.html` är en klickbar prototyp och visar riktning och interaktioner (temat "Biograf").
@@ -15,7 +15,8 @@ Den är ingen färdig design.
 - `main` är en ren spegel av upstream. `glenn` är den befintliga anpassningen och driver dagens testinstans; rör den inte härifrån.
   Arbetet sker på `mobil`.
 - `mobil` är frikopplad från upstream (beslut 2026-12-11): ändringar från ellite/scrob tas inte längre in, och kod som appen
-  inte behöver tas bort. Appen ska få ett nytt namn och köras som en ny instans.
+  inte behöver tas bort. Appen heter Glimta (beslut 2026-12-14) och körs som en egen instans.
+  Interna namn som databasen `scrob`, kakor och nycklar i koden behåller sina namn; byt bara det användaren ser.
 - Committa som `glenninja <glenninja@users.noreply.github.com>`:
   `git -c user.name="glenninja" -c user.email="glenninja@users.noreply.github.com" commit ...`
 - Före varje push måste `npm run build` och `npm test` gå igenom i `frontend/`, och backendtesterna i `backend/`:
@@ -32,8 +33,8 @@ Omnibus-avbilden (`Dockerfile.omnibus`) innehåller en inbäddad Postgres 17 och
   Exempel: `frontend/src/mobile/` för komponenter och `frontend/src/pages/m/` (eller som ersättning för startsidan) för sidor.
   Då återanvänds inloggning, `/api/proxy` och `src/lib/api.ts`, och konflikterna med upstream blir få.
 - Ny backend läggs i egna routrar, till exempel `backend/routers/mobile_*.py`. Upstream-filer får bara en rad var för att koppla in dem.
-- Den nya testavbilden får en egen workflow, till exempel `.github/workflows/mobil-image.yml` med taggen `mobil-omnibus`.
-  Den ska köras på en egen testcontainer bredvid `scrob-test`, med en annan port.
+- Avbilden byggs av `.github/workflows/mobil-image.yml` som `ghcr.io/glenninja/glimta:latest`. Under flytten byggs den också
+  som `ghcr.io/glenninja/scrob:mobil-omnibus` för den gamla containern `scrob-mobil`.
 
 ## Arbetsordning
 Följ faserna i kravlistan. **Börja med fas 0 (grund) och fas 1 (Hem).**
@@ -53,6 +54,8 @@ till exempel next-up, hide, watchlist, history och ratings, och vad som saknas.
 ## Testinstanser på NAS:en (ZimaOS, 10.1.0.10)
 - Den stabila instansen är containern `scrob` (bellamy/scrob:latest-omnibus). **Rör den inte.**
 - `scrob-test` på port 7340 kör `ghcr.io/glenninja/scrob:glenn-omnibus` och hör till grenen `glenn`.
+- `glimta` på port 7360 kör `ghcr.io/glenninja/glimta:latest` och hör till grenen `mobil`. Se `deploy/glimta/README.md`.
+- `scrob-mobil` på port 7350 är den gamla instansen av samma app. Den stängs av när flytten till `glimta` är klar.
 - Uppdatera en instans så här, eftersom `docker restart` inte räcker: `docker pull <image> && sudo docker compose -f <compose-fil> up -d`.
 
 ## Visuell kontroll lokalt

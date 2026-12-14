@@ -1,4 +1,4 @@
-"""Scrob Mobile – cleans up the watchlist (Att se). Fork-owned file (branch mobil).
+"""Glimta – cleans up the watchlist (Att se). Fork-owned file (branch mobil).
 
 What I have actually watched is removed from the watchlist (the native watchlist):
 - a movie when I have watched it after it was added to the list,
