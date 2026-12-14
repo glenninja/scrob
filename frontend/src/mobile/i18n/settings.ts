@@ -14,7 +14,7 @@ export const settings = defineTexts({
   "settings.theme.cinemaDesc": "Varm svart, bärnsten och serif",
   "settings.theme.streaming": "Streaming",
   "settings.theme.streamingDesc": "Blåsvart med glas, vitt och SF",
-  "settings.theme.scrob": "Scrob",
+  "settings.theme.scrob": "Neutral",
   "settings.theme.scrobDesc": "Neutral svart, lila och Inter",
   "settings.theme.saveError": "Temat gick inte att spara. Försök igen.",
 
@@ -158,7 +158,7 @@ export const settings = defineTexts({
   "settings.theme.cinemaDesc": "Warm black, amber and serif",
   "settings.theme.streaming": "Streaming",
   "settings.theme.streamingDesc": "Blue-black with glass, white and SF",
-  "settings.theme.scrob": "Scrob",
+  "settings.theme.scrob": "Neutral",
   "settings.theme.scrobDesc": "Neutral black, purple and Inter",
   "settings.theme.saveError": "Couldn't save the theme. Try again.",
 

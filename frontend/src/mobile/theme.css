@@ -97,7 +97,7 @@
   --radius-m: 16px;
 }
 
-/* Scrob: close to today's Scrob, neutral black, purple from the logo, Inter. */
+/* Neutral (id scrob): close to classic Scrob, neutral black, purple, Inter. */
 [data-theme="scrob"] {
   --bg: #09090b;
   --surface: #18181b;
