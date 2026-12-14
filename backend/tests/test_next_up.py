@@ -1,4 +1,3 @@
-import json
 import os
 import unittest
 from datetime import date, datetime, timedelta, timezone
@@ -8,7 +7,7 @@ from unittest.mock import AsyncMock, patch
 os.environ.setdefault("SECRET_KEY", "test-secret")
 os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://test:test@localhost/test")
 
-from routers.history import _refresh_next_episode_air_dates, _attach_show_last_watched, _compute_next_episode, _group_last_watched, _has_aired, _has_confirmed_air_date, _next_up_needs_live_fetch, _progress_percentages, _remaining_episode_stats, _stream_next_up_refresh, _next_episode_candidates_stmt, _last_watched_per_show_stmt, _next_up_gap_show_ids
+from routers.history import _refresh_next_episode_air_dates, _attach_show_last_watched, _compute_next_episode, _group_last_watched, _has_confirmed_air_date, _next_up_needs_live_fetch, _remaining_episode_stats, _next_episode_candidates_stmt, _last_watched_per_show_stmt, _next_up_gap_show_ids
 from core.rewatch import capped_season_episode_counts
 
 
@@ -264,24 +263,6 @@ class AttachShowLastWatchedTests(unittest.TestCase):
         self.assertIsNone(items[0]["last_watched_at"])
 
 
-class HasAiredTests(unittest.TestCase):
-    """Regression tests for #104: Next Up must not suggest an episode before
-    its air date."""
-
-    def test_past_release_date_has_aired(self):
-        self.assertTrue(_has_aired("2020-01-01", date(2026, 1, 1)))
-
-    def test_todays_release_date_has_aired(self):
-        self.assertTrue(_has_aired("2026-01-01", date(2026, 1, 1)))
-
-    def test_future_release_date_has_not_aired(self):
-        self.assertFalse(_has_aired("2026-06-01", date(2026, 1, 1)))
-
-    def test_unknown_release_date_is_treated_as_aired(self):
-        # We can't confirm it hasn't aired, so don't hide a show over missing
-        # metadata — that would silently empty out someone's Next Up row.
-        self.assertTrue(_has_aired(None, date(2026, 1, 1)))
-        self.assertTrue(_has_aired("", date(2026, 1, 1)))
 
 
 class HasConfirmedAirDateTests(unittest.TestCase):
@@ -348,50 +329,6 @@ class RemainingEpisodeStatsTests(unittest.TestCase):
         self.assertIsNone(_remaining_episode_stats({0: 3}, {}, avg_runtime=30.0))
 
 
-class ProgressPercentagesTests(unittest.TestCase):
-    """#374: per-show watched/collected counts and percentages for the
-    Progress dashboard."""
-
-    def test_basic_counts_and_percentages(self):
-        stats = _progress_percentages({1: 10, 2: 10}, {1: 10, 2: 5}, {1: 10, 2: 10})
-        self.assertEqual(stats["episodes_total"], 20)
-        self.assertEqual(stats["episodes_watched"], 15)
-        self.assertEqual(stats["episodes_collected"], 20)
-        self.assertEqual(stats["watch_pct"], 75)
-        self.assertEqual(stats["collection_pct"], 100)
-
-    def test_specials_excluded_from_every_count(self):
-        stats = _progress_percentages({0: 4, 1: 8}, {0: 4, 1: 4}, {0: 4, 1: 8})
-        self.assertEqual(stats["episodes_total"], 8)
-        self.assertEqual(stats["episodes_watched"], 4)
-        self.assertEqual(stats["episodes_collected"], 8)
-
-    def test_counts_capped_per_season_so_pct_never_exceeds_100(self):
-        # Provider numbering mismatch: 14 local watched rows in a 10-episode
-        # season must still read 100%, not 140%.
-        stats = _progress_percentages({1: 10}, {1: 14}, {1: 12})
-        self.assertEqual(stats["episodes_watched"], 10)
-        self.assertEqual(stats["episodes_collected"], 10)
-        self.assertEqual(stats["watch_pct"], 100)
-        self.assertEqual(stats["collection_pct"], 100)
-
-    def test_no_season_metadata_returns_none(self):
-        self.assertIsNone(_progress_percentages({}, {1: 3}, {1: 3}))
-        self.assertIsNone(_progress_percentages({0: 5}, {0: 5}, {0: 5}))
-
-    def test_progress_only_in_specials_or_unknown_seasons_counts_as_zero(self):
-        # A show can reach the endpoint's "started" gate on a Special or an
-        # episode in a season the cached metadata doesn't list; neither counts
-        # here, so the row reads 0 - which is why the endpoint then drops it.
-        stats = _progress_percentages({1: 8, 2: 8}, {0: 3, 9: 2}, {0: 3, 9: 2})
-        self.assertEqual(stats["episodes_total"], 16)
-        self.assertEqual(stats["episodes_watched"], 0)
-        self.assertEqual(stats["episodes_collected"], 0)
-
-    def test_rounds_to_nearest_whole_percent(self):
-        stats = _progress_percentages({1: 3}, {1: 1}, {1: 2})
-        self.assertEqual(stats["watch_pct"], 33)
-        self.assertEqual(stats["collection_pct"], 67)
 
 
 class CappedSeasonCountsFromCacheTests(unittest.TestCase):
@@ -623,73 +560,8 @@ def _show(tmdb_id=1, tmdb_data=None):
     return SimpleNamespace(id=tmdb_id, tmdb_id=tmdb_id, status="Returning Series", tmdb_data=tmdb_data)
 
 
-async def _collect(user_id, api_key):
-    return [json.loads(line) async for line in _stream_next_up_refresh(user_id, api_key)]
 
 
-class StreamNextUpRefreshTests(unittest.IsolatedAsyncioTestCase):
-    """The "Refresh from TMDB" button streams NDJSON progress while re-checking
-    TMDB for every show the user watches, then rewrites each stored snapshot."""
-
-    def _patches(self, rows, get_show):
-        session = _FakeSession(rows)
-        apply_meta = AsyncMock()  # patched as a plain callable below
-        apply_calls = []
-        return session, apply_calls, (
-            patch("routers.history.check_tmdb_key", lambda k: bool(k)),
-            patch("routers.history.AsyncSessionLocal", lambda: session),
-            patch("routers.history.tmdb.get_show", get_show),
-            patch("routers.shows.apply_show_metadata", lambda show, data: apply_calls.append(show.tmdb_id)),
-        )
-
-    async def test_no_tmdb_key_emits_single_terminal_line(self):
-        session, _, patches = self._patches([], AsyncMock())
-        with patches[0], patches[1], patches[2], patches[3]:
-            msgs = await _collect(1, None)
-        self.assertEqual(msgs, [{"total": 0, "complete": True, "error": "no_tmdb_key"}])
-
-    async def test_no_watched_shows_completes_immediately(self):
-        session, _, patches = self._patches([], AsyncMock())
-        with patches[0], patches[1], patches[2], patches[3]:
-            msgs = await _collect(1, "key")
-        self.assertEqual(msgs, [{"total": 0}, {"done": 0, "total": 0, "complete": True}])
-
-    async def test_progress_lines_and_snapshot_writes(self):
-        rows = [_show(1, {}), _show(2, {}), _show(3, {})]
-        get_show = AsyncMock(side_effect=lambda tmdb_id, **k: {"id": tmdb_id, "name": f"S{tmdb_id}"})
-        session, apply_calls, patches = self._patches(rows, get_show)
-        with patches[0], patches[1], patches[2], patches[3]:
-            msgs = await _collect(1, "key")
-
-        self.assertEqual(msgs[0], {"total": 3})
-        self.assertEqual([m["done"] for m in msgs[1:4]], [1, 2, 3])
-        self.assertEqual(msgs[-1], {"done": 3, "total": 3, "complete": True})
-        self.assertEqual(sorted(apply_calls), [1, 2, 3])
-        self.assertGreaterEqual(session.commits, 1)  # final commit
-
-    async def test_tvdb_sourced_show_is_skipped(self):
-        rows = [_show(1, {"source": "tvdb"}), _show(2, {})]
-        get_show = AsyncMock(side_effect=lambda tmdb_id, **k: {"id": tmdb_id})
-        session, apply_calls, patches = self._patches(rows, get_show)
-        with patches[0], patches[1], patches[2], patches[3]:
-            msgs = await _collect(1, "key")
-        self.assertEqual(msgs[0], {"total": 1})
-        self.assertEqual(apply_calls, [2])
-
-    async def test_one_show_failing_still_completes_progress(self):
-        rows = [_show(1, {}), _show(2, {})]
-
-        async def flaky(tmdb_id, **k):
-            if tmdb_id == 1:
-                raise RuntimeError("TMDB 500")
-            return {"id": tmdb_id}
-
-        session, apply_calls, patches = self._patches(rows, AsyncMock(side_effect=flaky))
-        with patches[0], patches[1], patches[2], patches[3]:
-            msgs = await _collect(1, "key")
-        self.assertEqual(msgs[0], {"total": 2})
-        self.assertEqual(msgs[-1], {"done": 2, "total": 2, "complete": True})
-        self.assertEqual(apply_calls, [2])  # only the one that succeeded
 
 
 class FetchMissingEpisodeTranslationsTests(unittest.IsolatedAsyncioTestCase):

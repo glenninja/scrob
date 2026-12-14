@@ -284,18 +284,6 @@ EPISODE_GROUP_TYPE_LABELS = {
 }
 
 
-async def get_episode_groups(
-    tmdb_id: int, api_key: str = None, cache_ttl: float | None = DEFAULT_CACHE_TTL
-) -> dict:
-    """`GET /tv/{id}/episode_groups` - the alternate orderings TMDB has for a
-    show. Returns `{"results": [{id, name, type, episode_count, group_count, ...}]}`."""
-    return await _get(
-        f"{TMDB_BASE}/tv/{tmdb_id}/episode_groups",
-        headers=get_headers(api_key),
-        cache_ttl=cache_ttl,
-    )
-
-
 async def get_episode_group(
     group_id: str, api_key: str = None, cache_ttl: float | None = DEFAULT_CACHE_TTL
 ) -> dict:
@@ -332,37 +320,11 @@ async def get_show_light(tmdb_id: int, api_key: str = None, language: str | None
     return await _get(f"{TMDB_BASE}/tv/{tmdb_id}", headers=get_headers(api_key), params=params or None)
 
 
-async def get_movie_light(tmdb_id: int, api_key: str = None, language: str | None = None) -> dict:
-    """Fetch base movie details without append_to_response (cheaper, used for translation backfill)."""
-    params: dict = {}
-    if language:
-        params["language"] = language
-    return await _get(f"{TMDB_BASE}/movie/{tmdb_id}", headers=get_headers(api_key), params=params or None)
-
-
-async def get_on_air_today(page: int = 1, api_key: str = None, timezone: str = "UTC") -> dict:
-    return await _get(f"{TMDB_BASE}/tv/airing_today", headers=get_headers(api_key), params={"page": page, "timezone": timezone})
-
-
-async def get_popular_movies(page: int = 1, api_key: str = None, language: str | None = None) -> dict:
-    params: dict = {"page": page}
-    if language:
-        params["language"] = language
-    return await _get(f"{TMDB_BASE}/movie/popular", headers=get_headers(api_key), params=params)
-
-
 async def get_top_rated_movies(page: int = 1, api_key: str = None, language: str | None = None) -> dict:
     params: dict = {"page": page}
     if language:
         params["language"] = language
     return await _get(f"{TMDB_BASE}/movie/top_rated", headers=get_headers(api_key), params=params)
-
-
-async def get_popular_shows(page: int = 1, api_key: str = None, language: str | None = None) -> dict:
-    params: dict = {"page": page}
-    if language:
-        params["language"] = language
-    return await _get(f"{TMDB_BASE}/tv/popular", headers=get_headers(api_key), params=params)
 
 
 async def get_top_rated_shows(page: int = 1, api_key: str = None, language: str | None = None) -> dict:
@@ -395,20 +357,6 @@ async def search_shows(q: str, page: int = 1, year: int | None = None, api_key: 
     if language:
         params["language"] = language
     return await _get(f"{TMDB_BASE}/search/tv", headers=get_headers(api_key), params=params)
-
-
-async def search_collection(q: str, page: int = 1, api_key: str = None) -> dict:
-    return await _get(f"{TMDB_BASE}/search/collection", headers=get_headers(api_key), params={"query": q, "include_adult": "false", "page": page})
-
-
-async def search_people(q: str, page: int = 1, api_key: str = None) -> dict:
-    return await _get(f"{TMDB_BASE}/search/person", headers=get_headers(api_key), params={"query": q, "include_adult": "false", "page": page})
-
-
-async def search_company(q: str, page: int = 1, api_key: str = None) -> dict:
-    """Search production companies / studios by name. TMDB has no equivalent
-    network-search endpoint (see core/networks.py for how networks are found)."""
-    return await _get(f"{TMDB_BASE}/search/company", headers=get_headers(api_key), params={"query": q, "page": page})
 
 
 def poster_url(path: str, size: str = "w500") -> str | None:
@@ -455,34 +403,6 @@ def notable_crew(credits: dict, limit: int = 12, profile_size: str = "w500") -> 
 
 async def get_person(person_id: int, api_key: str = None) -> dict:
     return await _get(f"{TMDB_BASE}/person/{person_id}", headers=get_headers(api_key), params={"append_to_response": "combined_credits"})
-
-
-async def get_movie_credits(movie_id: int, api_key: str = None) -> dict:
-    return await _get(f"{TMDB_BASE}/movie/{movie_id}/credits", headers=get_headers(api_key))
-
-
-async def get_genre_list(api_key: str = None) -> dict:
-    return await _get(f"{TMDB_BASE}/genre/movie/list", headers=get_headers(api_key))
-
-
-async def get_now_playing(page: int = 1, api_key: str = None) -> dict:
-    return await _get(f"{TMDB_BASE}/movie/now_playing", headers=get_headers(api_key), params={"page": page})
-
-
-async def get_upcoming_movies(page: int = 1, api_key: str = None) -> dict:
-    return await _get(f"{TMDB_BASE}/movie/upcoming", headers=get_headers(api_key), params={"page": page})
-
-
-async def get_on_air_this_week(page: int = 1, api_key: str = None) -> dict:
-    return await _get(f"{TMDB_BASE}/tv/on_the_air", headers=get_headers(api_key), params={"page": page})
-
-
-async def get_movie_recommendations(movie_id: int, api_key: str = None) -> dict:
-    return await _get(f"{TMDB_BASE}/movie/{movie_id}/recommendations", headers=get_headers(api_key))
-
-
-async def get_show_recommendations(show_id: int, api_key: str = None) -> dict:
-    return await _get(f"{TMDB_BASE}/tv/{show_id}/recommendations", headers=get_headers(api_key))
 
 
 async def discover_movies(
@@ -587,41 +507,6 @@ async def discover_shows(
 
 async def get_collection(collection_id: int, api_key: str = None) -> dict:
     return await _get(f"{TMDB_BASE}/collection/{collection_id}", headers=get_headers(api_key))
-
-
-async def get_list(list_id: int, api_key: str = None, page: int = 1) -> dict:
-    """TMDB v4 "List" details - GET /4/list/{list_id} (#442). Unlike v3's
-    single-page, movie-only /3/list/{list_id}, v4 supports mixed movie/tv
-    lists (each result item carries media_type) and paginates at 20 items
-    per page - the response's total_pages tells the caller whether to loop.
-
-    v4 also transparently serves legacy v3-created lists (verified against
-    a real v3 list, id 1, via both endpoints) - the id space is shared, so
-    this one function covers every TMDB list a user might paste a link to.
-    Requires the same v4 read-access-token this app already stores as its
-    "TMDB API key" (get_headers's Bearer auth already is v4-style)."""
-    return await _get(f"{TMDB_BASE_V4}/list/{list_id}", headers=get_headers(api_key), params={"page": page})
-
-
-async def get_network(network_id: int, api_key: str = None) -> dict:
-    """TV network details (name, logo_path, origin_country, homepage)."""
-    return await _get(f"{TMDB_BASE}/network/{network_id}", headers=get_headers(api_key))
-
-
-async def get_company(company_id: int, api_key: str = None) -> dict:
-    """Production company details (name, logo_path, origin_country, homepage)."""
-    return await _get(f"{TMDB_BASE}/company/{company_id}", headers=get_headers(api_key))
-
-
-async def get_movie_videos(tmdb_id: int, api_key: str = None) -> dict:
-    return await _get(f"{TMDB_BASE}/movie/{tmdb_id}/videos", headers=get_headers(api_key))
-
-
-async def get_videos(kind: str, tmdb_id: int, api_key: str = None, language: str | None = None) -> dict:
-    """Videos for a movie ("movie") or show ("tv"). With `language`, TMDB returns
-    only videos tagged with that language - no English fallback."""
-    params = {"language": language} if language else None
-    return await _get(f"{TMDB_BASE}/{kind}/{tmdb_id}/videos", headers=get_headers(api_key), params=params)
 
 
 def pick_trailer(videos: list[dict], language: str | None = None) -> dict | None:

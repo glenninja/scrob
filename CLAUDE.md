@@ -23,7 +23,7 @@ Den är ingen färdig design.
 - `CLAUDE.md` står i upstreams `.gitignore`. Lägg till den med `git add -f CLAUDE.md`.
 
 ## Stack
-Frontend är Astro SSR (Node-adapter) i `frontend/`, utan Tailwind. Sedan frikopplingens steg 2 finns bara mobilen kvar: `src/mobile/`, `src/pages/m/`, `src/middleware.ts`, proxyn `src/pages/api/proxy/` och `src/pages/logout.astro`. Backend är FastAPI, SQLAlchemy och Alembic i `backend/`, med Postgres.
+Frontend är Astro SSR (Node-adapter) i `frontend/`, utan Tailwind. Sedan frikopplingens steg 2 finns bara mobilen kvar: `src/mobile/`, `src/pages/m/`, `src/middleware.ts`, proxyn `src/pages/api/proxy/` och `src/pages/logout.astro`. Backend är FastAPI, SQLAlchemy och Alembic i `backend/`, med Postgres. Sedan steg 3 finns bara det mobilen använder: routrarna `mobile_*`, inloggningen, Jellyfin-webhooken och -synken, betyg, bilder och de hjälpfunktioner i `media`, `history`, `shows`, `lists` och `calendar` som mobilen anropar. Tabellerna för borttagna tjänster finns kvar i databasen. Migreringarna importerar `core/watch_event_cleanup.py` och `core/config.py`, så de får inte tas bort.
 Omnibus-avbilden (`Dockerfile.omnibus`) innehåller en inbäddad Postgres 17.
 
 ## Föreslagen uppbyggnad (bekräfta med Jacob i fas 0)

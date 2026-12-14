@@ -1,17 +1,15 @@
-from datetime import datetime
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Query, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, desc, delete
+from sqlalchemy import select, desc
 
 from db import get_db
 from models.media import Media
 from models.ratings import Rating
 from models.base import MediaType
-from models.users import UserSettings
-from dependencies import get_current_user, get_current_user_or_api_key
+from dependencies import get_current_user_or_api_key
 from models.users import User
 from core.enrichment import enrich_media, create_media_safely
 from core.identity import find_media
@@ -34,7 +32,6 @@ class RatingIn(BaseModel):
     episode_order: Optional[str] = None
 
 
-
 def format_rating(rating: Rating, media: Media) -> dict:
     return {
         "id": rating.id,
@@ -55,16 +52,6 @@ def format_rating(rating: Rating, media: Media) -> dict:
         "review": rating.review,
         "rated_at": rating.rated_at.isoformat(),
     }
-
-
-@router.delete("/all")
-async def clear_all_ratings(
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user_or_api_key),
-):
-    await db.execute(delete(Rating).where(Rating.user_id == current_user.id))
-    await db.commit()
-    return {"status": "ok"}
 
 
 @router.post("")
@@ -156,25 +143,10 @@ async def submit_rating(
     if effective_episode_order is not None:
         return format_rating(rating, media)
 
-    settings_result = await db.execute(
-        select(UserSettings).where(UserSettings.user_id == current_user.id)
-    )
-    settings = settings_result.scalar_one_or_none()
-    from routers.sync import _fan_out_changes_to_other_connections
-
-    await _fan_out_changes_to_other_connections(
-        db,
-        current_user.id,
-        None,
-        set(),
-        {(media.id, effective_season): body.rating},
-        settings=settings,
-    )
 
     return format_rating(rating, media)
 
 
-@router.get("")
 async def get_ratings(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user_or_api_key),
@@ -186,23 +158,6 @@ async def get_ratings(
         .order_by(desc(Rating.rated_at))
     )
     return {"results": [format_rating(r, m) for r, m in result.all()]}
-
-
-@router.get("/{media_id}")
-async def get_media_rating(
-    media_id: int,
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user_or_api_key),
-):
-    result = await db.execute(
-        select(Rating, Media)
-        .join(Media, Media.id == Rating.media_id)
-        .where(Rating.media_id == media_id, Rating.user_id == current_user.id)
-    )
-    row = result.one_or_none()
-    if not row:
-        raise HTTPException(status_code=404, detail="Rating not found")
-    return format_rating(row[0], row[1])
 
 
 @router.delete("")
@@ -249,20 +204,5 @@ async def delete_rating(
     if effective_episode_order is not None:
         return {"status": "deleted"}
 
-    settings_result = await db.execute(
-        select(UserSettings).where(UserSettings.user_id == current_user.id)
-    )
-    settings = settings_result.scalar_one_or_none()
-    from routers.sync import _fan_out_changes_to_other_connections
-
-    await _fan_out_changes_to_other_connections(
-        db,
-        current_user.id,
-        None,
-        set(),
-        {},
-        settings=settings,
-        removed_ratings={(media.id, effective_season)},
-    )
 
     return {"status": "deleted"}

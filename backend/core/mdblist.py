@@ -222,112 +222,12 @@ async def _get_all(api_key: str, path: str) -> dict[str, Any]:
     return merged
 
 
-async def get_watched(api_key: str) -> dict[str, Any]:
-    return await _get_all(api_key, "/sync/watched")
-
-
 async def get_ratings(api_key: str) -> dict[str, Any]:
     return await _get_all(api_key, "/sync/ratings")
 
 
 async def get_watchlist(api_key: str) -> dict[str, Any]:
     return await _get_all(api_key, "/watchlist/items")
-
-
-async def get_list(api_key: str, list_ref: str) -> dict[str, Any]:
-    """Return metadata for a list addressed by numeric id or username/slug."""
-    path = f"/lists/{list_ref}"
-    data = await _request_json("GET", path, api_key)
-    if isinstance(data, dict):
-        return data
-
-    # Username/slug lookups return an array because MDBList may represent a
-    # mixed list as separate movie and show records. Both records share the
-    # public list name and are fetched together by the unified items endpoint.
-    records = [record for record in data if isinstance(record, dict)]
-    if not records:
-        raise MDBListAPIError(f"MDBList GET {path} returned an invalid response")
-
-    metadata = dict(records[0])
-    for field in ("name", "description"):
-        if not metadata.get(field):
-            value = next((record.get(field) for record in records if record.get(field)), None)
-            if value is not None:
-                metadata[field] = value
-    return metadata
-
-
-async def get_list_items(
-    api_key: str,
-    list_ref: str,
-    *,
-    max_items: int = 500,
-) -> dict[str, Any]:
-    """Fetch up to ``max_items`` movies/shows from an MDBList list.
-
-    ``unified=true`` is important for dynamic lists that contain both media
-    types; without it MDBList may expose the movie and show halves separately.
-    """
-    merged: dict[str, Any] = {"movies": [], "shows": []}
-    cursor: str | None = None
-    seen_cursors: set[str] = set()
-
-    while len(merged["movies"]) + len(merged["shows"]) < max_items:
-        remaining = max_items - len(merged["movies"]) - len(merged["shows"])
-        params: dict[str, Any] = {
-            "limit": min(PAGE_SIZE, remaining),
-            "unified": "true",
-        }
-        if cursor:
-            params["cursor"] = cursor
-
-        page, headers = await _request_json_with_headers(
-            "GET", f"/lists/{list_ref}/items", api_key, params=params
-        )
-        page_count = 0
-        if isinstance(page, list):
-            # With unified=true the live API returns one flat array, despite
-            # its OpenAPI schema describing an object with media buckets.
-            for entry in page:
-                if not isinstance(entry, dict):
-                    continue
-                mediatype = str(entry.get("mediatype") or "").lower()
-                if mediatype == "movie":
-                    key = "movies"
-                elif mediatype in {"show", "series", "tv"}:
-                    key = "shows"
-                else:
-                    continue
-                if len(merged["movies"]) + len(merged["shows"]) >= max_items:
-                    break
-                merged[key].append(entry)
-                page_count += 1
-            next_cursor = headers.get("X-Next-Cursor")
-        else:
-            for key in ("movies", "shows"):
-                values = page.get(key)
-                if isinstance(values, list):
-                    room = max_items - len(merged["movies"]) - len(merged["shows"])
-                    merged[key].extend(values[:room])
-                    page_count += min(len(values), room)
-
-            pagination = page.get("pagination")
-            pagination = pagination if isinstance(pagination, dict) else {}
-            next_cursor = pagination.get("next_cursor")
-        if not next_cursor or page_count == 0:
-            break
-        cursor = str(next_cursor)
-        if cursor in seen_cursors:
-            raise MDBListAPIError(
-                f"MDBList /lists/{list_ref}/items returned a repeated pagination cursor"
-            )
-        seen_cursors.add(cursor)
-
-    return merged
-
-
-async def get_dropped(api_key: str) -> dict[str, Any]:
-    return await _get_all(api_key, "/sync/dropped")
 
 
 def _batched_payloads(payload: dict[str, list[dict[str, Any]]]) -> Iterable[dict[str, list[dict[str, Any]]]]:
@@ -458,10 +358,6 @@ async def push_watched(
     return await _push("/sync/watched", api_key, payload, on_batch=on_batch)
 
 
-async def remove_watched(api_key: str, payload: dict[str, list[dict[str, Any]]]) -> dict[str, Any]:
-    return await _push("/sync/watched/remove", api_key, payload)
-
-
 async def push_collection(
     api_key: str,
     payload: dict[str, list[dict[str, Any]]],
@@ -469,52 +365,6 @@ async def push_collection(
     on_batch: Callable[[int], Awaitable[None]] | None = None,
 ) -> dict[str, Any]:
     return await _push("/sync/collection", api_key, payload, on_batch=on_batch)
-
-
-async def remove_collection(api_key: str, payload: dict[str, list[dict[str, Any]]]) -> dict[str, Any]:
-    return await _push("/sync/collection/remove", api_key, payload)
-
-
-async def scrobble_movie(api_key: str, action: str, tmdb_id: int, progress: float | None = None) -> dict[str, Any]:
-    """Start/pause/stop/clear a movie scrobble session on MDBList.
-
-    ``progress`` is omitted for ``action="clear"``, which takes no progress value.
-    A 404 on ``clear`` means there was no session to clear in the first place
-    (e.g. a near-zero-progress stop that MDBList never turned into a resumable
-    paused session) — that's the outcome we wanted, so it's treated as a no-op
-    rather than an error."""
-    body: dict[str, Any] = {"movie": {"ids": {"tmdb": tmdb_id}}}
-    if progress is not None:
-        body["progress"] = round(min(100.0, max(0.0, progress)), 1)
-    ignore_statuses = {404} if action == "clear" else None
-    return await _request(
-        "POST", f"/scrobble/{action}", api_key, payload=body, ignore_statuses=ignore_statuses,
-        rate_limit_retries=_SCROBBLE_RETRIES, max_wait=_SCROBBLE_MAX_WAIT,
-    )
-
-
-async def scrobble_episode(
-    api_key: str,
-    action: str,
-    show_tmdb_id: int,
-    season_number: int,
-    episode_number: int,
-    progress: float | None = None,
-) -> dict[str, Any]:
-    """Start/pause/stop/clear an episode scrobble session on MDBList.
-
-    ``progress`` is omitted for ``action="clear"``, which takes no progress value.
-    See scrobble_movie for why a 404 on ``clear`` is treated as a no-op."""
-    body: dict[str, Any] = {
-        "show": {"ids": {"tmdb": show_tmdb_id}, "season": season_number, "episode": episode_number},
-    }
-    if progress is not None:
-        body["progress"] = round(min(100.0, max(0.0, progress)), 1)
-    ignore_statuses = {404} if action == "clear" else None
-    return await _request(
-        "POST", f"/scrobble/{action}", api_key, payload=body, ignore_statuses=ignore_statuses,
-        rate_limit_retries=_SCROBBLE_RETRIES, max_wait=_SCROBBLE_MAX_WAIT,
-    )
 
 
 async def push_ratings(
@@ -526,43 +376,3 @@ async def push_ratings(
     return await _push("/sync/ratings", api_key, payload, on_batch=on_batch)
 
 
-async def remove_ratings(api_key: str, payload: dict[str, list[dict[str, Any]]]) -> dict[str, Any]:
-    return await _push("/sync/ratings/remove", api_key, payload)
-
-
-async def push_dropped(api_key: str, tmdb_id: int, dropped_at: str) -> dict[str, Any]:
-    """Mark a show dropped on MDBList. Shows only - MDBList's /sync/dropped
-    has no movie support."""
-    return await push_dropped_batch(api_key, [tmdb_id], dropped_at)
-
-
-async def push_dropped_batch(api_key: str, tmdb_ids: list[int], dropped_at: str) -> dict[str, Any]:
-    """Mark multiple shows dropped on MDBList in one request (scheduled-push
-    reconcile - see #329)."""
-    if not tmdb_ids:
-        return {}
-    return await _request(
-        "POST", "/sync/dropped", api_key,
-        payload={"shows": [{"ids": {"tmdb": tid}, "dropped_at": dropped_at} for tid in tmdb_ids]},
-    )
-
-
-async def remove_dropped(api_key: str, tmdb_id: int) -> dict[str, Any]:
-    """Undrop a show on MDBList (sets dropped_at back to null)."""
-    return await _request(
-        "POST", "/sync/dropped/remove", api_key,
-        payload={"shows": [{"ids": {"tmdb": tmdb_id}}]},
-    )
-
-
-async def push_watchlist(
-    api_key: str,
-    payload: dict[str, list[dict[str, Any]]],
-    *,
-    on_batch: Callable[[int], Awaitable[None]] | None = None,
-) -> dict[str, Any]:
-    return await _push("/watchlist/items/add", api_key, payload, on_batch=on_batch)
-
-
-async def remove_watchlist(api_key: str, payload: dict[str, list[dict[str, Any]]]) -> dict[str, Any]:
-    return await _push("/watchlist/items/remove", api_key, payload)

@@ -1,7 +1,7 @@
 import inspect
 import logging
 
-from sqlalchemy import select, delete
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -101,21 +101,6 @@ async def create_media_safely(
             )
         return existing, False
     return media, True
-
-
-def tmdb_season_covers(show_tmdb_data: dict | None, season_number: int, episode_number: int) -> bool:
-    """True if the show's cached TMDB season list (shape: [{season_number,
-    episode_count, name}, ...], as stored on Show.tmdb_data) plausibly has
-    this season/episode position. Used to decide whether a TVDB episode with
-    no local mapping genuinely has no TMDB counterpart (confidently absent,
-    safe to enrich from TVDB directly) versus might still exist on TMDB but
-    hasn't been matched yet (ambiguous — don't guess)."""
-    if not show_tmdb_data:
-        return False
-    for season in show_tmdb_data.get("seasons", []):
-        if season.get("season_number") == season_number:
-            return episode_number <= (season.get("episode_count") or 0)
-    return False
 
 
 def is_ghost_candidate(media: Media) -> bool:
@@ -501,4 +486,4 @@ async def enrich_media_safely(
             tvdb_api_key=tvdb_api_key,
             tvdb_lang=tvdb_lang,
         ),
-    )
+    )

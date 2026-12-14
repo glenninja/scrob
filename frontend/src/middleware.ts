@@ -8,14 +8,9 @@ import { AuthRejected, isSecure, me, renewSession, setSession } from "./mobile/a
 import { loginAddress, mobileStart } from "./mobile/startPage";
 
 const PUBLIC_ROUTES = ["/m/login", "/m/welcome", "/logout", "/sw.js", "/offline.html"];
-// Radarr, Sonarr and Jellyfin call these with an API key of their own; the
+// Jellyfin, Radarr and Sonarr call the webhooks with a key of their own; the
 // backend checks it. /auth/has-users is asked before anyone has logged in.
-const PUBLIC_PREFIXES = [
-  "/api/proxy/webhooks/",
-  "/api/proxy/auth/has-users",
-  "/api/proxy/radarr-compat/",
-  "/api/proxy/sonarr-compat/",
-];
+const PUBLIC_PREFIXES = ["/api/proxy/webhooks/", "/api/proxy/auth/has-users"];
 
 const SECURITY_HEADERS: Record<string, string> = {
   "X-Frame-Options": "DENY",

@@ -1,24 +1,20 @@
 """Tests for sync progress counter fixes (#494, #497, #503)."""
 import os
 import unittest
-from unittest.mock import AsyncMock, patch
+from unittest.mock import patch
 
 os.environ.setdefault("SECRET_KEY", "test-secret-key-that-is-at-least-32-bytes-long")
 os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://test:test@localhost/test")
 
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.compiler import compiles
 
 from models.base import MediaType, CollectionSource
-from models.collection import Collection, CollectionFile
-from models.events import WatchEvent
-from models.media import Media
 from models.show import Show
 from models.sync import SyncJob, SyncStatus
-from routers.sync import sync_items, _apply_nuvio_watch_history, _expand_multi_episode_items
+from routers.sync import sync_items, _expand_multi_episode_items
 
 
 @compiles(JSONB, "sqlite")
@@ -43,66 +39,6 @@ class _TestDB(unittest.IsolatedAsyncioTestCase):
         self.addAsyncCleanup(self.engine.dispose)
 
 
-class StremioWatchHistorySourceTests(_TestDB):
-    """Regression test for #503: Stremio watch history was saved with source="nuvio"
-    instead of source="stremio" because _apply_nuvio_watch_history hardcoded the source."""
-
-    async def test_nuvio_watch_history_uses_nuvio_source(self):
-        """Default source should be 'nuvio' for backward compatibility."""
-        async with self.Session() as db:
-            media = Media(tmdb_id=603, media_type=MediaType.movie, title="The Matrix")
-            db.add(media)
-            await db.commit()
-            media_id = media.id
-
-            rows = [{
-                "content_id": "tmdb:603",
-                "content_type": "movie",
-                "watched_at": 1705317600000,  # Unix timestamp in milliseconds
-            }]
-            tmdb_ids = {"tmdb:603": 603}
-
-            added_ids = await _apply_nuvio_watch_history(
-                db, user_id=1, rows=rows, show_map={}, tmdb_ids=tmdb_ids
-            )
-
-            self.assertEqual(len(added_ids), 1)
-            self.assertIn(media_id, added_ids)
-
-            events = (await db.execute(
-                select(WatchEvent).where(WatchEvent.user_id == 1, WatchEvent.media_id == media_id)
-            )).scalars().all()
-            self.assertEqual(len(events), 1)
-            self.assertEqual(events[0].source, "nuvio")
-
-    async def test_stremio_watch_history_uses_stremio_source(self):
-        """When source="stremio" is passed, watch events should have that source."""
-        async with self.Session() as db:
-            media = Media(tmdb_id=603, media_type=MediaType.movie, title="The Matrix")
-            db.add(media)
-            await db.commit()
-            media_id = media.id
-
-            rows = [{
-                "content_id": "tmdb:603",
-                "content_type": "movie",
-                "watched_at": 1705317600000,  # Unix timestamp in milliseconds
-            }]
-            tmdb_ids = {"tmdb:603": 603}
-
-            added_ids = await _apply_nuvio_watch_history(
-                db, user_id=1, rows=rows, show_map={}, tmdb_ids=tmdb_ids,
-                source="stremio"
-            )
-
-            self.assertEqual(len(added_ids), 1)
-            self.assertIn(media_id, added_ids)
-
-            events = (await db.execute(
-                select(WatchEvent).where(WatchEvent.user_id == 1, WatchEvent.media_id == media_id)
-            )).scalars().all()
-            self.assertEqual(len(events), 1)
-            self.assertEqual(events[0].source, "stremio")
 
 
 class SyncItemsBatchBoundarySkipTests(_TestDB):

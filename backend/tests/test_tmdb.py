@@ -280,14 +280,10 @@ class MetadataLanguageParamTests(unittest.IsolatedAsyncioTestCase):
     async def test_get_trending_shows(self) -> None:
         await self._assert_language_param(lambda lang: tmdb.get_trending_shows(api_key="key", language=lang))
 
-    async def test_get_popular_movies(self) -> None:
-        await self._assert_language_param(lambda lang: tmdb.get_popular_movies(api_key="key", language=lang))
 
     async def test_get_top_rated_movies(self) -> None:
         await self._assert_language_param(lambda lang: tmdb.get_top_rated_movies(api_key="key", language=lang))
 
-    async def test_get_popular_shows(self) -> None:
-        await self._assert_language_param(lambda lang: tmdb.get_popular_shows(api_key="key", language=lang))
 
     async def test_get_top_rated_shows(self) -> None:
         await self._assert_language_param(lambda lang: tmdb.get_top_rated_shows(api_key="key", language=lang))
@@ -371,24 +367,8 @@ class DiscoverStudioParamsTests(unittest.IsolatedAsyncioTestCase):
         req = await self._run(lambda: tmdb.discover_shows(with_networks=9, vote_count_min=0, api_key="k"))
         self.assertEqual(req.url.params.get("vote_count.gte"), "0")
 
-    async def test_get_network_and_get_company_paths(self) -> None:
-        req = await self._run(lambda: tmdb.get_network(9, api_key="k"))
-        self.assertEqual(req.url.path, "/3/network/9")
 
-        req = await self._run(lambda: tmdb.get_company(1957, api_key="k"))
-        self.assertEqual(req.url.path, "/3/company/1957")
 
-    async def test_search_company_hits_search_company(self) -> None:
-        req = await self._run(lambda: tmdb.search_company("A24", api_key="k"))
-        self.assertEqual(req.url.path, "/3/search/company")
-        self.assertEqual(req.url.params.get("query"), "A24")
-
-    async def test_episode_group_paths(self) -> None:
-        req = await self._run(lambda: tmdb.get_episode_groups(1399, api_key="k"))
-        self.assertEqual(req.url.path, "/3/tv/1399/episode_groups")
-
-        req = await self._run(lambda: tmdb.get_episode_group("5f9abcd", api_key="k"))
-        self.assertEqual(req.url.path, "/3/tv/episode_group/5f9abcd")
 
 
 if __name__ == "__main__":

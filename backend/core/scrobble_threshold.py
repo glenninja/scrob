@@ -7,5 +7,3 @@ def scrobble_threshold_for(connection) -> float:
     return percent / 100
 
 
-def reached_threshold(position: int, duration: int, threshold: float) -> bool:
-    return duration > 0 and position / duration >= threshold

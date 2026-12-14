@@ -77,9 +77,6 @@ class WebhookSourceEndpointTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(r.json(), {"status": "ignored"})
 
-    async def test_kodi_rejects_an_invalid_source(self):
-        r = await self.client.post("/webhooks/kodi?api_key=k-alice", json={"source": "Kodi Box"})
-        self.assertEqual(r.json()["status"], "error")
 
 
 if __name__ == "__main__":
